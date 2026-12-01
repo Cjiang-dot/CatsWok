@@ -1,12 +1,8 @@
 #include "game.h"
-#include <cstdio>
+#include "save_file.h"
 #include <fstream>
 #include <sstream>
 #include <system_error>
-#ifdef _WIN32
-#define NOMINMAX
-#include <windows.h>
-#endif
 
 Game::Game(std::filesystem::path path, bool loadExisting):file(std::move(path)){
     for(int i=0;i<recipeCount;++i)firstStaples[i]=recipeStaples(i);
@@ -154,11 +150,6 @@ Game::Game(std::filesystem::path path, bool loadExisting):file(std::move(path)){
             }
             out.close();if(!out)return false;
         }
-#ifdef _WIN32
-        if(!MoveFileExW(pending.c_str(),file.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
-#else
-        if(std::rename(pending.c_str(),file.c_str())!=0)
-#endif
-            return false;
+        if(!player_files::replace(pending,file))return false;
         dirty=false;return true;
     }

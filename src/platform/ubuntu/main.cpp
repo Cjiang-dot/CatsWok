@@ -56,6 +56,7 @@ struct App {
     art::NoodleVisuals noodles;
     art::SceneLayout scene=art::sceneLayout(session.game);
     GtkWidget *pet=nullptr, *canvas=nullptr, *shop=nullptr, *page=nullptr, *search=nullptr, *menu=nullptr;
+    GtkWidget *toolsWindow=nullptr, *toolsDescription=nullptr;
     guint timer=0;
     int pixelWidth=0, pixelHeight=0;
     bool menuOpen=false, modalOpen=false, havePointer=false, inCanvas=false, dragging=false;
@@ -66,12 +67,18 @@ struct App {
     int width() const { return gtk_widget_get_allocated_width(page); }
     int height() const { return gtk_widget_get_allocated_height(page); }
     bool shopVisible() const { return gtk_widget_get_visible(shop); }
-    bool localFocus() const {
-        return gtk_window_is_active(GTK_WINDOW(pet)) || gtk_window_has_toplevel_focus(GTK_WINDOW(pet)) ||
-            (shopVisible() && (gtk_window_is_active(GTK_WINDOW(shop)) || gtk_window_has_toplevel_focus(GTK_WINDOW(shop))));
+    bool focused(GtkWidget* window) const {
+        return window && gtk_widget_get_mapped(window) &&
+            (gtk_window_is_active(GTK_WINDOW(window)) || gtk_window_has_toplevel_focus(GTK_WINDOW(window)));
     }
+    desktop::Focus keyFocus() const {
+        if(menuOpen || modalOpen || dragging || focused(toolsWindow))return desktop::Focus::menu;
+        if(focused(shop))return gtk_widget_has_focus(search)?desktop::Focus::textField:desktop::Focus::kitchen;
+        return desktop::Focus::play;
+    }
+    bool localFocus() const { return focused(pet) || focused(shop) || focused(toolsWindow); }
     bool overWindow(GtkWidget* widget,int x,int y) const {
-        if (!gtk_widget_get_mapped(widget)) return false;
+        if (!widget || !gtk_widget_get_mapped(widget)) return false;
         int u,v; gdk_window_get_origin(gtk_widget_get_window(widget),&u,&v);
         return x>=u && x<u+gtk_widget_get_allocated_width(widget) && y>=v && y<v+gtk_widget_get_allocated_height(widget);
     }
@@ -88,9 +95,11 @@ struct App {
             if(value!=gtk_entry_get_text(GTK_ENTRY(search))) gtk_entry_set_text(GTK_ENTRY(search),value.c_str());
         }
         gtk_widget_queue_draw(page);
+        if(toolsDescription)
+            gtk_label_set_text(GTK_LABEL(toolsDescription),cairodraw::utf8(desktop::tools::description(session.game).c_str()).c_str());
     }
     void openShop() {
-        controls.cancelInput();
+        controls.openPanel(seconds());
         gtk_widget_show(shop);
         gtk_window_present(GTK_WINDOW(shop));
         gtk_widget_grab_focus(page);
@@ -107,16 +116,16 @@ struct App {
     void tick() {
         int rootX=0,rootY=0,x=0,y=0;
         const bool sampled=input.pointer(pet,rootX,rootY,x,y);
-        const bool overShop=sampled && overWindow(shop,rootX,rootY);
+        const bool overShop=sampled && (overWindow(shop,rootX,rootY) || overWindow(toolsWindow,rootX,rootY));
         input.poll([&](int device,unsigned raw,guint sym,bool down) {
             const unsigned code=binding(sym);
             const auto id=std::make_pair(device,raw);
-            if (!down) {pressed.erase(id);controls.release(code);return;}
+            if (!down) {pressed.erase(id);controls.release(code,device);return;}
             if (!localFocus() && !menuOpen && !modalOpen && pressed.insert(id).second)
-                controls.press(code,desktop::Focus::play,seconds(),0);
+                controls.press(code,keyFocus(),seconds(),0,device);
         },[&](unsigned button) {
-            if (!menuOpen && !modalOpen && !overShop && !overWindow(pet,rootX,rootY) &&
-                (session.game.controls.mouseAdd & mouseBit(button))) session.season(seconds());
+            const auto focus=(overShop || overWindow(pet,rootX,rootY))?desktop::Focus::menu:keyFocus();
+            controls.mouseButton(mouseBit(button),focus,seconds());
         });
         kitchen::FrameInput frame;
         if (sampled) {
@@ -126,8 +135,8 @@ struct App {
         const float scale=session.game.scale/100.f;
         if(sampled || inCanvas)
             frame.gazeFromEyes=kitchen::Vec{float(localX/scale-scene.offsetX-art::faceX),float(localY/scale-art::eyeY)};
-        if(!menuOpen && !modalOpen && !overShop && !dragging) frame.pointerDelta=delta;
-        frame.tossKeyHeld=controls.heldToss && !menuOpen && !modalOpen;
+        if(!menuOpen && !modalOpen && !overShop && !dragging && !focused(toolsWindow) && !controls.kitchen.capturingKey) frame.pointerDelta=delta;
+        frame.tossKeyHeld=controls.holdingToss(keyFocus());
         delta={};
         const double t=seconds();
         if(session.step(t,frame) && shopVisible()) refresh();
@@ -183,6 +192,8 @@ struct App {
         g_signal_connect(page,"size-allocate",reinterpret_cast<GCallback>(+[](GtkWidget*,GdkRectangle*,App* a){a->refresh();}),this);
         g_signal_connect(page,"button-press-event",reinterpret_cast<GCallback>(+[](GtkWidget*,GdkEventButton* e,App* a)->gboolean{
             if(e->button!=1)return FALSE;
+            if(e->type==GDK_2BUTTON_PRESS && backkitchen::onToolsTitle(e->x,e->y)){a->openTools();return TRUE;}
+            if(e->type!=GDK_BUTTON_PRESS)return FALSE;
             gtk_widget_grab_focus(a->page);a->controls.click(e->x,e->y,a->width(),a->height());a->refresh();return TRUE;
         }),this);
         g_signal_connect(page,"scroll-event",reinterpret_cast<GCallback>(+[](GtkWidget*,GdkEventScroll* e,App* a)->gboolean{
@@ -197,7 +208,10 @@ struct App {
         }),this);
         g_signal_connect(search,"activate",reinterpret_cast<GCallback>(+[](GtkEntry*,App* a){gtk_widget_grab_focus(a->page);}),this);
         g_signal_connect(shop,"delete-event",G_CALLBACK(gtk_widget_hide_on_delete),nullptr);
-        g_signal_connect(shop,"hide",reinterpret_cast<GCallback>(+[](GtkWidget*,App* a){a->controls.cancelInput();}),this);
+        g_signal_connect(shop,"hide",reinterpret_cast<GCallback>(+[](GtkWidget*,App* a){
+            if(a->toolsWindow)gtk_widget_hide(a->toolsWindow);
+            a->controls.cancelInput();
+        }),this);
         attachKeys(shop);
     }
     void addItem(const char* label,void(*action)(GtkMenuItem*,App*)) {
@@ -214,38 +228,77 @@ struct App {
         havePointer=false;
         return response;
     }
+    void performTool(kitchen::ToolAction action) {
+        auto* owner=GTK_WINDOW(toolsWindow && gtk_widget_get_visible(toolsWindow)?toolsWindow:(shopVisible()?shop:pet));
+        const auto result=controls.tool(action,seconds(),[&] {
+            auto* dialog=gtk_message_dialog_new(owner,GTK_DIALOG_MODAL,GTK_MESSAGE_QUESTION,GTK_BUTTONS_NONE,
+                "%s",cairodraw::utf8(desktop::tools::confirmMessage).c_str());
+            gtk_window_set_title(GTK_WINDOW(dialog),cairodraw::utf8(desktop::tools::confirmTitle).c_str());
+            gtk_dialog_add_buttons(GTK_DIALOG(dialog),cairodraw::utf8(desktop::tools::cancel).c_str(),GTK_RESPONSE_CANCEL,
+                cairodraw::utf8(desktop::tools::confirmButton).c_str(),GTK_RESPONSE_ACCEPT,nullptr);
+            gtk_dialog_set_default_response(GTK_DIALOG(dialog),GTK_RESPONSE_CANCEL);
+            return runDialog(dialog)==GTK_RESPONSE_ACCEPT;
+        });
+        if(result==kitchen::ToolResult::saveFailed) {
+            auto* error=gtk_message_dialog_new(owner,GTK_DIALOG_MODAL,GTK_MESSAGE_ERROR,GTK_BUTTONS_CLOSE,
+                "%s",cairodraw::utf8(desktop::tools::saveError).c_str());
+            runDialog(error);
+        }
+        if(result!=kitchen::ToolResult::applied)return;
+        if(action==kitchen::ToolAction::restart){noodles={};pressed.clear();havePointer=false;delta={};}
+        refresh();
+    }
+    void openTools() {
+        controls.openPanel(seconds());
+        if(!toolsWindow) {
+            toolsWindow=gtk_window_new(GTK_WINDOW_TOPLEVEL);
+            gtk_window_set_title(GTK_WINDOW(toolsWindow),cairodraw::utf8(desktop::tools::title).c_str());
+            gtk_window_set_transient_for(GTK_WINDOW(toolsWindow),GTK_WINDOW(shop));
+            gtk_window_set_position(GTK_WINDOW(toolsWindow),GTK_WIN_POS_CENTER_ON_PARENT);
+            gtk_window_set_default_size(GTK_WINDOW(toolsWindow),320,-1);
+            auto* box=gtk_box_new(GTK_ORIENTATION_VERTICAL,10);
+            gtk_container_set_border_width(GTK_CONTAINER(box),15);
+            gtk_container_add(GTK_CONTAINER(toolsWindow),box);
+            toolsDescription=gtk_label_new(nullptr);
+            gtk_box_pack_start(GTK_BOX(box),toolsDescription,FALSE,FALSE,0);
+            auto button=[&](const wchar_t* caption,kitchen::ToolAction action) {
+                auto* item=gtk_button_new_with_label(cairodraw::utf8(caption).c_str());
+                gtk_box_pack_start(GTK_BOX(box),item,FALSE,FALSE,0);
+                g_object_set_data(G_OBJECT(item),"action",GINT_TO_POINTER(int(action)));
+                g_signal_connect(item,"clicked",reinterpret_cast<GCallback>(+[](GtkButton* b,App* app){
+                    app->performTool(kitchen::ToolAction(GPOINTER_TO_INT(g_object_get_data(G_OBJECT(b),"action"))));
+                }),this);
+            };
+            button(desktop::tools::restart,kitchen::ToolAction::restart);
+            if constexpr(kitchen::debugTools)button(desktop::tools::addCoins,kitchen::ToolAction::addCoins);
+            g_signal_connect(toolsWindow,"delete-event",G_CALLBACK(gtk_widget_hide_on_delete),nullptr);
+            g_signal_connect(toolsWindow,"key-press-event",reinterpret_cast<GCallback>(+[](GtkWidget* w,GdkEventKey* e,gpointer)->gboolean{
+                if(e->keyval!=GDK_KEY_Escape)return FALSE;
+                gtk_widget_hide(w);return TRUE;
+            }),nullptr);
+        }
+        refresh();gtk_widget_show_all(toolsWindow);gtk_window_present(GTK_WINDOW(toolsWindow));
+    }
     void popup(GdkEventButton* event) {
         if(menu)gtk_widget_destroy(menu);
         menu=gtk_menu_new();
         addItem("后厨",+[](GtkMenuItem*,App* a){a->openShop();});
         addItem(session.game.paused?"继续炒饭":"暂停炒饭",+[](GtkMenuItem*,App* a){
-            a->session.game.paused=!a->session.game.paused;a->session.game.dirty=true;a->controls.changed();
+            a->controls.togglePause(seconds());a->havePointer=false;
         });
         GtkWidget* sizes=gtk_menu_new();
         GtkWidget* scaleItem=gtk_menu_item_new_with_label("缩放");
         gtk_menu_item_set_submenu(GTK_MENU_ITEM(scaleItem),sizes);gtk_menu_shell_append(GTK_MENU_SHELL(menu),scaleItem);
-        for(int n:{65,80,100,120,140}){
+        for(int n:kitchen::windowScales){
             GtkWidget* item=gtk_menu_item_new_with_label((std::to_string(n)+"%").c_str());
             g_object_set_data(G_OBJECT(item),"scale",GINT_TO_POINTER(n));
             gtk_menu_shell_append(GTK_MENU_SHELL(sizes),item);
             g_signal_connect(item,"activate",reinterpret_cast<GCallback>(+[](GtkMenuItem* it,App* a){
-                a->session.game.scale=GPOINTER_TO_INT(g_object_get_data(G_OBJECT(it),"scale"));
-                a->session.game.dirty=true;a->controls.changed();a->resizePet();
+                a->session.setScale(GPOINTER_TO_INT(g_object_get_data(G_OBJECT(it),"scale")));
+                a->resizePet();
             }),this);
         }
-        addItem("重新开始…",+[](GtkMenuItem*,App* a){
-            auto* confirm=gtk_message_dialog_new(GTK_WINDOW(a->pet),GTK_DIALOG_MODAL,GTK_MESSAGE_QUESTION,
-                GTK_BUTTONS_NONE,"%s","重新开始并清空金币、已购物品、图鉴和当前锅？");
-            gtk_dialog_add_buttons(GTK_DIALOG(confirm),"取消",GTK_RESPONSE_CANCEL,"重新开始",GTK_RESPONSE_ACCEPT,nullptr);
-            gtk_dialog_set_default_response(GTK_DIALOG(confirm),GTK_RESPONSE_CANCEL);
-            if(a->runDialog(confirm)!=GTK_RESPONSE_ACCEPT)return;
-            if(!a->session.restart(seconds())){
-                auto* error=gtk_message_dialog_new(GTK_WINDOW(a->pet),GTK_DIALOG_MODAL,GTK_MESSAGE_ERROR,
-                    GTK_BUTTONS_CLOSE,"%s","存档写入失败，进度已保留。");
-                a->runDialog(error);return;
-            }
-            a->controls.cancelInput();a->controls.kitchen={};a->noodles={};a->refresh();
-        });
+        addItem("重新开始…",+[](GtkMenuItem*,App* a){a->performTool(kitchen::ToolAction::restart);});
         addItem("开源许可",+[](GtkMenuItem*,App* a){
             auto* dialog=gtk_message_dialog_new(GTK_WINDOW(a->pet),GTK_DIALOG_MODAL,GTK_MESSAGE_INFO,GTK_BUTTONS_CLOSE,
                                                  "%s",cairodraw::utf8(kitchen::kurocatNotice).c_str());
@@ -281,10 +334,10 @@ struct App {
             gtk_widget_grab_focus(a->canvas);
             const float scale=a->session.game.scale/100.f;
             const int id=art::hitTray(a->session.game,e->x/scale-a->scene.offsetX,e->y/scale);
-            if(e->button==1 && id>=0){a->session.game.prefer(id);a->controls.changed();a->refresh();}
+            if(e->button==1 && id>=0){a->session.preferIngredient(id);a->refresh();}
             else if(e->button==1 && (e->state&GDK_SHIFT_MASK)){
                 a->dragging=true;gtk_window_begin_move_drag(GTK_WINDOW(a->pet),e->button,e->x_root,e->y_root,e->time);
-            } else if(a->session.game.controls.mouseAdd & mouseBit(e->button)) a->session.season(seconds());
+            } else a->controls.mouseButton(mouseBit(e->button),desktop::Focus::play,seconds());
             return TRUE;
         }),this);
         g_signal_connect(canvas,"button-release-event",reinterpret_cast<GCallback>(+[](GtkWidget*,GdkEventButton*,App* a)->gboolean{
@@ -316,8 +369,7 @@ struct App {
                                saved?session.game.y:r.y+r.height-pixelHeight-6);
             }
             g_signal_connect(pet,"configure-event",reinterpret_cast<GCallback>(+[](GtkWidget*,GdkEventConfigure* e,App* a)->gboolean{
-                auto& game=a->session.game;
-                if(game.x!=e->x || game.y!=e->y){game.x=e->x;game.y=e->y;game.dirty=true;}
+                a->session.setWindowPosition(e->x,e->y);
                 return FALSE;
             }),this);
         }

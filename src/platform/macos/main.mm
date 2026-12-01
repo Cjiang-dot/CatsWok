@@ -58,6 +58,8 @@ static unsigned binding(CGKeyCode key) {
     PetPanel* panel;
     PetView* pet;
     NSWindow* shop;
+    NSPanel* toolsPanel;
+    NSTextField* toolsDescription;
     ShopView* page;
     NSMenu* menu;
     NSStatusItem* status;
@@ -71,6 +73,8 @@ static unsigned binding(CGKeyCode key) {
 - (void)connectTap;
 - (void)refreshShop;
 - (void)openShop:(id)sender;
+- (void)openTools:(id)sender;
+- (void)performTool:(kitchen::ToolAction)action;
 @end
 
 @implementation PetView
@@ -94,7 +98,7 @@ static unsigned binding(CGKeyCode key) {
     const auto point=[self convertPoint:event.locationInWindow fromView:nil];
     const float scale=game.scale/100.f;
     const int tray=art::hitTray(game,point.x/scale-h->scene.offsetX,point.y/scale);
-    if (tray>=0) { game.prefer(tray); game.save(); [h refreshShop]; return; }
+    if (tray>=0) { h->session->preferIngredient(tray); [h refreshShop]; return; }
     [self.window makeKeyWindow];
     [self.window makeFirstResponder:self];
     h->dragging=true;
@@ -138,6 +142,7 @@ static unsigned binding(CGKeyCode key) {
 - (void)mouseDown:(NSEvent*)event {
     [self.window makeFirstResponder:self];
     const auto p=[self convertPoint:event.locationInWindow fromView:nil];
+    if(event.clickCount==2 && backkitchen::onToolsTitle(p.x,p.y)){[self.host openTools:nil];return;}
     self.host->controls->click(p.x,p.y,int(self.bounds.size.width),int(self.bounds.size.height));
     [self.host refreshShop];
 }
@@ -169,10 +174,12 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
             h->controls->press(binding(key),desktop::Focus::play,now(),0);
     } else {
         const auto p=NSEvent.mouseLocation;
-        if (NSPointInRect(p,h->panel.frame) || (h->shop.visible && NSPointInRect(p,h->shop.frame))) return event;
+        if (NSPointInRect(p,h->panel.frame) || (h->shop.visible && NSPointInRect(p,h->shop.frame)) ||
+            (h->toolsPanel.visible && NSPointInRect(p,h->toolsPanel.frame))) return event;
         if (type==kCGEventOtherMouseDown && CGEventGetIntegerValueField(event,kCGMouseEventButtonNumber)!=2) return event;
         unsigned button=type==kCGEventLeftMouseDown?1:(type==kCGEventRightMouseDown?2:4);
-        if (h->session->game.controls.mouseAdd & button) h->session->season(now());
+        const bool editing=NSApp.isActive && (h->shop.isKeyWindow || h->toolsPanel.isKeyWindow);
+        h->controls->mouseButton(button,editing?desktop::Focus::kitchen:desktop::Focus::play,now());
     }
     return event;
 }
@@ -242,9 +249,13 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
     const float scale=game.scale/100.f;
     kitchen::FrameInput input;
     input.gazeFromEyes=kitchen::Vec{float(local.x/scale-scene.offsetX-art::faceX),float(local.y/scale-art::eyeY)};
-    const bool overShop=shop.visible && NSPointInRect(p,shop.frame);
-    if(sampled && !trackingMenu && !dragging && !overShop && !NSApp.modalWindow) input.pointerDelta={float(p.x-previous.x),float(previous.y-p.y)};
-    input.tossKeyHeld=controls->heldToss && !trackingMenu && !NSApp.modalWindow;
+    const bool overShop=(shop.visible && NSPointInRect(p,shop.frame)) ||
+        (toolsPanel.visible && NSPointInRect(p,toolsPanel.frame));
+    if(sampled && !trackingMenu && !dragging && !overShop && !toolsPanel.isKeyWindow && !controls->kitchen.capturingKey && !NSApp.modalWindow) input.pointerDelta={float(p.x-previous.x),float(previous.y-p.y)};
+    auto focus=desktop::Focus::play;
+    if(trackingMenu || NSApp.modalWindow || toolsPanel.isKeyWindow || dragging)focus=desktop::Focus::menu;
+    else if(shop.isKeyWindow)focus=page.search.currentEditor?desktop::Focus::textField:desktop::Focus::kitchen;
+    input.tossKeyHeld=controls->holdingToss(focus);
     if(session->step(t,input)) [self refreshShop];
     previous=p; sampled=true;
     const auto next=art::sceneLayout(game,t-session->motion.lastBox>=0 && t-session->motion.lastBox<6);
@@ -257,6 +268,7 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
 }
 - (void)refreshShop {
     if(shop.visible){[page updateSearch];page.needsDisplay=YES;}
+    if(toolsPanel.visible)toolsDescription.stringValue=macdraw::textString(desktop::tools::description(session->game).c_str(),-1);
     pet.needsDisplay=YES;
 }
 - (void)openShop:(id)sender {
@@ -268,14 +280,42 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
         page.search=[NSSearchField new]; page.search.placeholderString=@"搜索食材"; page.search.delegate=page;
         [page addSubview:page.search]; [shop center];
     }
-    controls->cancelInput(); [NSApp activateIgnoringOtherApps:YES]; [shop makeKeyAndOrderFront:nil];
+    controls->openPanel(now()); [NSApp activateIgnoringOtherApps:YES]; [shop makeKeyAndOrderFront:nil];
     [shop makeFirstResponder:page]; [self refreshShop];
 }
-- (void)windowWillClose:(NSNotification*)note { if(note.object==shop) controls->cancelInput(); }
+- (void)openTools:(id)sender {
+    controls->openPanel(now());
+    if(!toolsPanel) {
+        auto style=NSWindowStyleMaskTitled|NSWindowStyleMaskClosable;
+        toolsPanel=[[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,330,146)
+            styleMask:style backing:NSBackingStoreBuffered defer:NO];
+        toolsPanel.title=macdraw::textString(desktop::tools::title,-1);
+        toolsPanel.releasedWhenClosed=NO;toolsPanel.delegate=self;
+        toolsDescription=[NSTextField labelWithString:@""];
+        toolsDescription.frame=NSMakeRect(18,98,294,30);
+        [toolsPanel.contentView addSubview:toolsDescription];
+        auto button=[&](const wchar_t* caption,SEL action,int y) {
+            auto* view=[NSButton buttonWithTitle:macdraw::textString(caption,-1) target:self action:action];
+            view.frame=NSMakeRect(18,y,294,32);
+            [toolsPanel.contentView addSubview:view];
+        };
+        button(desktop::tools::restart,@selector(restart:),58);
+        if constexpr(kitchen::debugTools) button(desktop::tools::addCoins,@selector(credit:),18);
+        NSRect f=shop.frame;
+        [toolsPanel setFrameOrigin:NSMakePoint(NSMidX(f)-165,NSMidY(f)-73)];
+    }
+    if(!toolsPanel.parentWindow)[shop addChildWindow:toolsPanel ordered:NSWindowAbove];
+    [toolsPanel makeKeyAndOrderFront:nil];[self refreshShop];
+}
+- (void)windowWillClose:(NSNotification*)note {
+    if(note.object==shop && toolsPanel.visible)[toolsPanel close];
+    if(note.object==toolsPanel && toolsPanel.parentWindow)[shop removeChildWindow:toolsPanel];
+    if(note.object==shop || note.object==toolsPanel)controls->cancelInput();
+}
 - (void)windowDidResignKey:(NSNotification*)note { if(controls) controls->cancelInput(); }
 - (void)windowDidMove:(NSNotification*)note {
     if(note.object!=panel || !session)return;
-    session->game.x=int(panel.frame.origin.x); session->game.y=int(panel.frame.origin.y); session->game.dirty=true;
+    session->setWindowPosition(int(panel.frame.origin.x),int(panel.frame.origin.y));
 }
 - (void)menuWillOpen:(NSMenu*)sender {trackingMenu=true;controls->cancelInput();}
 - (void)menuDidClose:(NSMenu*)sender {trackingMenu=false;sampled=false;}
@@ -287,7 +327,7 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
     item(session->game.paused?@"继续炒饭":@"暂停炒饭",@selector(pause:));
     item(@"鼠标穿透",@selector(pass:)).state=passThrough?NSControlStateValueOn:NSControlStateValueOff;
     NSMenu* sizes=[[NSMenu alloc] initWithTitle:@"缩放"];
-    for(int n:{65,80,100,120,140}) {
+    for(int n:kitchen::windowScales) {
         auto it=[sizes addItemWithTitle:[NSString stringWithFormat:@"%d%%",n] action:@selector(resize:) keyEquivalent:@""];
         it.tag=n;it.target=self;it.state=session->game.scale==n?NSControlStateValueOn:NSControlStateValueOff;
     }
@@ -297,22 +337,32 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
     item(@"重新开始…",@selector(restart:));
     item(@"开源许可",@selector(license:)); item(@"退出",@selector(quit:));
 }
-- (void)pause:(id)sender {session->game.paused=!session->game.paused;session->game.dirty=true;controls->changed();}
+- (void)pause:(id)sender {controls->togglePause(now());sampled=false;}
 - (void)pass:(id)sender {passThrough=!passThrough;panel.ignoresMouseEvents=passThrough;}
-- (void)resize:(NSMenuItem*)sender {session->game.scale=int(sender.tag);session->game.dirty=true;controls->changed();}
+- (void)resize:(NSMenuItem*)sender {session->setScale(int(sender.tag));}
 - (void)reposition:(id)sender {auto f=NSScreen.mainScreen.visibleFrame;[panel setFrameOrigin:NSMakePoint(NSMaxX(f)-panel.frame.size.width-10,NSMinY(f)+6)];}
 - (void)permission:(id)sender {CGRequestListenEventAccess();[self connectTap];}
-- (void)restart:(id)sender {
-    NSAlert* alert=[NSAlert new];
-    alert.messageText=@"重新开始游戏？";
-    alert.informativeText=@"确认后会清空金币、已购物品、图鉴和当前锅。";
-    [alert addButtonWithTitle:@"取消"]; [alert addButtonWithTitle:@"重新开始"];
-    if ([alert runModal]!=NSAlertSecondButtonReturn) return;
-    if (!session->restart(now())) {
-        NSAlert* error=[NSAlert new]; error.messageText=@"存档写入失败，进度已保留。"; [error runModal]; return;
+- (void)restart:(id)sender { [self performTool:kitchen::ToolAction::restart]; }
+- (void)credit:(id)sender { [self performTool:kitchen::ToolAction::addCoins]; }
+- (void)performTool:(kitchen::ToolAction)action {
+    const auto result=controls->tool(action,now(),[] {
+        NSAlert* alert=[NSAlert new];
+        alert.messageText=macdraw::textString(desktop::tools::confirmTitle,-1);
+        alert.informativeText=macdraw::textString(desktop::tools::confirmMessage,-1);
+        [alert addButtonWithTitle:macdraw::textString(desktop::tools::cancel,-1)];
+        [alert addButtonWithTitle:macdraw::textString(desktop::tools::confirmButton,-1)];
+        return [alert runModal]==NSAlertSecondButtonReturn;
+    });
+    if(result==kitchen::ToolResult::saveFailed) {
+        NSAlert* error=[NSAlert new];error.messageText=macdraw::textString(desktop::tools::saveError,-1);[error runModal];
     }
-    controls->cancelInput(); controls->kitchen={}; noodles={}; sampled=false;
-    if(passThrough)[self pass:nil]; [self reposition:nil]; [self refreshShop];
+    if(result!=kitchen::ToolResult::applied)return;
+    if(action==kitchen::ToolAction::restart) {
+        noodles={};sampled=false;
+        if(passThrough)[self pass:nil];
+        [self reposition:nil];
+    }
+    [self refreshShop];
 }
 - (void)license:(id)sender {NSAlert* a=[NSAlert new];a.messageText=@"KuroCat · MIT";a.informativeText=macdraw::textString(kitchen::kurocatNotice,-1);[a runModal];}
 - (void)quit:(id)sender {[NSApp terminate:nil];}

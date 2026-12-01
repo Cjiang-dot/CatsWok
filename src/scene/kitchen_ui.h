@@ -11,6 +11,7 @@ inline void text(Graphics& g,const std::wstring& s,float x,float y,float width,f
     g.DrawString(s.c_str(),-1,&font,RectF(x,y,width,height),&format,&brush);
 }
 inline bool inside(RectF r,float x,float y){return x>=r.X && y>=r.Y && x<r.X+r.Width && y<r.Y+r.Height;}
+inline bool onToolsTitle(float x,float y){return inside({22,15,70,36},x,y);}
 inline void button(Graphics& g,RectF r,const std::wstring& label,bool on=false,bool enabled=true){
     art::roundBox(g,on?0x766043:0xE9DFC9,r.X,r.Y,r.Width,r.Height,7);
     text(g,label,r.X+10,r.Y+7,r.Width-16,13,enabled?(on?0xFFF8E7:0x5C4B3A):0xA99F8C,on,25);

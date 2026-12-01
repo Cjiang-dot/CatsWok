@@ -1,7 +1,8 @@
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName='Edition')]
 param(
     [string]$Compiler,
-    [switch]$Share,
+    [Parameter(ParameterSetName='Edition')][ValidateSet('Both','Share','Debug')][string]$Edition = 'Both',
+    [Parameter(ParameterSetName='Share')][switch]$Share,
     [switch]$Test
 )
 $ErrorActionPreference = 'Stop'
@@ -40,15 +41,19 @@ New-Item -ItemType Directory -Force -Path $out, $work | Out-Null
 try {
     $flags = @('-std=c++17', '-O2', '-I', (Join-Path $root 'src'))
     $libs = @('-static', '-lgdiplus', '-lgdi32', '-lshell32', '-lole32', '-luuid')
-    $objects = foreach ($unit in @('save', 'save_location', 'session')) {
-        $obj = Join-Path $work "$unit.o"
-        Compile ($flags + @('-c', (Join-Path $root "src/core/$unit.cpp"), '-o', $obj))
+    $objects = foreach ($unit in @('core/save', 'core/save_location', 'core/session', 'platform/windows/save_file')) {
+        $obj = Join-Path $work ([IO.Path]::GetFileName($unit) + '.o')
+        Compile ($flags + @('-c', (Join-Path $root "src/$unit.cpp"), '-o', $obj))
         $obj
     }
-    $gm = [int](!$Share)
-    $file = if ($Share) { 'CatsWok-share.exe' } else { 'CatsWok.exe' }
-    $binary = Join-Path $work $file
-    Compile ($flags + @('-municode', '-mwindows', "-DCATKITCHEN_ENABLE_GM=$gm", (Join-Path $root 'src/platform/windows/main.cpp')) + $objects + $libs + @('-o', $binary))
+    if ($Share) { $Edition = 'Share' }
+    $editions = if ($Edition -eq 'Both') { 'Share', 'Debug' } else { @($Edition) }
+    $products = foreach ($mode in $editions) {
+        $debugTools = [int]($mode -eq 'Debug')
+        $file = if ($debugTools) { 'CatsWok-DEBUG.exe' } else { 'CatsWok.exe' }
+        Compile ($flags + @('-municode', '-mwindows', "-DCATSWOK_DEBUG_TOOLS=$debugTools", (Join-Path $root 'src/platform/windows/main.cpp')) + $objects + $libs + @('-o', (Join-Path $work $file)))
+        $file
+    }
     if ($Test) {
         $cases = @(Get-ChildItem (Join-Path $root 'test/*.cpp')) + @(Get-ChildItem (Join-Path $root 'test/windows/*.cpp'))
         Push-Location -LiteralPath $work
@@ -57,19 +62,25 @@ try {
             $env:TEMP = if ($testRunner) { '.' } else { $work }
             $env:TMP = $env:TEMP
             foreach ($case in $cases) {
-                $exe = Join-Path $work ($case.BaseName + '.exe')
-                $gm = [int]($case.BaseName -ne 'share')
-                Compile ($flags + @('-DUNICODE', "-DCATKITCHEN_ENABLE_GM=$gm", $case.FullName) + $objects + $libs + @('-o', $exe))
-                if ($testRunner) { & $testRunner $exe '.' } else { & $exe '.' }
-                if ($LASTEXITCODE -ne 0) { throw "$($case.BaseName) failed ($LASTEXITCODE)." }
+                $modes = if ($case.BaseName -eq 'player_tools') { 0, 1 } else { @([int]($case.BaseName -ne 'share')) }
+                foreach ($debugTools in $modes) {
+                    $fixture = Join-Path $work ($case.BaseName + '-' + $debugTools)
+                    New-Item -ItemType Directory -Path $fixture | Out-Null
+                    $exe = Join-Path $work ($case.BaseName + '.exe')
+                    Compile ($flags + @('-DUNICODE', "-DCATSWOK_DEBUG_TOOLS=$debugTools", $case.FullName) + $objects + $libs + @('-o', $exe))
+                    if ($testRunner) { & $testRunner $exe ([IO.Path]::GetFileName($fixture)) } else { & $exe ([IO.Path]::GetFileName($fixture)) }
+                    if ($LASTEXITCODE -ne 0) { throw "$($case.BaseName) failed ($LASTEXITCODE)." }
+                }
             }
         } finally {
             $env:TEMP, $env:TMP = $oldTemp, $oldTmp
             Pop-Location
         }
     }
-    Move-Item -Force -LiteralPath $binary -Destination (Join-Path $out $file)
-    Write-Output (Join-Path $out $file)
+    foreach ($file in $products) {
+        Move-Item -Force -LiteralPath (Join-Path $work $file) -Destination (Join-Path $out $file)
+        Write-Output (Join-Path $out $file)
+    }
 } finally {
     Remove-Item -Recurse -Force -LiteralPath $work
 }

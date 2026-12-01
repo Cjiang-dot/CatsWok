@@ -92,6 +92,33 @@ bool Session::step(double now, const FrameInput& input) {
     return served;
 }
 
+void Session::togglePause(double now) {
+    game.paused = !game.paused;
+    motion.activity = now;
+    game.dirty = true;
+    game.save();
+}
+
+void Session::setScale(int percent) {
+    if (std::find(std::begin(windowScales), std::end(windowScales), percent) == std::end(windowScales)) return;
+    game.scale = percent;
+    game.dirty = true;
+    game.save();
+}
+
+void Session::setWindowPosition(int x, int y) {
+    if (game.x == x && game.y == y) return;
+    game.x = x;
+    game.y = y;
+    game.dirty = true;
+}
+
+bool Session::preferIngredient(int id) {
+    if (!game.prefer(id)) return false;
+    game.save();
+    return true;
+}
+
 bool Session::restart(double now) {
     Game fresh(game.file, false);
     if (!fresh.save()) return false;

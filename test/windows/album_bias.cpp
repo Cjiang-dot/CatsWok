@@ -25,13 +25,13 @@ int main(){
         {
             App app(instance,root/L"input.txt");const auto shop=CreateWindowExW(0,shopClass,L"Regression settings",WS_POPUP,0,0,820,650,nullptr,nullptr,instance,&app);require(shop!=nullptr,"Settings window failed");
             app.session.game.kitchenTab=5;app.session.game.controls.toss=TossControl::keyboard;app.session.game.controls.key={VK_RETURN,28,0};app.session.syncEquipment();testForeground=shop;
-            require(app.kitchenHasInput() && !app.keyTossBlocked(),"Settings foreground still blocks the configured toss key");
+            require(app.kitchenHasInput() && !(!app.controls.acceptsToss(app.keyFocus())),"Settings foreground still blocks the configured toss key");
             SendMessageW(shop,WM_KEYDOWN,VK_RETURN,1|(28<<16));app.onKeyboard(enter());
             require(app.session.motion.tossSerial==1 && app.session.game.progress==0 && app.session.game.portions==Portions{},"Enter cannot toss in settings, or also adds ingredients");app.onKeyboard(enter(true));
-            app.session.game.kitchenTab=0;require(app.keyTossBlocked(),"Shop purchase page allows accidental toss keys");app.session.game.kitchenTab=5;
+            app.session.game.kitchenTab=0;require((!app.controls.acceptsToss(app.keyFocus())),"Shop purchase page allows accidental toss keys");app.session.game.kitchenTab=5;
             const auto modal=CreateWindowExW(0,L"STATIC",L"Modal test",WS_POPUP,0,0,100,100,shop,nullptr,instance,nullptr);testForeground=modal;
-            require(app.keyTossBlocked(),"GM/owned-modal input incorrectly starts a toss");DestroyWindow(modal);testForeground=shop;
-            app.kitchenUI.capturingKey=true;require(app.keyTossBlocked() && app.mouseMotionBlocked(testCursor),"Binding capture is not isolated");app.kitchenUI.capturingKey=false;
+            require((!app.controls.acceptsToss(app.keyFocus())),"GM/owned-modal input incorrectly starts a toss");DestroyWindow(modal);testForeground=shop;
+            app.controls.kitchen.capturingKey=true;require((!app.controls.acceptsToss(app.keyFocus())) && app.mouseMotionBlocked(testCursor),"Binding capture is not isolated");app.controls.kitchen.capturingKey=false;
             testOver=shop;require(app.mouseMotionBlocked(testCursor),"Pointer over settings is not blocked");testOver=nullptr;
             require(!app.mouseMotionBlocked(testCursor),"Moving outside the foreground kitchen still disables the wok");
             app.session.game.controls.toss=TossControl::mouse;app.session.game.controls.gesture=MouseGesture::uniform;app.session.motion=art::Motion{};app.session.syncEquipment();app.session.startClock(1);app.havePointer=true;app.pointer=testCursor;
@@ -41,7 +41,7 @@ int main(){
             for(int n=0;n<150;++n){now+=.016;app.tick(now);}
             require(app.session.motion.awaitingHeavyToss() && app.session.game.coins==0,"Heavy keyboard charge is blocked by foreground settings");
             app.onKeyboard(enter(true));app.onKeyboard(enter());require(app.session.motion.finishingHeavyToss(),"Charged heavy pot cannot launch from settings");app.onKeyboard(enter(true));
-            app.menuOpen=true;require(app.keyTossBlocked() && app.mouseMotionBlocked(testCursor),"Context menu input is not isolated");app.menuOpen=false;
+            app.menuOpen=true;require((!app.controls.acceptsToss(app.keyFocus())) && app.mouseMotionBlocked(testCursor),"Context menu input is not isolated");app.menuOpen=false;
             DestroyWindow(shop);testForeground=testOver=nullptr;
         }
         UnregisterClassW(shopClass,instance);

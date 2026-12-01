@@ -6,36 +6,25 @@
 #include <chrono>
 #include <set>
 #include <map>
-#include <tuple>
-#include "core/session.h"
+#include "scene/desktop_controls.h"
 #include "core/save_location.h"
 #include "scene/art.h"
 #include "kitchen_render.h"
-
-#ifndef CATKITCHEN_ENABLE_GM
-#define CATKITCHEN_ENABLE_GM 1
-#endif
 
 namespace {
 constexpr wchar_t appName[] = L"猫猫炒炒炒";
 constexpr wchar_t petClass[] = L"CatsWok.Pet";
 constexpr wchar_t shopClass[] = L"CatsWok.Shop";
-#if CATKITCHEN_ENABLE_GM
-constexpr wchar_t gmClass[] = L"CatsWok.GM";
-#else
-constexpr wchar_t restartClass[] = L"CatsWok.Restart";
-constexpr UINT restartId=504;
-#endif
+constexpr wchar_t toolsClass[] = L"CatsWok.PlayerTools";
 constexpr UINT trayMessage = WM_APP + 1;
 constexpr UINT shopId = 201, pauseId = 202, passthroughId = 203, resetId = 204, quitId = 205;
-constexpr UINT licenseId = 206, scaleId = 400;
-#if CATKITCHEN_ENABLE_GM
-constexpr UINT gmResetId=501,gmAddCoinsId=502,gmBalanceId=503;
-#endif
+constexpr UINT licenseId = 206, newGameId = 207, scaleId = 400;
+constexpr UINT toolsRestartId = kitchen::debugTools ? 501 : 504;
+constexpr UINT toolsCoinsId = 502, toolsDescriptionId = 503;
 constexpr UINT_PTR kitchenScrollTimer=2;
 constexpr UINT ingredientSearchId=601;
 LRESULT CALLBACK ingredientSearchProc(HWND,UINT,WPARAM,LPARAM);
-constexpr int scales[] = {65, 80, 100, 120, 140};
+using kitchen::windowScales;
 
 using Clock = std::chrono::steady_clock;
 const auto started = Clock::now();
@@ -146,7 +135,7 @@ struct App {
         stopKitchenScroll();
         if (font) DeleteObject(font);
         if (titleFont) DeleteObject(titleFont);
-        if (gmFont) DeleteObject(gmFont);
+        if (toolsFont) DeleteObject(toolsFont);
         if (searchFont) DeleteObject(searchFont);
         if (searchBrush) DeleteObject(searchBrush);
         if (shopBrush) DeleteObject(shopBrush);
@@ -155,20 +144,20 @@ struct App {
     HINSTANCE instance;
     kitchen::Session session;
     Surface surface;
-    HWND pet = nullptr, shop = nullptr, gm = nullptr;
+    HWND pet = nullptr, shop = nullptr, toolsWindow = nullptr;
     HWND ingredientSearch=nullptr;
     WNDPROC originalSearchProc=nullptr;
     HFONT searchFont=nullptr;
     float searchFontScale=0;
     HBRUSH searchBrush=CreateSolidBrush(RGB(255,252,242));
-    backkitchen::UI kitchenUI;
+    desktop::Controls controls{session};
     backkitchen::PageCache kitchenCache;
     backkitchen::ScrollAnimation kitchenScroll;
     backkitchen::AnimationClock kitchenClock;
     bool kitchenScrolling=false;
     double kitchenScrollTime=0;
     float kitchenScale=1;
-    HFONT font = nullptr, titleFont = nullptr, gmFont = nullptr;
+    HFONT font = nullptr, titleFont = nullptr, toolsFont = nullptr;
     HBRUSH shopBrush = CreateSolidBrush(RGB(255, 245, 226));
     NOTIFYICONDATAW tray{};
     UINT taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
@@ -177,63 +166,60 @@ struct App {
     POINT dragStart{}, windowStart{};
     POINT pointer{};
     bool havePointer = false;
-    std::set<std::tuple<std::uintptr_t, USHORT, USHORT>> pressed;
-    decltype(pressed) tossHeld;
+    std::set<desktop::Controls::KeyId> pressed;
     std::map<std::uintptr_t,unsigned> mouseHeld;
-    bool captureBlock=false;
-    TossKey blockedKey;
-    bool recordKey(WPARAM key,LPARAM data){
-        if(!kitchenUI.capturingKey)return false;
-        if(data&(LPARAM(1)<<30))return true;
-        unsigned scan=unsigned((data>>16)&255),flags=(data&(LPARAM(1)<<24))?RI_KEY_E0:0;
-        unsigned vk=unsigned(key);if(vk==VK_PROCESSKEY && scan)vk=MapVirtualKeyW(scan|((flags&RI_KEY_E0)?0xE000:0),MAPVK_VSC_TO_VK_EX);
-        if(vk==0 || vk>=255 || vk==VK_PROCESSKEY || vk==VK_PACKET){kitchenUI.note=L"请按一个普通键、方向键或功能键。";updateShop();return true;}
+
+    static TossKey windowKey(WPARAM key, LPARAM data) {
+        unsigned scan=unsigned((data>>16)&255), flags=(data&(LPARAM(1)<<24))?RI_KEY_E0:0;
+        unsigned vk=unsigned(key);
+        if(vk==VK_PROCESSKEY && scan)vk=MapVirtualKeyW(scan|((flags&RI_KEY_E0)?0xE000:0),MAPVK_VSC_TO_VK_EX);
+        if(vk==VK_PROCESSKEY || vk==VK_PACKET)vk=0;
         if(vk==VK_PAUSE){scan=0;flags=RI_KEY_E1;}
-        blockedKey={vk,scan,flags};captureBlock=true;kitchenUI.capturingKey=false;
-        if(vk==VK_ESCAPE)kitchenUI.note=L"已取消改键，保留原按键。";
-        else{session.game.controls.key=blockedKey;session.game.dirty=true;kitchenUI.note=L"颠锅按键已设为："+keycode::label(session.game.controls.key);}
-        tossHeld.clear();kitchenChanged(vk!=VK_ESCAPE);return true;
+        return {vk,scan,flags};
     }
 
     bool kitchenHasInput() const{
         if(menuOpen)return true;
-        if(!shop && !gm)return false;
+        if(!shop && !toolsWindow)return false;
         for(HWND window=GetForegroundWindow();window;window=GetWindow(window,GW_OWNER))
-            if((shop && window==shop) || (gm && window==gm))return true;
+            if((shop && window==shop) || (toolsWindow && window==toolsWindow))return true;
         return false;
     }
-    bool keyTossBlocked() const {
-        if(menuOpen || dragging || kitchenUI.capturingKey || captureBlock)return true;
-        if(!kitchenHasInput())return false;
-        // The settings page is also a live control test area; GM and other pages stay isolated.
-        return !(session.game.kitchenTab==5 && GetForegroundWindow()==shop);
+    desktop::Focus keyFocus() const {
+        if(menuOpen || dragging)return desktop::Focus::menu;
+        if(!kitchenHasInput())return desktop::Focus::play;
+        if(shop && GetForegroundWindow()==shop) {
+            if(ingredientSearch && GetFocus()==ingredientSearch)return desktop::Focus::textField;
+            return desktop::Focus::kitchen;
+        }
+        return desktop::Focus::menu;
     }
     bool mouseMotionBlocked(POINT point) const {
-        if(menuOpen || dragging || kitchenUI.capturingKey)return true;
+        if(menuOpen || dragging || controls.kitchen.capturingKey)return true;
         if(kitchenHasInput() && GetForegroundWindow()!=shop)return true;
         HWND over=WindowFromPoint(point),root=over?GetAncestor(over,GA_ROOT):nullptr;
-        return (shop && (over==shop || root==shop)) || (gm && (over==gm || root==gm));
+        return (shop && (over==shop || root==shop)) || (toolsWindow && (over==toolsWindow || root==toolsWindow));
     }
-    void updateGm(){
-#if CATKITCHEN_ENABLE_GM
-        if(gm)SetWindowTextW(GetDlgItem(gm,gmBalanceId),(L"当前金币："+std::to_wstring(session.game.coins)).c_str());
-#endif
+    void updateTools(){
+        if(toolsWindow) SetWindowTextW(GetDlgItem(toolsWindow,toolsDescriptionId),
+                                      desktop::tools::description(session.game).c_str());
     }
-#if CATKITCHEN_ENABLE_GM
-    bool addGmCoins(){
-        const auto before=session.game.coins;
-        session.game.coins=std::min(session.game.coins,std::numeric_limits<std::int64_t>::max()-1000)+1000;session.game.dirty=true;
-        if(!session.game.save()){session.game.coins=before;session.game.dirty=true;return false;}
-        updateShop();updateGm();return true;
-    }
-#endif
-    bool restartGame(){
-        if (!session.restart(seconds())) return false;
-        surface.noodles = {};
-        pressed.clear();tossHeld.clear();mouseHeld.clear();captureBlock=false;havePointer=false;dragging=false;
-        stopKitchenScroll();kitchenUI={};kitchenScroll.jump(0);
-        if(passThrough)togglePassThrough();
-        place(true);session.game.dirty=true;const bool saved=session.game.save();updateShop();updateGm();return saved;
+    void performTool(kitchen::ToolAction action) {
+        HWND owner=toolsWindow?toolsWindow:(shop?shop:pet);
+        const auto result=controls.tool(action,seconds(),[&] {
+            return MessageBoxW(owner,desktop::tools::confirmMessage,desktop::tools::confirmTitle,
+                               MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES;
+        });
+        if(result==kitchen::ToolResult::saveFailed)
+            MessageBoxW(owner,desktop::tools::saveError,desktop::tools::title,MB_OK|MB_ICONERROR);
+        if(result!=kitchen::ToolResult::applied)return;
+        if(action==kitchen::ToolAction::restart) {
+            surface.noodles={};pressed.clear();mouseHeld.clear();havePointer=false;dragging=false;
+            stopKitchenScroll();kitchenScroll.jump(0);
+            if(passThrough)togglePassThrough();
+            place(true);
+        }
+        updateShop();updateTools();
     }
 
     SIZE kitchenClient() const {
@@ -256,7 +242,7 @@ struct App {
             if(next){SendMessageW(ingredientSearch,WM_SETFONT,reinterpret_cast<WPARAM>(next),TRUE);if(searchFont)DeleteObject(searchFont);searchFont=next;searchFontScale=kitchenScale;}
         }
         wchar_t current[81]{};GetWindowTextW(ingredientSearch,current,81);
-        if(kitchenUI.foodSearch!=current)SetWindowTextW(ingredientSearch,kitchenUI.foodSearch.c_str());
+        if(controls.kitchen.foodSearch!=current)SetWindowTextW(ingredientSearch,controls.kitchen.foodSearch.c_str());
         const auto box=backkitchen::UI::searchBox(kitchenClient().cx);
         SetWindowPos(ingredientSearch,nullptr,int(std::lround((box.X+8)*kitchenScale)),int(std::lround(184*kitchenScale)),int(std::lround((box.Width-16)*kitchenScale)),int(std::lround(23*kitchenScale)),SWP_NOZORDER|SWP_NOACTIVATE);
         ShowWindow(ingredientSearch,SW_SHOWNOACTIVATE);
@@ -268,22 +254,22 @@ struct App {
     void updateShop(){
         if(!shop)return;
         updateIngredientSearch();
-        const auto client=kitchenClient();kitchenUI.constrain(session.game,client.cy);
-        kitchenScroll.constrain(kitchenUI.maximum(session.game,client.cy));
-        if(!kitchenScrolling && std::lround(kitchenScroll.position)!=kitchenUI.scroll)kitchenScroll.jump(kitchenUI.scroll);
-        const int page=std::max(1,int(client.cy-48-kitchenUI.top(session.game)));
+        const auto client=kitchenClient();controls.kitchen.constrain(session.game,client.cy);
+        kitchenScroll.constrain(controls.kitchen.maximum(session.game,client.cy));
+        if(!kitchenScrolling && std::lround(kitchenScroll.position)!=controls.kitchen.scroll)kitchenScroll.jump(controls.kitchen.scroll);
+        const int page=std::max(1,int(client.cy-48-controls.kitchen.top(session.game)));
         SCROLLINFO info{sizeof(info),SIF_RANGE|SIF_PAGE|SIF_POS};
-        info.nMin=0;info.nMax=kitchenUI.maximum(session.game,client.cy)+page-1;
-        info.nPage=UINT(page);info.nPos=kitchenUI.scroll;SetScrollInfo(shop,SB_VERT,&info,TRUE);
+        info.nMin=0;info.nMax=controls.kitchen.maximum(session.game,client.cy)+page-1;
+        info.nPage=UINT(page);info.nPos=controls.kitchen.scroll;SetScrollInfo(shop,SB_VERT,&info,TRUE);
         InvalidateRect(shop,nullptr,FALSE);
     }
     void drawShop(HDC dc){
         RECT r{};GetClientRect(shop,&r);
         if(r.right<=0 || r.bottom<=0)return;
-        if(kitchenCache.draw(dc,kitchenUI,session.game,r.right,r.bottom,kitchenScale,kitchenScroll.position))return;
+        if(kitchenCache.draw(dc,controls.kitchen,session.game,r.right,r.bottom,kitchenScale,kitchenScroll.position))return;
         Gdiplus::Bitmap image(r.right,r.bottom,PixelFormat32bppPARGB);
         const auto client=kitchenClient();
-        {Gdiplus::Graphics graph(&image);graph.ScaleTransform(kitchenScale,kitchenScale);kitchenUI.paint(graph,session.game,client.cx,client.cy);}
+        {Gdiplus::Graphics graph(&image);graph.ScaleTransform(kitchenScale,kitchenScale);controls.kitchen.paint(graph,session.game,client.cx,client.cy);}
         Gdiplus::Graphics graph(dc);graph.SetPageUnit(Gdiplus::UnitPixel);graph.DrawImage(&image,0,0,r.right,r.bottom);
     }
     void stopKitchenScroll(){
@@ -294,15 +280,15 @@ struct App {
     void jumpKitchenScroll(double value){
         stopKitchenScroll();
         const auto client=kitchenClient();
-        kitchenScroll.jump(std::clamp(value,0.0,double(kitchenUI.maximum(session.game,client.cy))));
-        kitchenUI.scroll=int(std::lround(kitchenScroll.position));
+        kitchenScroll.jump(std::clamp(value,0.0,double(controls.kitchen.maximum(session.game,client.cy))));
+        controls.kitchen.scroll=int(std::lround(kitchenScroll.position));
         updateShop();if(shop)UpdateWindow(shop);
     }
     void queueKitchenScroll(double amount){
         if(!shop)return;
         const auto client=kitchenClient();
-        if(!kitchenScrolling && std::lround(kitchenScroll.position)!=kitchenUI.scroll)kitchenScroll.jump(kitchenUI.scroll);
-        const int limit=kitchenUI.maximum(session.game,client.cy);
+        if(!kitchenScrolling && std::lround(kitchenScroll.position)!=controls.kitchen.scroll)kitchenScroll.jump(controls.kitchen.scroll);
+        const int limit=controls.kitchen.maximum(session.game,client.cy);
         kitchenScroll.constrain(limit);kitchenScroll.add(amount,limit);
         if(!kitchenScroll.active())return;
         if(!kitchenScrolling){
@@ -313,28 +299,26 @@ struct App {
     }
     void advanceKitchenScroll(double now){
         if(!shop || !kitchenScrolling)return;
-        const auto client=kitchenClient();kitchenScroll.constrain(kitchenUI.maximum(session.game,client.cy));
+        const auto client=kitchenClient();kitchenScroll.constrain(controls.kitchen.maximum(session.game,client.cy));
         const bool moved=kitchenScroll.step(now-kitchenScrollTime);kitchenScrollTime=now;
-        kitchenUI.scroll=int(std::lround(kitchenScroll.position));
-        SCROLLINFO info{sizeof(info),SIF_POS};info.nPos=kitchenUI.scroll;SetScrollInfo(shop,SB_VERT,&info,TRUE);
+        controls.kitchen.scroll=int(std::lround(kitchenScroll.position));
+        SCROLLINFO info{sizeof(info),SIF_POS};info.nPos=controls.kitchen.scroll;SetScrollInfo(shop,SB_VERT,&info,TRUE);
         if(moved){
             RECT area{};GetClientRect(shop,&area);
-            area.top=LONG(std::lround((kitchenUI.top(session.game)-1)*kitchenScale));
+            area.top=LONG(std::lround((controls.kitchen.top(session.game)-1)*kitchenScale));
             area.bottom=LONG(std::lround((client.cy-48)*kitchenScale));
             InvalidateRect(shop,&area,FALSE);UpdateWindow(shop);
         }
         if(!kitchenScroll.active())stopKitchenScroll();
     }
     void kitchenChanged(bool changed=true){
-        stopKitchenScroll();kitchenScroll.jump(kitchenUI.scroll);
-        if(!session.game.controls.usesKeyboard() || kitchenUI.capturingKey)tossHeld.clear();
-        session.syncEquipment();
-        if(changed){if(session.game.dirty)session.game.save();place();}
+        stopKitchenScroll();kitchenScroll.jump(controls.kitchen.scroll);
+        if(changed)place();
         updateShop();
     }
 
     void prefer(int id){
-        if(session.game.prefer(id)){session.game.save();updateShop();render();}
+        if(session.preferIngredient(id)){updateShop();render();}
     }
     void tick(double now) {
         if (dragging) {
@@ -351,12 +335,10 @@ struct App {
             if (havePointer && !dragging && !mouseMotionBlocked(current))
                 input.pointerDelta = {float(current.x-pointer.x),float(current.y-pointer.y)};
         }
-        input.tossKeyHeld = !tossHeld.empty() && !keyTossBlocked();
+        input.tossKeyHeld = controls.holdingToss(keyFocus());
         if (session.step(now, input)) {
             updateShop();
-#if CATKITCHEN_ENABLE_GM
-            updateGm();
-#endif
+            updateTools();
         }
         pointer = current;
         havePointer = sampled;
@@ -422,44 +404,33 @@ struct App {
         session.game.save();
     }
 
-    void onKey() {
-        if(session.game.paused || kitchenHasInput())return;
-        const double now = seconds();
+    void onKey(TossKey key={0,0,0}, std::uintptr_t device=0) {
         if(!havePointer)havePointer=GetCursorPos(&pointer)!=FALSE;
-        session.season(now);
+        controls.playKey(key,device,keyFocus(),seconds());
     }
 
     void onKeyboard(const RAWINPUT& input) {
-        const auto& key = input.data.keyboard;
-        if (key.VKey == 0 || key.VKey >= 255 || key.MakeCode == KEYBOARD_OVERRUN_MAKE_CODE) return;
-        auto id = std::make_tuple(reinterpret_cast<std::uintptr_t>(input.header.hDevice), key.MakeCode,
-            static_cast<USHORT>((key.Flags & (RI_KEY_E0 | RI_KEY_E1)) | (key.MakeCode ? 0 : key.VKey << 3)));
-        if(key.Flags&RI_KEY_BREAK){
-            pressed.erase(id);tossHeld.erase(id);
-            if(captureBlock && blockedKey.matches(key.VKey,key.MakeCode,key.Flags))captureBlock=false;
-            return;
-        }
-        if(!pressed.insert(id).second)return;
-        if(kitchenUI.capturingKey || captureBlock)return;
-        if(session.game.controls.usesKeyboard() && session.game.controls.key.matches(key.VKey,key.MakeCode,key.Flags)){
-            if(session.game.paused || keyTossBlocked())return;
-            tossHeld.insert(id); session.pressToss(seconds()); return;
-        }
-        onKey();
+        const auto& raw = input.data.keyboard;
+        if (raw.VKey == 0 || raw.VKey >= 255 || raw.MakeCode == KEYBOARD_OVERRUN_MAKE_CODE) return;
+        const auto device=reinterpret_cast<std::uintptr_t>(input.header.hDevice);
+        const TossKey key{raw.VKey,raw.MakeCode,unsigned(raw.Flags & (RI_KEY_E0 | RI_KEY_E1))};
+        const auto id=desktop::Controls::identity(key,device);
+        if(raw.Flags & RI_KEY_BREAK){pressed.erase(id);controls.release(key,device);return;}
+        if(pressed.insert(id).second)onKey(key,device);
     }
     void mouseButtons(std::uintptr_t device,USHORT flags,bool blocked){
         auto& held=mouseHeld[device];
         const USHORT down[]={RI_MOUSE_LEFT_BUTTON_DOWN,RI_MOUSE_RIGHT_BUTTON_DOWN,RI_MOUSE_MIDDLE_BUTTON_DOWN};
         const USHORT up[]={RI_MOUSE_LEFT_BUTTON_UP,RI_MOUSE_RIGHT_BUTTON_UP,RI_MOUSE_MIDDLE_BUTTON_UP};
         for(unsigned n=0;n<3;++n){const unsigned bit=1u<<n;
-            if(flags&down[n]){const bool fresh=(held&bit)==0;held|=bit;if(fresh && !blocked && (session.game.controls.mouseAdd&bit))onKey();}
+            if(flags&down[n]){const bool fresh=(held&bit)==0;held|=bit;if(fresh)controls.mouseButton(bit,blocked?desktop::Focus::menu:keyFocus(),seconds());}
             if(flags&up[n])held&=~bit;
         }
         if(!held)mouseHeld.erase(device);
     }
     void onMouse(const RAWINPUT& input){
         const USHORT flags=input.data.mouse.usButtonFlags;if(!(flags&0x3f))return;
-        bool blocked=session.game.paused || kitchenHasInput() || kitchenUI.capturingKey || dragging;
+        bool blocked=kitchenHasInput() || dragging;
         POINT point{};if(GetCursorPos(&point)){DWORD process=0;GetWindowThreadProcessId(WindowFromPoint(point),&process);blocked|=process==GetCurrentProcessId();}
         mouseButtons(reinterpret_cast<std::uintptr_t>(input.header.hDevice),flags,blocked);
     }
@@ -498,9 +469,9 @@ struct App {
             if (sizes) DestroyMenu(sizes);
             return;
         }
-        for (size_t i = 0; i < std::size(scales); ++i) {
-            auto caption = std::to_wstring(scales[i]) + L"%";
-            AppendMenuW(sizes, MF_STRING | (session.game.scale == scales[i] ? MF_CHECKED : 0), scaleId + i, caption.c_str());
+        for (size_t i = 0; i < std::size(windowScales); ++i) {
+            auto caption = std::to_wstring(windowScales[i]) + L"%";
+            AppendMenuW(sizes, MF_STRING | (session.game.scale == windowScales[i] ? MF_CHECKED : 0), scaleId + i, caption.c_str());
         }
         AppendMenuW(root, MF_STRING, shopId, L"后厨");
         AppendMenuW(root, MF_STRING | (!rawReady ? MF_GRAYED : 0), pauseId,
@@ -509,6 +480,7 @@ struct App {
             passthroughId, L"完全鼠标穿透");
         AppendMenuW(root, MF_POPUP, reinterpret_cast<UINT_PTR>(sizes), L"缩放");
         AppendMenuW(root, MF_STRING, resetId, L"移回屏幕右下角");
+        AppendMenuW(root, MF_STRING, newGameId, L"重新开始…");
         AppendMenuW(root, MF_STRING, licenseId, L"开源许可");
         AppendMenuW(root, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(root, MF_STRING, quitId, L"退出");
@@ -522,20 +494,18 @@ struct App {
         PostMessageW(pet, WM_NULL, 0, 0);
         if(command==shopId)openShop();
         else if (command == pauseId) {
-            session.game.paused = !session.game.paused;
-            session.motion.activity = seconds();
+            controls.togglePause(seconds());
             havePointer = false;
-            session.game.dirty = true;
-            session.game.save();
         } else if (command == licenseId) MessageBoxW(pet, kitchen::kurocatNotice, L"KuroCat · MIT", MB_OK);
+        else if (command == newGameId) performTool(kitchen::ToolAction::restart);
         else if (command == passthroughId) togglePassThrough();
         else if (command == quitId) DestroyWindow(pet);
-        else if (command == resetId || (command >= scaleId && command < scaleId + std::size(scales))) {
+        else if (command == resetId || (command >= scaleId && command < scaleId + std::size(windowScales))) {
             if (command != resetId) {
-                int difference = session.game.scale - scales[command - scaleId];
+                int difference = session.game.scale - windowScales[command - scaleId];
                 session.game.x += surface.scene.width * difference / 100;
                 session.game.y += surface.scene.height * difference / 100;
-                session.game.scale = scales[command - scaleId];
+                session.setScale(windowScales[command - scaleId]);
             }
             place(command == resetId);
             session.game.dirty = true;
@@ -543,14 +513,10 @@ struct App {
         }
     }
 
-#if CATKITCHEN_ENABLE_GM
-    void openGm(){
-#else
-    void openRestart(){
-#endif
+    void openTools(){
         if(!shop)return;
-        session.motion.season(seconds(),-1);havePointer=false;
-        if(!gm){
+        controls.openPanel(seconds());havePointer=false;
+        if(!toolsWindow){
             const float scale=kitchenScale;
             const DWORD style=WS_CAPTION|WS_SYSMENU;
             RECT bounds{0,0,LONG(std::lround(320*scale)),LONG(std::lround(158*scale))};
@@ -562,39 +528,26 @@ struct App {
             const int width=bounds.right-bounds.left,height=bounds.bottom-bounds.top;
             const int x=std::clamp(int((owner.left+owner.right-width)/2),int(monitor.rcWork.left),std::max(int(monitor.rcWork.left),int(monitor.rcWork.right-width)));
             const int y=std::clamp(int((owner.top+owner.bottom-height)/2),int(monitor.rcWork.top),std::max(int(monitor.rcWork.top),int(monitor.rcWork.bottom-height)));
-#if CATKITCHEN_ENABLE_GM
-            gm=CreateWindowExW(WS_EX_TOOLWINDOW,gmClass,L"GM",style,x,y,width,height,shop,nullptr,instance,this);
-#else
-            gm=CreateWindowExW(WS_EX_TOOLWINDOW,restartClass,L"重新开始",style,x,y,width,height,shop,nullptr,instance,this);
-#endif
-            if(gm){
-                gmFont=CreateFontW(-int(std::lround(15*scale)),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
+            toolsWindow=CreateWindowExW(WS_EX_TOOLWINDOW,toolsClass,desktop::tools::title,style,x,y,width,height,shop,nullptr,instance,this);
+            if(toolsWindow){
+                toolsFont=CreateFontW(-int(std::lround(15*scale)),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
                     OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,ui_font::name());
                 auto control=[&](const wchar_t* type,const wchar_t* label,DWORD flags,int y,int height,UINT id){
-                    return child(gm,type,label,flags,int(std::lround(18*scale)),int(std::lround(y*scale)),int(std::lround(284*scale)),int(std::lround(height*scale)),id,gmFont);
+                    return child(toolsWindow,type,label,flags,int(std::lround(18*scale)),int(std::lround(y*scale)),int(std::lround(284*scale)),int(std::lround(height*scale)),id,toolsFont);
                 };
-#if CATKITCHEN_ENABLE_GM
-                control(L"STATIC",L"",SS_LEFT,17,26,gmBalanceId);
-                control(L"BUTTON",L"重置存档，重新开始",BS_PUSHBUTTON|WS_TABSTOP,56,34,gmResetId);
-                control(L"BUTTON",L"加 1000 金币",BS_PUSHBUTTON|WS_TABSTOP,102,34,gmAddCoinsId);
-#else
-                control(L"STATIC",L"从初始状态重新玩，会清空本版进度。",SS_LEFT,23,42,0);
-                control(L"BUTTON",L"重新开始",BS_PUSHBUTTON|WS_TABSTOP,88,34,restartId);
-#endif
+                control(L"STATIC",L"",SS_LEFT,17,32,toolsDescriptionId);
+                control(L"BUTTON",desktop::tools::restart,BS_PUSHBUTTON|WS_TABSTOP,56,34,toolsRestartId);
+                if constexpr(kitchen::debugTools)
+                    control(L"BUTTON",desktop::tools::addCoins,BS_PUSHBUTTON|WS_TABSTOP,102,34,toolsCoinsId);
             }
         }
-        if(gm){updateGm();ShowWindow(gm,SW_SHOWNORMAL);SetForegroundWindow(gm);
-#if CATKITCHEN_ENABLE_GM
-            SetFocus(GetDlgItem(gm,gmAddCoinsId));
-#else
-            SetFocus(GetDlgItem(gm,restartId));
-#endif
+        if(toolsWindow){updateTools();ShowWindow(toolsWindow,SW_SHOWNORMAL);SetForegroundWindow(toolsWindow);
+            SetFocus(GetDlgItem(toolsWindow,kitchen::debugTools?toolsCoinsId:toolsRestartId));
         }
     }
 
     void openShop(){
-        tossHeld.clear();
-        session.motion.season(seconds(),-1);havePointer=false;
+        controls.openPanel(seconds());havePointer=false;
         if(!shop){
             constexpr DWORD style=WS_CAPTION|WS_SYSMENU|WS_VSCROLL|WS_CLIPCHILDREN;
             const HMODULE user32=GetModuleHandleW(L"user32.dll");
@@ -615,7 +568,7 @@ struct App {
             shop=CreateWindowExW(WS_EX_TOOLWINDOW,shopClass,L"猫猫炒炒炒 · 后厨",style,
                                  x,y,width,height,pet,nullptr,instance,this);
         }
-        if(shop){kitchenScroll.jump(kitchenUI.scroll);updateShop();ShowWindow(shop,SW_SHOWNORMAL);SetForegroundWindow(shop);SetFocus(shop);}
+        if(shop){kitchenScroll.jump(controls.kitchen.scroll);updateShop();ShowWindow(shop,SW_SHOWNORMAL);SetForegroundWindow(shop);SetFocus(shop);}
     }
 
     HWND child(HWND parent, const wchar_t* type, const wchar_t* title, DWORD style, int x, int y,
@@ -639,7 +592,7 @@ LRESULT CALLBACK ingredientSearchProc(HWND window,UINT msg,WPARAM param,LPARAM d
     auto* app=reinterpret_cast<App*>(GetWindowLongPtrW(window,GWLP_USERDATA));
     if(!app || !app->originalSearchProc)return DefWindowProcW(window,msg,param,data);
     if(msg==WM_KEYDOWN){
-        if(param==VK_ESCAPE){if(!app->kitchenUI.foodSearch.empty())SetWindowTextW(window,L"");else SetFocus(app->shop);return 0;}
+        if(param==VK_ESCAPE){if(!app->controls.kitchen.foodSearch.empty())SetWindowTextW(window,L"");else SetFocus(app->shop);return 0;}
         if(param==VK_RETURN || param==VK_TAB){SetFocus(app->shop);return 0;}
     }
     if(msg==WM_CHAR && (param==VK_RETURN || param==VK_ESCAPE || param==VK_TAB))return 0;
@@ -659,7 +612,7 @@ LRESULT CALLBACK shopProc(HWND window,UINT msg,WPARAM param,LPARAM data){
     case WM_COMMAND:
         if(LOWORD(param)==ingredientSearchId && HIWORD(param)==EN_CHANGE && reinterpret_cast<HWND>(data)==app->ingredientSearch){
             wchar_t query[81]{};GetWindowTextW(app->ingredientSearch,query,81);
-            if(app->kitchenUI.search(query)){app->stopKitchenScroll();app->kitchenScroll.jump(0);app->updateShop();}
+            if(app->controls.kitchen.search(query)){app->stopKitchenScroll();app->kitchenScroll.jump(0);app->updateShop();}
             return 0;
         }
         break;
@@ -668,35 +621,30 @@ LRESULT CALLBACK shopProc(HWND window,UINT msg,WPARAM param,LPARAM data){
     case WM_LBUTTONDOWN:app->stopKitchenScroll();SetFocus(window);return 0;
     case WM_LBUTTONDBLCLK:
         app->stopKitchenScroll();
-        if(backkitchen::inside(Gdiplus::RectF(22,15,70,36),short(LOWORD(data))/app->kitchenScale,short(HIWORD(data))/app->kitchenScale)){
-#if CATKITCHEN_ENABLE_GM
-            app->openGm();
-#else
-            app->openRestart();
-#endif
-        }
+        if(backkitchen::onToolsTitle(short(LOWORD(data))/app->kitchenScale,short(HIWORD(data))/app->kitchenScale))
+            app->openTools();
         return 0;
     case WM_LBUTTONUP:{
         const auto client=app->kitchenClient();
         app->stopKitchenScroll();
         float y=short(HIWORD(data))/app->kitchenScale;
-        if(y>=app->kitchenUI.top(app->session.game) && y<client.cy-48)
-            y+=float(app->kitchenScroll.position-app->kitchenUI.scroll);
-        const bool changed=app->kitchenUI.click(app->session.game,short(LOWORD(data))/app->kitchenScale,y,client.cx,client.cy);
+        if(y>=app->controls.kitchen.top(app->session.game) && y<client.cy-48)
+            y+=float(app->kitchenScroll.position-app->controls.kitchen.scroll);
+        const bool changed=app->controls.click(short(LOWORD(data))/app->kitchenScale,y,client.cx,client.cy);
         app->kitchenChanged(changed);return 0;
     }
     case WM_MOUSEWHEEL:{
-        if(app->session.game.kitchenTab==4){app->kitchenUI.flipRegion(app->session.game,short(HIWORD(param))<0?1:-1);app->kitchenChanged(true);return 0;}
+        if(app->controls.flipAlbumPage(-short(HIWORD(param)))){app->kitchenChanged(true);return 0;}
         app->queueKitchenScroll(-double(short(HIWORD(param)))*54/WHEEL_DELTA);return 0;
     }
     case WM_VSCROLL:{
         const auto client=app->kitchenClient();int change=0;bool direct=false;
-        int target=app->kitchenUI.scroll;
+        int target=app->controls.kitchen.scroll;
         switch(LOWORD(param)){
         case SB_LINEUP:change=-42;break;case SB_LINEDOWN:change=42;break;
         case SB_PAGEUP:change=-int(client.cy-210);break;case SB_PAGEDOWN:change=int(client.cy-210);break;
         case SB_TOP:target=0;direct=true;break;
-        case SB_BOTTOM:target=app->kitchenUI.maximum(app->session.game,client.cy);direct=true;break;
+        case SB_BOTTOM:target=app->controls.kitchen.maximum(app->session.game,client.cy);direct=true;break;
         case SB_THUMBPOSITION:case SB_THUMBTRACK:{
             SCROLLINFO info{sizeof(info),SIF_TRACKPOS};GetScrollInfo(window,SB_VERT,&info);target=info.nTrackPos;direct=true;break;}
         }
@@ -704,58 +652,48 @@ LRESULT CALLBACK shopProc(HWND window,UINT msg,WPARAM param,LPARAM data){
         return 0;
     }
     case WM_KEYDOWN:case WM_SYSKEYDOWN:{
-        if(app->recordKey(param,data) || app->captureBlock)return 0;
-        if(app->session.game.kitchenTab==5 && app->session.game.controls.usesKeyboard() &&
-           app->session.game.controls.key.matches(unsigned(param),unsigned((data>>16)&255),(data&(LPARAM(1)<<24))?RI_KEY_E0:0))return 0;
+        const auto key=App::windowKey(param,data);
+        if(app->controls.kitchen.capturingKey) {
+            if(!(data&(LPARAM(1)<<30)))app->controls.capture(key);
+            app->updateShop();return 0;
+        }
+        if(app->controls.captured || (app->controls.isTossKey(key) && app->controls.acceptsToss(desktop::Focus::kitchen)))return 0;
         if(param==VK_ESCAPE){DestroyWindow(window);return 0;}
         const auto client=app->kitchenClient();
         if(param==VK_PRIOR || param==VK_NEXT){app->queueKitchenScroll(param==VK_NEXT?int(client.cy-210):-int(client.cy-210));return 0;}
         app->stopKitchenScroll();
-        const bool changed=app->kitchenUI.key(app->session.game,param,client.cy);
+        const bool changed=app->controls.navigate(key,client.cy);
         app->kitchenChanged(changed);return 0;
     }
     case WM_KEYUP:case WM_SYSKEYUP:
-        if(app->captureBlock && app->blockedKey.matches(unsigned(param),unsigned((data>>16)&255),(data&(LPARAM(1)<<24))?RI_KEY_E0:0)){app->captureBlock=false;return 0;}
+        if(app->controls.releaseCapture(App::windowKey(param,data)))return 0;
         break;
     case WM_KILLFOCUS:
-        if(app->kitchenUI.capturingKey){app->kitchenUI.capturingKey=false;app->kitchenUI.note=L"已取消改键，保留原按键。";app->updateShop();}return 0;
+        app->controls.cancelInput();app->updateShop();return 0;
     case WM_TIMER:
         if(param==kitchenScrollTimer){app->advanceKitchenScroll(seconds());return 0;}
         break;
-    case WM_DESTROY:app->releaseIngredientSearch();app->kitchenUI.capturingKey=false;app->stopKitchenScroll();app->kitchenCache.clear();app->shop=nullptr;return 0;
+    case WM_DESTROY:app->releaseIngredientSearch();app->controls.cancelInput();app->stopKitchenScroll();app->kitchenCache.clear();app->shop=nullptr;return 0;
     }
     return DefWindowProcW(window,msg,param,data);
 }
 
-#if CATKITCHEN_ENABLE_GM
-LRESULT CALLBACK gmProc(HWND window,UINT msg,WPARAM param,LPARAM data){
-#else
-LRESULT CALLBACK restartProc(HWND window,UINT msg,WPARAM param,LPARAM data){
-#endif
+LRESULT CALLBACK toolsProc(HWND window,UINT msg,WPARAM param,LPARAM data){
     App* app=context(window,msg,data);
     if(!app)return DefWindowProcW(window,msg,param,data);
     switch(msg){
-    case WM_CREATE:app->gm=window;return 0;
-    case WM_ACTIVATE:if(LOWORD(param)!=WA_INACTIVE)app->updateGm();return 0;
+    case WM_CREATE:app->toolsWindow=window;return 0;
+    case WM_ACTIVATE:if(LOWORD(param)!=WA_INACTIVE)app->updateTools();return 0;
     case WM_COMMAND:
         if(HIWORD(param)!=BN_CLICKED)break;
-#if CATKITCHEN_ENABLE_GM
-        if(LOWORD(param)==gmAddCoinsId){
-            if(!app->addGmCoins())MessageBoxW(window,L"金币未能保存，请稍后再试。",L"GM",MB_OK|MB_ICONERROR);
-            return 0;
-        }
-        if(LOWORD(param)==gmResetId){
-#else
-        if(LOWORD(param)==restartId){
-#endif
-            if(MessageBoxW(window,L"这会清空金币、购买物品、图鉴和当前锅，回到初始状态。\n确定重新开始吗？",L"重新开始",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES)
-                if(!app->restartGame())MessageBoxW(window,L"存档未能保存，请稍后再试。",L"重新开始",MB_OK|MB_ICONERROR);
-            return 0;
+        if(LOWORD(param)==toolsRestartId){app->performTool(kitchen::ToolAction::restart);return 0;}
+        if constexpr(kitchen::debugTools) {
+            if(LOWORD(param)==toolsCoinsId){app->performTool(kitchen::ToolAction::addCoins);return 0;}
         }
         break;
     case WM_KEYDOWN:if(param==VK_ESCAPE){DestroyWindow(window);return 0;}break;
     case WM_DESTROY:
-        app->gm=nullptr;if(app->gmFont){DeleteObject(app->gmFont);app->gmFont=nullptr;}
+        app->toolsWindow=nullptr;if(app->toolsFont){DeleteObject(app->toolsFont);app->toolsFont=nullptr;}
         return 0;
     }
     return DefWindowProcW(window,msg,param,data);
@@ -780,7 +718,7 @@ LRESULT CALLBACK petProc(HWND window, UINT msg, WPARAM param, LPARAM data) {
     case WM_INPUT_DEVICE_CHANGE:
         if (param == GIDC_REMOVAL) {
             const auto device=static_cast<std::uintptr_t>(data);app->mouseHeld.erase(device);
-            for(auto it=app->tossHeld.begin();it!=app->tossHeld.end();)if(std::get<0>(*it)==device)it=app->tossHeld.erase(it);else ++it;
+            app->controls.removeDevice(device);
             for (auto it = app->pressed.begin(); it != app->pressed.end();) {
                 if (std::get<0>(*it) == static_cast<std::uintptr_t>(data)) it = app->pressed.erase(it);
                 else ++it;
@@ -840,11 +778,7 @@ int run(HINSTANCE instance) {
     type.lpszClassName = shopClass;
     type.style=CS_DBLCLKS;
     if (!RegisterClassW(&type)) return 1;
-#if CATKITCHEN_ENABLE_GM
-    type.lpfnWndProc=gmProc;type.lpszClassName=gmClass;type.style=0;
-#else
-    type.lpfnWndProc=restartProc;type.lpszClassName=restartClass;type.style=0;
-#endif
+    type.lpfnWndProc=toolsProc;type.lpszClassName=toolsClass;type.style=0;
     type.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_BTNFACE+1);
     if(!RegisterClassW(&type))return 1;
 

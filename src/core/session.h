@@ -6,6 +6,8 @@
 
 namespace kitchen {
 
+inline constexpr int windowScales[] = {65, 80, 100, 120, 140};
+
 struct FrameInput {
     Vec pointerDelta{};
     std::optional<Vec> gazeFromEyes;
@@ -24,6 +26,10 @@ public:
     void pressToss(double now);
     bool step(double now, const FrameInput& input);
     bool restart(double now);
+    void togglePause(double now);
+    void setScale(int percent);
+    void setWindowPosition(int x, int y);
+    bool preferIngredient(int id);
 
     Game game;
     Motion motion;

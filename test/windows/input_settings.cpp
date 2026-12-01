@@ -39,23 +39,23 @@ int main(){
             App app(instance,root/L"save.txt");
             require(app.session.game.controls.toss==TossControl::mouse && app.session.game.controls.mouseAdd==0 && app.session.game.controls.gesture==MouseGesture::slowFast,"Old save defaults change the original controls");
             const auto shop=CreateWindowExW(0,shopClass,L"Settings test",WS_POPUP,0,0,820,650,nullptr,nullptr,instance,&app);require(shop!=nullptr,"Hidden settings window failed");
-            testForeground=shop;app.kitchenUI.setTab(app.session.game,5);
+            testForeground=shop;app.controls.kitchen.setTab(app.session.game,5);
             SendMessageW(shop,WM_LBUTTONUP,0,MAKELPARAM(300,230));require(app.session.game.controls.toss==TossControl::keyboard,"Keyboard mode button does not switch control");
-            SendMessageW(shop,WM_LBUTTONUP,0,MAKELPARAM(400,275));require(app.kitchenUI.capturingKey,"Rebind button does not wait for keyboard input");
+            SendMessageW(shop,WM_LBUTTONUP,0,MAKELPARAM(400,275));require(app.controls.kitchen.capturingKey,"Rebind button does not wait for keyboard input");
             const auto before=app.session.game.portions;const int progress=app.session.game.progress;
             app.onKeyboard(key('K',0x25));SendMessageW(shop,WM_KEYDOWN,'K',keyMessage(0x25));
-            require(!app.kitchenUI.capturingKey && app.session.game.controls.key.vk=='K' && app.session.game.controls.key.scan==0x25,"First key press does not record physical K");
+            require(!app.controls.kitchen.capturingKey && app.session.game.controls.key.vk=='K' && app.session.game.controls.key.scan==0x25,"First key press does not record physical K");
             require(app.session.game.portions==before && app.session.game.progress==progress && app.session.motion.tossSerial==0,"Rebinding accidentally cooks or tosses");
             app.onKeyboard(key('K',0x25));SendMessageW(shop,WM_KEYDOWN,'K',keyMessage(0x25,true));
             app.onKeyboard(key('K',0x25,true));SendMessageW(shop,WM_KEYUP,'K',keyMessage(0x25));
-            require(!app.captureBlock,"Captured key never releases its suppression");
+            require(!app.controls.captured,"Captured key never releases its suppression");
             Game saved(app.session.game.file);require(saved.controls.key.scan==0x25 && saved.controls.toss==TossControl::keyboard,"Binding does not persist immediately");
 
             SendMessageW(shop,WM_LBUTTONUP,0,MAKELPARAM(400,275));SendMessageW(shop,WM_KEYDOWN,VK_ESCAPE,keyMessage(1));
-            require(IsWindow(shop) && app.session.game.controls.key.vk=='K' && !app.kitchenUI.capturingKey,"Escape changes binding or closes kitchen instead of cancelling");
+            require(IsWindow(shop) && app.session.game.controls.key.vk=='K' && !app.controls.kitchen.capturingKey,"Escape changes binding or closes kitchen instead of cancelling");
             SendMessageW(shop,WM_KEYUP,VK_ESCAPE,keyMessage(1));
             SendMessageW(shop,WM_LBUTTONUP,0,MAKELPARAM(400,275));SendMessageW(shop,WM_KILLFOCUS,0,0);
-            require(!app.kitchenUI.capturingKey && app.session.game.controls.key.vk=='K',"Losing focus leaves capture armed");
+            require(!app.controls.kitchen.capturingKey && app.session.game.controls.key.vk=='K',"Losing focus leaves capture armed");
             SendMessageW(shop,WM_LBUTTONUP,0,MAKELPARAM(400,275));SendMessageW(shop,WM_KEYDOWN,VK_RIGHT,keyMessage(0x4D,false,true));
             require(app.session.game.kitchenTab==5 && app.session.game.controls.key.matches(VK_RIGHT,0x4D,RI_KEY_E0) && !app.session.game.controls.key.matches(VK_NUMPAD6,0x4D,0),"Arrow binding navigates tabs or confuses numpad keys");
             app.onKeyboard(key(VK_RIGHT,0x4D));require(app.session.motion.tossSerial==0,"Raw event following capture bypasses suppression");app.onKeyboard(key(VK_RIGHT,0x4D,true));
@@ -64,19 +64,19 @@ int main(){
             // Both fixed gesture choices must switch and persist at high DPI.
             for(float scale:{1.f,2.5f}){
                 app.kitchenScale=scale;SetWindowPos(shop,nullptr,0,0,int(820*scale),int(650*scale),SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
-                const auto mousePage=backkitchen::PageCache::fingerprint(app.kitchenUI,app.session.game,820,650,scale);
+                const auto mousePage=backkitchen::PageCache::fingerprint(app.controls.kitchen,app.session.game,820,650,scale);
                 SendMessageW(shop,WM_LBUTTONUP,0,MAKELPARAM(int(570*scale),int(230*scale)));
                 require(app.session.game.controls.toss==TossControl::both && app.session.motion.mouseTossEnabled && app.session.motion.keyTossEnabled,"Combined mode button does not enable both inputs at high DPI");
-                require(mousePage!=backkitchen::PageCache::fingerprint(app.kitchenUI,app.session.game,820,650,scale),"Combined mode does not invalidate settings cache");
+                require(mousePage!=backkitchen::PageCache::fingerprint(app.controls.kitchen,app.session.game,820,650,scale),"Combined mode does not invalidate settings cache");
                 Game bothSaved(app.session.game.file);require(bothSaved.controls.toss==TossControl::both && bothSaved.controls.key.vk==VK_RIGHT,"Combined mode or previous key binding is not saved");
                 SendMessageW(shop,WM_KEYDOWN,VK_RIGHT,keyMessage(0x4D,false,true));
                 require(app.session.game.kitchenTab==5,"Combined mode's bound arrow key navigates the settings tabs");
                 SendMessageW(shop,WM_LBUTTONUP,0,MAKELPARAM(int(300*scale),int(230*scale)));
-                const auto strictPage=backkitchen::PageCache::fingerprint(app.kitchenUI,app.session.game,820,650,scale);
+                const auto strictPage=backkitchen::PageCache::fingerprint(app.controls.kitchen,app.session.game,820,650,scale);
                 SendMessageW(shop,WM_LBUTTONUP,0,MAKELPARAM(int(200*scale),int(520*scale)));
                 Game easySaved(app.session.game.file);
                 require(app.session.game.controls.gesture==MouseGesture::uniform && !app.session.motion.slowFastGesture && easySaved.controls.gesture==MouseGesture::uniform,"Uniform option does not apply and save at high DPI");
-                require(strictPage!=backkitchen::PageCache::fingerprint(app.kitchenUI,app.session.game,820,650,scale),"Gesture choice leaves cached settings stale");
+                require(strictPage!=backkitchen::PageCache::fingerprint(app.controls.kitchen,app.session.game,820,650,scale),"Gesture choice leaves cached settings stale");
                 SendMessageW(shop,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(int(200*scale),int(520*scale)));
                 SendMessageW(shop,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(int(900*scale),int(520*scale)));
                 SendMessageW(shop,WM_LBUTTONUP,0,MAKELPARAM(int(900*scale),int(520*scale)));
@@ -91,7 +91,7 @@ int main(){
             app.session.game.controls.gesture=MouseGesture::uniform;app.session.game.dirty=true;require(app.session.game.save(),"Settings save failed");Game reloaded(app.session.game.file);
             require(reloaded.controls.mouseAdd==7 && reloaded.controls.gesture==MouseGesture::uniform && reloaded.kitchenTab==5,"Settings or selected tab do not survive restart");
 
-            testForeground=nullptr;app.session.game.controls.key={'K',0x25,0};app.captureBlock=false;app.session.syncEquipment();app.session.motion.restorePot({});
+            testForeground=nullptr;app.session.game.controls.key={'K',0x25,0};app.controls.captured.reset();app.session.syncEquipment();app.session.motion.restorePot({});
             const unsigned serial=app.session.motion.tossSerial;app.onKeyboard(key('K',0x25));
             require(app.session.motion.tossSerial==serial+1 && app.session.game.progress==progress && app.session.game.portions==before,"Bound key does not immediately toss without adding ingredients");
             for(int n=0;n<20;++n)app.onKeyboard(key('K',0x25));settle(app);
@@ -126,15 +126,15 @@ int main(){
 
             Portions heavy{};heavy[egg]=300;app.session.game.portions=heavy;app.session.game.progress=100;app.session.game.coins=0;app.session.motion.restorePot(heavy,0,0,1700,true);
             app.onKeyboard(key('K',0x25));
-            for(int n=0;n<180;++n){app.session.motion.now+=.016;app.session.motion.keyCharge(!app.tossHeld.empty(),.016f);app.session.motion.step(.016f);}
+            for(int n=0;n<180;++n){app.session.motion.now+=.016;app.session.motion.keyCharge(!app.controls.held.empty(),.016f);app.session.motion.step(.016f);}
             require(app.session.motion.awaitingHeavyToss() && app.session.game.coins==0,"Holding the bound key does not charge heavy pot or automatically serves");
             app.onKeyboard(key('K',0x25,true));app.onKeyboard(key('K',0x25));
             require(app.session.motion.finishingHeavyToss(),"Release and press does not launch the charged heavy pot");settle(app);
             require(app.session.game.coins==app.session.game.lastReward.total() && app.session.game.coins>0,"Keyboard-heavy finishing toss does not settle normally");app.onKeyboard(key('K',0x25,true));
-            testForeground=shop;app.kitchenUI.setTab(app.session.game,5);SendMessageW(shop,WM_LBUTTONUP,0,MAKELPARAM(730,625));
+            testForeground=shop;app.controls.kitchen.setTab(app.session.game,5);SendMessageW(shop,WM_LBUTTONUP,0,MAKELPARAM(730,625));
             require(app.session.game.controls.toss==TossControl::mouse && app.session.game.controls.gesture==MouseGesture::slowFast && app.session.game.controls.mouseAdd==0 && app.session.game.controls.key.vk==VK_SPACE,"Restore defaults changes the wrong settings");
-            const auto pageKey=backkitchen::PageCache::fingerprint(app.kitchenUI,app.session.game,820,650,1);app.kitchenUI.capturingKey=true;
-            require(pageKey!=backkitchen::PageCache::fingerprint(app.kitchenUI,app.session.game,820,650,1),"Capture status leaves cached settings stale");
+            const auto pageKey=backkitchen::PageCache::fingerprint(app.controls.kitchen,app.session.game,820,650,1);app.controls.kitchen.capturingKey=true;
+            require(pageKey!=backkitchen::PageCache::fingerprint(app.controls.kitchen,app.session.game,820,650,1),"Capture status leaves cached settings stale");
             DestroyWindow(shop);testForeground=nullptr;
         }
         UnregisterClassW(shopClass,instance);

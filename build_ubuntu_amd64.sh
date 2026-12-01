@@ -2,10 +2,16 @@
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 cd "$root"
-if (( $# > 1 )) || [[ ${1:-} != "" && ${1:-} != --test ]]; then
-    echo "Usage: $0 [--test]" >&2
-    exit 2
-fi
+modes=(share debug)
+check=0
+for option in "$@"; do
+    case $option in
+        --share) modes=(share) ;;
+        --debug) modes=(debug) ;;
+        --test) check=1 ;;
+        *) echo "Usage: $0 [--share | --debug] [--test]" >&2; exit 2 ;;
+    esac
+done
 if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
     echo "Run this build in an amd64 Ubuntu environment." >&2
     exit 1
@@ -20,20 +26,36 @@ trap 'rm -rf "$work"' EXIT
 compiler=${CXX:-g++}
 flags=(-std=c++17 -O2 -Isrc)
 objects=()
-for unit in save save_location session; do
-    "$compiler" "${flags[@]}" -c "src/core/$unit.cpp" -o "$work/$unit.o"
-    objects+=("$work/$unit.o")
+for unit in core/save core/save_location core/session platform/posix/save_file; do
+    obj="$work/${unit##*/}.o"
+    "$compiler" "${flags[@]}" -c "src/$unit.cpp" -o "$obj"
+    objects+=("$obj")
 done
 read -r -a gtk_flags <<< "$(pkg-config --cflags gtk+-3.0 pangocairo x11 xi)"
 read -r -a gtk_libs <<< "$(pkg-config --libs gtk+-3.0 pangocairo x11 xi)"
-"$compiler" "${flags[@]}" "${gtk_flags[@]}" src/platform/ubuntu/main.cpp "${objects[@]}" \
-    "${gtk_libs[@]}" -o "$work/catswok"
-if [[ ${1:-} == --test ]]; then
+products=()
+for mode in "${modes[@]}"; do
+    name=CatsWok
+    debug_tools=0
+    if [[ $mode == debug ]]; then name=CatsWok-DEBUG; debug_tools=1; fi
+    products+=("$name")
+    "$compiler" "${flags[@]}" "${gtk_flags[@]}" "-DCATSWOK_DEBUG_TOOLS=$debug_tools" \
+        src/platform/ubuntu/main.cpp "${objects[@]}" "${gtk_libs[@]}" -o "$work/$name"
+done
+if (( check )); then
     for source in test/*.cpp; do
-        binary="$work/$(basename "$source" .cpp)"
-        "$compiler" "${flags[@]}" "$source" "${objects[@]}" -o "$binary"
-        "$binary" "$work"
+        case_name=$(basename "$source" .cpp)
+        test_modes=(0)
+        if [[ $case_name == player_tools ]]; then test_modes=(0 1); fi
+        for flag in "${test_modes[@]}"; do
+            fixture="$work/$case_name-$flag"
+            mkdir "$fixture"
+            "$compiler" "${flags[@]}" "-DCATSWOK_DEBUG_TOOLS=$flag" "$source" "${objects[@]}" -o "$fixture/check"
+            "$fixture/check" "$fixture"
+        done
     done
 fi
-mv -f "$work/catswok" build/ubuntu-amd64/catswok
-echo "$root/build/ubuntu-amd64/catswok"
+for name in "${products[@]}"; do
+    mv -f "$work/$name" "build/ubuntu-amd64/$name"
+    echo "$root/build/ubuntu-amd64/$name"
+done

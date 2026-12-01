@@ -22,6 +22,7 @@
 !/src/platform/
 !/src/platform/posix/
 !/src/platform/posix/*.h
+!/src/platform/posix/save_file.cpp
 !/src/platform/windows/
 !/src/platform/windows/*.cpp
 !/src/platform/windows/*.h

@@ -1,85 +1,143 @@
 #pragma once
-#include "core/session.h"
 #include "kitchen_ui.h"
+#include "player_tools.h"
+#include <set>
 
 namespace desktop {
 
 enum class Focus { play, kitchen, textField, menu };
 
-// Native hosts supply key edges and the active input context. Binding values
-// use the same codes as the Windows save format; no typed text is needed.
 struct Controls {
     kitchen::Session& session;
     backkitchen::UI kitchen;
-    unsigned heldToss = 0;
-    unsigned captured = 0;
+    std::optional<TossKey> captured;
 
-    void release(unsigned code) {
-        if (code == heldToss) heldToss = 0;
-        if (code == captured) captured = 0;
+    // Device and physical key identify independently held keyboards.
+    using KeyId = std::pair<std::uintptr_t, unsigned>;
+    std::set<KeyId> held;
+
+    static KeyId identity(const TossKey& key, std::uintptr_t device) {
+        const unsigned physical = key.scan ? 0x10000u | (key.scan << 3) | (key.flags & 6) : key.vk;
+        return {device, physical};
     }
 
+    void release(TossKey key, std::uintptr_t device) {
+        held.erase(identity(key, device));
+        releaseCapture(key);
+    }
+    void release(unsigned code, std::uintptr_t device = 0) { release({code,0,0}, device); }
+    bool releaseCapture(TossKey key) {
+        if (!captured || !captured->matches(key.vk, key.scan, key.flags)) return false;
+        captured.reset();
+        return true;
+    }
+    void removeDevice(std::uintptr_t device) {
+        for (auto it = held.begin(); it != held.end();) {
+            if (it->first == device) it = held.erase(it);
+            else ++it;
+        }
+    }
     void cancelInput() {
-        heldToss = captured = 0;
+        held.clear();
+        captured.reset();
         kitchen.capturingKey = false;
     }
-
     void changed() {
-        if (!session.game.controls.usesKeyboard() || kitchen.capturingKey) heldToss = 0;
+        if (!session.game.controls.usesKeyboard() || kitchen.capturingKey) held.clear();
         session.syncEquipment();
         if (session.game.dirty) session.game.save();
     }
+    void openPanel(double now) {
+        cancelInput();
+        session.motion.season(now, -1);
+    }
 
-    bool press(unsigned code, Focus focus, double now, int height) {
-        auto& game = session.game;
-        if (focus == Focus::textField || focus == Focus::menu) return false;
-        if (focus == Focus::kitchen && kitchen.capturingKey) {
-            kitchen.capturingKey = false;
-            captured = code;
-            if (code && code != keycode::escape) {
-                game.controls.key = {code, 0, 0};
-                game.dirty = true;
-                kitchen.note = L"颠锅按键已设为：" + keycode::label(game.controls.key);
-            } else {
-                kitchen.note = L"已取消改键。";
-            }
-            changed();
+    bool capture(TossKey key) {
+        if (!kitchen.capturingKey) return false;
+        if (!key.vk || key.vk >= 255) {
+            kitchen.note = L"请按一个普通键、方向键或功能键。";
             return true;
         }
-        if (captured && code == captured) return true;
-        if (game.controls.usesKeyboard() && game.controls.key.vk == code &&
-            (focus == Focus::play || game.kitchenTab == 5)) {
-            if (!game.paused && !heldToss) {
-                heldToss = code;
-                session.pressToss(now);
-            }
+        held.clear();
+        captured = key;
+        kitchen.capturingKey = false;
+        if (key.vk == keycode::escape) {
+            kitchen.note = L"已取消改键，保留原按键。";
+        } else {
+            session.game.controls.key = key;
+            session.game.dirty = true;
+            kitchen.note = L"颠锅按键已设为：" + keycode::label(key);
+        }
+        changed();
+        return true;
+    }
+    bool acceptsToss(Focus focus) const {
+        return !kitchen.capturingKey && !captured &&
+            (focus == Focus::play || (focus == Focus::kitchen && session.game.kitchenTab == 5));
+    }
+    bool isTossKey(TossKey key) const {
+        const auto& settings = session.game.controls;
+        return settings.usesKeyboard() && settings.key.matches(key.vk, key.scan, key.flags);
+    }
+    bool holdingToss(Focus focus) const { return !held.empty() && acceptsToss(focus); }
+
+    // A host with separate raw and window event streams can dispatch the two
+    // halves independently. Hosts with a single stream use press().
+    bool playKey(TossKey key, std::uintptr_t device, Focus focus, double now) {
+        if (kitchen.capturingKey || captured || (focus != Focus::play && focus != Focus::kitchen)) return false;
+        if (isTossKey(key) && acceptsToss(focus)) {
+            if (!session.game.paused && held.insert(identity(key, device)).second) session.pressToss(now);
             return true;
         }
-        if (focus == Focus::kitchen) {
-            if (code != keycode::left && code != keycode::up && code != keycode::right &&
-                code != keycode::down && code != keycode::space && code != keycode::enter) return false;
-            kitchen.key(game, code, height);
-            changed();
-            return true;
-        }
+        if (focus != Focus::play) return false;
         session.season(now);
         return true;
     }
-
-    void click(float x, float y, int width, int height) {
-        kitchen.click(session.game, x, y, width, height);
+    bool navigate(TossKey key, int height) {
+        if (capture(key) || captured || (isTossKey(key) && acceptsToss(Focus::kitchen))) return true;
+        const unsigned code = key.vk;
+        if (code != keycode::left && code != keycode::up && code != keycode::right &&
+            code != keycode::down && code != keycode::space && code != keycode::enter) return false;
+        kitchen.key(session.game, code, height);
+        changed();
+        return true;
+    }
+    bool press(unsigned code, Focus focus, double now, int height, std::uintptr_t device = 0) {
+        const TossKey key{code,0,0};
+        if (playKey(key, device, focus, now)) return true;
+        return focus == Focus::kitchen && navigate(key, height);
+    }
+    void mouseButton(unsigned bit, Focus focus, double now) {
+        if (focus == Focus::play && !kitchen.capturingKey && (session.game.controls.mouseAdd & bit))
+            session.season(now);
+    }
+    bool click(float x, float y, int width, int height) {
+        const bool updated = kitchen.click(session.game, x, y, width, height);
         kitchen.constrain(session.game, height);
         changed();
+        return updated;
     }
-
+    bool flipAlbumPage(int amount) {
+        if (!amount || session.game.kitchenTab != 4) return false;
+        kitchen.flipRegion(session.game, amount > 0 ? 1 : -1);
+        changed();
+        return true;
+    }
     void scroll(int amount, int height) {
-        if (!amount) return;
-        if (session.game.kitchenTab == 4) {
-            kitchen.flipRegion(session.game, amount > 0 ? 1 : -1);
-            changed();
-        } else {
-            kitchen.moveScroll(session.game, amount, height);
+        if (amount && !flipAlbumPage(amount)) kitchen.moveScroll(session.game, amount, height);
+    }
+    void togglePause(double now) {
+        cancelInput();
+        session.togglePause(now);
+    }
+    template<class Confirm>
+    kitchen::ToolResult tool(kitchen::ToolAction action, double now, Confirm confirmRestart) {
+        auto result = kitchen::applyTool(session, action, now, confirmRestart);
+        if (result == kitchen::ToolResult::applied && action == kitchen::ToolAction::restart) {
+            cancelInput();
+            kitchen = {};
         }
+        return result;
     }
 };
 }

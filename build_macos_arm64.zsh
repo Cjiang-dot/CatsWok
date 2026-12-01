@@ -2,37 +2,62 @@
 set -euo pipefail
 root=${0:A:h}
 cd "$root"
-if (( $# > 1 )) || [[ ${1:-} != "" && ${1:-} != --test ]]; then
-    print -u2 "Usage: $0 [--test]"
-    exit 2
-fi
+modes=(share debug)
+check=0
+for option in "$@"; do
+    case $option in
+        --share) modes=(share) ;;
+        --debug) modes=(debug) ;;
+        --test) check=1 ;;
+        *) print -u2 "Usage: $0 [--share | --debug] [--test]"; exit 2 ;;
+    esac
+done
 
 out="$root/build/macos-arm64"
 mkdir -p "$out" .artifacts/build
 work=$(mktemp -d "$root/.artifacts/build/macos-arm64.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-app="$work/CatsWok.app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp src/platform/macos/Info.plist "$app/Contents/"
-cp src/platform/macos/CatKitchen.icns "$app/Contents/Resources/"
 cxx=(xcrun --sdk macosx clang++ -std=c++17 -O2 -arch arm64 -mmacosx-version-min=11.0 -Isrc)
 objects=()
-for unit in save save_location session; do
-    "$cxx[@]" -c "src/core/$unit.cpp" -o "$work/$unit.o"
-    objects+=("$work/$unit.o")
+for unit in core/save core/save_location core/session platform/posix/save_file; do
+    "$cxx[@]" -c "src/$unit.cpp" -o "$work/${unit:t}.o"
+    objects+=("$work/${unit:t}.o")
 done
-"$cxx[@]" -fobjc-arc src/platform/macos/main.mm "$objects[@]" \
-    -framework AppKit -framework Foundation -framework CoreGraphics -framework CoreFoundation \
-    -o "$app/Contents/MacOS/CatsWok"
-codesign --force --sign - "$app"
-codesign --verify --strict "$app"
-if [[ ${1:-} == --test ]]; then
+products=()
+for mode in "$modes[@]"; do
+    name=CatsWok
+    debugTools=0
+    if [[ $mode == debug ]]; then name=CatsWok-DEBUG; debugTools=1; fi
+    products+=("$name")
+    app="$work/$name.app"
+    mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+    cp src/platform/macos/Info.plist "$app/Contents/"
+    cp src/platform/macos/CatKitchen.icns "$app/Contents/Resources/"
+    plist="$app/Contents/Info.plist"
+    for field in CFBundleExecutable CFBundleName CFBundleDisplayName; do
+        plutil -replace "$field" -string "$name" "$plist"
+    done
+    if [[ $mode == debug ]]; then plutil -replace CFBundleIdentifier -string org.catswok.DesktopPet.debug "$plist"; fi
+    "$cxx[@]" -fobjc-arc "-DCATSWOK_DEBUG_TOOLS=$debugTools" src/platform/macos/main.mm "$objects[@]" \
+        -framework AppKit -framework Foundation -framework CoreGraphics -framework CoreFoundation \
+        -o "$app/Contents/MacOS/$name"
+    codesign --force --sign - "$app"
+    codesign --verify --strict "$app"
+done
+if (( check )); then
     for source in test/*.cpp; do
-        binary="$work/${source:t:r}"
-        "$cxx[@]" "$source" "$objects[@]" -o "$binary"
-        "$binary" "$work"
+        testModes=(0)
+        if [[ ${source:t:r} == player_tools ]]; then testModes=(0 1); fi
+        for flag in "$testModes[@]"; do
+            fixture="$work/${source:t:r}-$flag"
+            mkdir "$fixture"
+            "$cxx[@]" "-DCATSWOK_DEBUG_TOOLS=$flag" "$source" "$objects[@]" -o "$fixture/check"
+            "$fixture/check" "$fixture"
+        done
     done
 fi
-ditto "$app" "$out/CatsWok.app"
-codesign --verify --strict "$out/CatsWok.app"
-print -r -- "$out/CatsWok.app"
+for name in "$products[@]"; do
+    ditto "$work/$name.app" "$out/$name.app"
+    codesign --verify --strict "$out/$name.app"
+    print -r -- "$out/$name.app"
+done
