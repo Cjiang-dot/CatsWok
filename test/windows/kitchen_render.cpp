@@ -97,7 +97,7 @@ int main(){
         std::printf("240-DPI album rendering: previous %.3f ms/frame, cached %.3f ms/frame, %.1fx speedup.\n",oldMs,newMs,oldMs/newMs);
         require(cache.builds==1,"Repeated warm scrolling invalidates the page");
         require(newMs<oldMs*.5,"Cached scrolling does not materially reduce paint cost");
-        std::puts("Smooth scroll, page bounds, all five tab images, cache invalidation and render performance passed.");
+        std::puts("Smooth scrolling, page bounds, all six kitchen pages, cache invalidation and render performance passed.");
     }
     Gdiplus::GdiplusShutdown(token);
 }
