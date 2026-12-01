@@ -36,5 +36,8 @@
 !/build_macos_arm64.zsh
 !/build_ubuntu_amd64.sh
 
+# Compiled applications stay in the local build directory.
+/build/
+
 # Keep this rule last so temporary agent files stay local.
 /.artifacts/

@@ -21,4 +21,5 @@ These instructions apply throughout the repository to GPT-6.2 series coding agen
 
 - Ignore new files and directories by default. Add an exception to the root `.gitignore` only when the user explicitly asks to track a particular file or directory.
 - Scope each exception to the requested path. For a nested file, allow traversal of its parent directories while keeping sibling files ignored.
+- Write final build products under the repository-root `build/` directory and keep the entire directory ignored by Git.
 - Store all temporary files created by agents under the repository-root `.artifacts/` directory. Keep that directory and its contents ignored even when adding new tracking exceptions.
