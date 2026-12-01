@@ -1,0 +1,9 @@
+# Ignore new files and directories unless the user has approved a path.
+*
+
+# Repository instructions and tracking rules.
+!/.gitignore
+!/AGENTS.md
+
+# Keep this rule last so temporary agent files stay local.
+/.artifacts/
