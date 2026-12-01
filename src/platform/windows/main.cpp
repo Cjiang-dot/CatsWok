@@ -33,14 +33,21 @@ double seconds() {
     return std::chrono::duration<double>(Clock::now() - started).count();
 }
 
-std::filesystem::path savePath() {
-    if (const auto* dir = _wgetenv(L"CATSWOK_DATA_DIR"); dir && *dir) return playerSaveFile({}, dir);
-    PWSTR folder = nullptr;
-    if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &folder)))
-        throw std::runtime_error("Local application data directory unavailable");
-    std::filesystem::path root(folder);
-    CoTaskMemFree(folder);
-    return playerSaveFile(root);
+std::filesystem::path knownFolder(REFKNOWNFOLDERID id, DWORD flags) {
+    PWSTR value = nullptr;
+    const HRESULT result = SHGetKnownFolderPath(id, flags, nullptr, &value);
+    std::filesystem::path path;
+    if (SUCCEEDED(result) && value) path = value;
+    CoTaskMemFree(value);
+    return path;
+}
+
+player_files::Location saveLocation() {
+    if (const auto* dir = _wgetenv(L"CATSWOK_DATA_DIR"); dir && *dir)
+        return {std::filesystem::absolute(dir), {}};
+    auto games = knownFolder(FOLDERID_SavedGames, KF_FLAG_CREATE);
+    if (games.empty()) throw std::runtime_error("Windows Saved Games directory unavailable.");
+    return {games / L"CatsWok", knownFolder(FOLDERID_LocalAppData, KF_FLAG_DONT_VERIFY)};
 }
 
 struct Surface {
@@ -122,7 +129,7 @@ struct Surface {
 };
 
 struct App {
-    explicit App(HINSTANCE instance, std::filesystem::path path = savePath())
+    explicit App(HINSTANCE instance, std::filesystem::path path)
         : instance(instance), session(std::move(path)) {
         session.startClock(seconds());
         font = CreateFontW(-17, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
@@ -782,7 +789,8 @@ int run(HINSTANCE instance) {
     type.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_BTNFACE+1);
     if(!RegisterClassW(&type))return 1;
 
-    App app(instance);
+    player_files::Profile profile(saveLocation());
+    App app(instance,profile.save);
     app.pet = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
         petClass, appName, WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, instance, &app);
     if (!app.pet) return 1;
@@ -809,27 +817,20 @@ int run(HINSTANCE instance) {
 }
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
-    HANDLE singleton = CreateMutexW(nullptr, FALSE, L"Local\\CatsWok");
-    if (!singleton) return 1;
-    if (GetLastError() == ERROR_ALREADY_EXISTS) {
-        CloseHandle(singleton);
-        MessageBoxW(nullptr, L"猫猫已经在桌面上开工了。可以右键猫猫或托盘图标打开菜单。", appName,
-            MB_OK | MB_ICONINFORMATION);
-        return 0;
-    }
     ULONG_PTR graphics = 0;
     Gdiplus::GdiplusStartupInput settings;
     if (Gdiplus::GdiplusStartup(&graphics, &settings, nullptr) != Gdiplus::Ok) {
-        CloseHandle(singleton);
         return 1;
     }
     int status = 1;
     try {
         status = run(instance);
+    } catch (const player_files::InUse&) {
+        MessageBoxW(nullptr,L"这份进度已在另一个猫猫窗口中打开。",appName,MB_OK|MB_ICONINFORMATION);
+        status=0;
     } catch (const std::exception&) {
         MessageBoxW(nullptr,L"无法打开游戏数据目录，请检查文件权限。",appName,MB_OK|MB_ICONERROR);
     }
     Gdiplus::GdiplusShutdown(graphics);
-    CloseHandle(singleton);
     return status;
 }

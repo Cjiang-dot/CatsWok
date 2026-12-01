@@ -1,4 +1,4 @@
-#include "platform/posix/player_files.h"
+#include "core/save_location.h"
 #include "scene/desktop_controls.h"
 #include <gtk/gtk.h>
 #include "x11_input.h"
@@ -8,6 +8,18 @@
 namespace {
 
 double seconds() { return g_get_monotonic_time() / 1.e6; }
+
+player_files::Location saveLocation() {
+    if (const char* dir = g_getenv("CATSWOK_DATA_DIR"); dir && *dir)
+        return {std::filesystem::absolute(dir), {}};
+    std::filesystem::path data(g_get_user_data_dir());
+    if (!data.is_absolute()) {
+        const char* home = g_get_home_dir();
+        if (!home || !g_path_is_absolute(home)) throw std::runtime_error("XDG user data directory unavailable.");
+        data = std::filesystem::path(home) / ".local/share";
+    }
+    return {data / "CatsWok", data};
+}
 
 unsigned binding(guint sym) {
     guint upper = gdk_keyval_to_upper(sym);
@@ -49,7 +61,7 @@ unsigned mouseBit(unsigned button) {
 }
 
 struct App {
-    desktop::PlayerFiles files{g_get_user_data_dir()};
+    player_files::Profile files{saveLocation()};
     kitchen::Session session{files.save};
     desktop::Controls controls{session};
     X11Input input{gdk_display_get_default()};

@@ -2,11 +2,12 @@
 #include "save_file.h"
 #include <fstream>
 #include <sstream>
-#include <system_error>
+#include <stdexcept>
 
 Game::Game(std::filesystem::path path, bool loadExisting):file(std::move(path)){
     for(int i=0;i<recipeCount;++i)firstStaples[i]=recipeStaples(i);
     std::ifstream input;if(loadExisting)input.open(file);const bool existing=input.is_open();
+    if(loadExisting && !existing && std::filesystem::exists(file))throw std::runtime_error("Could not read the existing save.");
     economyVersion=existing?0:3;codexVersion=existing?0:2;dirty=!existing;
     std::string line;int heavyTiming=1;bool hasOwnedStaples=false;
     while(std::getline(input,line)){
@@ -77,6 +78,7 @@ Game::Game(std::filesystem::path path, bool loadExisting):file(std::move(path)){
             for(auto& n:amounts){std::int64_t amount=0;if(!(row>>amount))break;n=int(std::clamp<std::int64_t>(amount,0,INT_MAX));}
         }
     }
+    if(input.bad())throw std::runtime_error("Could not finish reading the save.");
     const int refund=((owned&2)?50:0)+((owned&4)?70:0)+((owned&retiredFrogHat)?80:0);
     if(refund){coins=std::min(coins,std::numeric_limits<std::int64_t>::max()-refund)+refund;dirty=true;}
     ItemMask valid=0;for(const auto& item:catalog)valid|=item.mask;
@@ -115,41 +117,37 @@ Game::Game(std::filesystem::path path, bool loadExisting):file(std::move(path)){
     for(int r=0;r<5;++r)if(claimedRegionRewards&(1u<<r))owned|=taste::gifts[r];
 }
 
-    bool Game::save(){
-        if(!dirty)return true;
-        std::error_code error;std::filesystem::create_directories(file.parent_path(),error);if(error)return false;
-        auto pending=file;pending+=L".tmp";
-        {
-            std::ofstream out(pending,std::ios::trunc);
-            out<<"format 4\neconomy_version "<<economyVersion<<"\nowned_staples";
-            for(int i=0;i<stapleCount;++i)if(ownsStaple(i))out<<' '<<i;
-            out<<"\ncosmetic_rewards "<<cosmeticRewards<<"\nsecret_spicy_unlocked "<<secretSpicyUnlocked
-               <<"\nsecret_spicy_staples "<<firstSpicyStaples<<"\nsecret_spicy_portions 0";
-            for(int n:firstSpicyRecipe)out<<' '<<n;
-            out<<"\nprogress "<<progress<<"\ncoins "<<coins<<"\nowned "<<owned<<"\nequipped "<<equipped
-               <<"\nscale "<<scale<<"\nx "<<x<<"\ny "<<y<<"\npaused "<<paused
-               <<"\nheavyWorked "<<heavyWorked<<"\nheavyTarget "<<heavyTarget<<"\nheavyTiming 2\nheavyQualified "<<heavyQualified
-               <<"\ntosses "<<tosses<<"\nfavorite "<<favorite<<"\nblend "<<blend<<"\nlastDish "<<lastDish
-               <<"\nbatchKind "<<batchKind<<"\nremaining "<<remaining
-               <<"\nselectedStaples "<<selectedStaples<<"\npotStaples "<<potStaples<<"\nlastStaples "<<lastStaples
-               <<"\nstapleMode "<<int(stapleMode)<<"\nstapleCursor "<<stapleCursor
-               <<"\ntargetRecipe "<<targetRecipe<<"\nkitchenTab "<<kitchenTab<<"\npot 0";
-            for(int n:portions)out<<' '<<n;out<<'\n';
-            for(int i=0;i<recipeCount;++i)if(servings[i]){
-                out<<"entry "<<i<<' '<<servings[i];for(int n:firstRecipe[i])out<<' '<<n;
-                out<<"\nentryStaples "<<i<<' '<<firstStaples[i]<<'\n';
-            }
-            out<<"codex_version 2\nfocused_region "<<focusedRegion<<"\nregion_page "<<regionPage
-               <<"\nclaimed_region_rewards "<<claimedRegionRewards<<"\naroma_bank "<<aromaBank<<"\nlast_slot "<<lastSlot<<'\n';
-            out<<"input_toss_mode "<<int(controls.toss)<<"\ninput_key_vk "<<controls.key.vk<<"\ninput_key_scan "<<controls.key.scan
-               <<"\ninput_key_flags "<<controls.key.flags<<"\ninput_mouse_add "<<controls.mouseAdd<<"\ninput_gesture "<<(controls.gesture==MouseGesture::uniform?0:1000)<<'\n';
-            out<<"preferred_slot "<<preferredSlot<<"\nbias_chance "<<biasChance<<'\n';
-            for(int i=0;i<taste::count;++i)if(regionServings[i]){
-                out<<"region_entry "<<i<<' '<<regionServings[i]<<' '<<regionStaples[i];
-                for(int n:regionFirst[i])out<<' '<<n;out<<'\n';
-            }
-            out.close();if(!out)return false;
-        }
-        if(!player_files::replace(pending,file))return false;
-        dirty=false;return true;
+bool Game::save(){
+    if(!dirty)return true;
+    std::ostringstream out;
+    out<<"format 4\neconomy_version "<<economyVersion<<"\nowned_staples";
+    for(int i=0;i<stapleCount;++i)if(ownsStaple(i))out<<' '<<i;
+    out<<"\ncosmetic_rewards "<<cosmeticRewards<<"\nsecret_spicy_unlocked "<<secretSpicyUnlocked
+       <<"\nsecret_spicy_staples "<<firstSpicyStaples<<"\nsecret_spicy_portions 0";
+    for(int n:firstSpicyRecipe)out<<' '<<n;
+    out<<"\nprogress "<<progress<<"\ncoins "<<coins<<"\nowned "<<owned<<"\nequipped "<<equipped
+       <<"\nscale "<<scale<<"\nx "<<x<<"\ny "<<y<<"\npaused "<<paused
+       <<"\nheavyWorked "<<heavyWorked<<"\nheavyTarget "<<heavyTarget<<"\nheavyTiming 2\nheavyQualified "<<heavyQualified
+       <<"\ntosses "<<tosses<<"\nfavorite "<<favorite<<"\nblend "<<blend<<"\nlastDish "<<lastDish
+       <<"\nbatchKind "<<batchKind<<"\nremaining "<<remaining
+       <<"\nselectedStaples "<<selectedStaples<<"\npotStaples "<<potStaples<<"\nlastStaples "<<lastStaples
+       <<"\nstapleMode "<<int(stapleMode)<<"\nstapleCursor "<<stapleCursor
+       <<"\ntargetRecipe "<<targetRecipe<<"\nkitchenTab "<<kitchenTab<<"\npot 0";
+    for(int n:portions)out<<' '<<n;out<<'\n';
+    for(int i=0;i<recipeCount;++i)if(servings[i]){
+        out<<"entry "<<i<<' '<<servings[i];for(int n:firstRecipe[i])out<<' '<<n;
+        out<<"\nentryStaples "<<i<<' '<<firstStaples[i]<<'\n';
     }
+    out<<"codex_version 2\nfocused_region "<<focusedRegion<<"\nregion_page "<<regionPage
+       <<"\nclaimed_region_rewards "<<claimedRegionRewards<<"\naroma_bank "<<aromaBank<<"\nlast_slot "<<lastSlot<<'\n';
+    out<<"input_toss_mode "<<int(controls.toss)<<"\ninput_key_vk "<<controls.key.vk<<"\ninput_key_scan "<<controls.key.scan
+       <<"\ninput_key_flags "<<controls.key.flags<<"\ninput_mouse_add "<<controls.mouseAdd<<"\ninput_gesture "<<(controls.gesture==MouseGesture::uniform?0:1000)<<'\n';
+    out<<"preferred_slot "<<preferredSlot<<"\nbias_chance "<<biasChance<<'\n';
+    for(int i=0;i<taste::count;++i)if(regionServings[i]){
+        out<<"region_entry "<<i<<' '<<regionServings[i]<<' '<<regionStaples[i];
+        for(int n:regionFirst[i])out<<' '<<n;out<<'\n';
+    }
+    if(!out || !player_files::writeAtomic(file,out.str()))return false;
+    dirty=false;
+    return true;
+}

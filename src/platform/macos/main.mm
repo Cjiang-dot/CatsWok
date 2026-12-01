@@ -1,10 +1,21 @@
 #import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>
-#include "platform/posix/player_files.h"
+#include "core/save_location.h"
+#include <cstdlib>
 #include "scene/desktop_controls.h"
 #include <memory>
 
 static double now() { return NSProcessInfo.processInfo.systemUptime; }
+
+static player_files::Location saveLocation() {
+    if (const char* dir = std::getenv("CATSWOK_DATA_DIR"); dir && *dir)
+        return {std::filesystem::absolute(dir), {}};
+    NSURL* support=[NSFileManager.defaultManager URLForDirectory:NSApplicationSupportDirectory
+        inDomain:NSUserDomainMask appropriateForURL:nil create:NO error:nullptr];
+    if (!support.fileSystemRepresentation) throw std::runtime_error("Application Support directory unavailable.");
+    std::filesystem::path root(support.fileSystemRepresentation);
+    return {root / "org.catswok.DesktopPet", root};
+}
 
 static unsigned binding(CGKeyCode key) {
     // Virtual positions match the existing portable binding values.
@@ -50,7 +61,7 @@ static unsigned binding(CGKeyCode key) {
 
 @interface KitchenApp : NSObject<NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate> {
 @public
-    std::unique_ptr<desktop::PlayerFiles> files;
+    std::unique_ptr<player_files::Profile> files;
     std::unique_ptr<kitchen::Session> session;
     std::unique_ptr<desktop::Controls> controls;
     art::NoodleVisuals noodles;
@@ -186,9 +197,8 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
 
 @implementation KitchenApp
 - (void)applicationDidFinishLaunching:(NSNotification*)note {
-    const auto support=[NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
     try {
-        files=std::make_unique<desktop::PlayerFiles>(support.fileSystemRepresentation);
+        files=std::make_unique<player_files::Profile>(saveLocation());
         session=std::make_unique<kitchen::Session>(files->save);
         controls.reset(new desktop::Controls{*session});
     } catch(const std::exception& error) {

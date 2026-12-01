@@ -1,8 +1,35 @@
 #pragma once
+#include <cstdint>
 #include <filesystem>
+#include <stdexcept>
 
-// Given the OS user-data directory, select the CatsWok save and import the
-// newest available CatKitchen preview once. An explicit data directory is
-// isolated from both the default save and legacy migration.
-std::filesystem::path playerSaveFile(const std::filesystem::path& userData,
-                                     const std::filesystem::path& overrideDirectory = {});
+namespace player_files {
+
+struct Location {
+    std::filesystem::path directory;
+    // Previous user-data root. An empty root selects an isolated profile.
+    std::filesystem::path previousData;
+};
+
+struct InUse : std::runtime_error {
+    InUse() : std::runtime_error("This CatsWok save is already open.") {}
+};
+
+class DirectoryLock {
+public:
+    explicit DirectoryLock(const std::filesystem::path& directory);
+    ~DirectoryLock();
+    DirectoryLock(const DirectoryLock&) = delete;
+    DirectoryLock& operator=(const DirectoryLock&) = delete;
+private:
+    std::intptr_t handle;
+};
+
+// Keep both editions from writing the same profile during migration or play.
+class Profile {
+    DirectoryLock lock;
+public:
+    explicit Profile(const Location& location);
+    const std::filesystem::path save;
+};
+}
