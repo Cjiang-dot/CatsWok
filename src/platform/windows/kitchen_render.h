@@ -1,0 +1,138 @@
+#pragma once
+#include "scene/kitchen_ui.h"
+#include <cstdint>
+#include <cmath>
+
+namespace backkitchen {
+struct Raster {
+    HDC dc=CreateCompatibleDC(nullptr);
+    HBITMAP bitmap=nullptr;
+    HGDIOBJ previous=nullptr;
+    void* pixels=nullptr;
+    int width=0,height=0;
+    Raster()=default;
+    Raster(const Raster&)=delete;
+    Raster& operator=(const Raster&)=delete;
+    ~Raster(){clear();if(dc)DeleteDC(dc);}
+    void clear(){
+        if(bitmap){SelectObject(dc,previous);DeleteObject(bitmap);}
+        bitmap=nullptr;previous=nullptr;pixels=nullptr;width=height=0;
+    }
+    bool resize(int w,int h){
+        if(bitmap && width==w && height==h)return true;
+        if(!dc || w<=0 || h<=0)return false;
+        clear();
+        BITMAPINFO info{};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
+        info.bmiHeader.biWidth=w;info.bmiHeader.biHeight=-h;info.bmiHeader.biPlanes=1;
+        info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;
+        bitmap=CreateDIBSection(dc,&info,DIB_RGB_COLORS,&pixels,nullptr,0);
+        if(!bitmap)return false;
+        previous=SelectObject(dc,bitmap);width=w;height=h;return true;
+    }
+};
+struct ScrollAnimation {
+    double position=0,target=0;
+    void jump(double value){position=target=value;}
+    void constrain(double maximum){
+        position=std::clamp(position,0.0,maximum);target=std::clamp(target,0.0,maximum);
+    }
+    void add(double amount,double maximum){target=std::clamp(target+amount,0.0,maximum);}
+    bool active() const{return std::abs(target-position)>.00001;}
+    bool step(double dt){
+        const double before=position;
+        position+=(target-position)*(1-std::exp(-28*std::clamp(dt,0.0,.05)));
+        if(std::abs(target-position)<.025)position=target;
+        return before!=position;
+    }
+};
+struct AnimationClock {
+    using Period=UINT(WINAPI*)(UINT);
+    HMODULE module=nullptr;
+    Period beginPeriod=nullptr,endPeriod=nullptr;
+    bool enabled=false;
+    void begin(){
+        if(enabled)return;
+        if(!module){
+            module=LoadLibraryExW(L"winmm.dll",nullptr,0x00000800);
+            if(module){
+                beginPeriod=reinterpret_cast<Period>(GetProcAddress(module,"timeBeginPeriod"));
+                endPeriod=reinterpret_cast<Period>(GetProcAddress(module,"timeEndPeriod"));
+            }
+        }
+        if(beginPeriod && endPeriod)enabled=beginPeriod(1)==0;
+    }
+    void end(){if(enabled){endPeriod(1);enabled=false;}}
+    ~AnimationClock(){end();if(module)FreeLibrary(module);}
+};
+struct PageCache {
+    Raster page;
+    std::uint64_t key=0;
+    bool ready=false;
+    int footerSource=0;
+    unsigned builds=0;
+    void clear(){page.clear();ready=false;}
+    static std::uint64_t fingerprint(const UI& ui,const Game& game,int width,int height,float scale){
+        std::uint64_t hash=1469598103934665603ULL;
+        auto mix=[&](std::uint64_t value){hash^=value;hash*=1099511628211ULL;};
+        mix(width);mix(height);mix(std::uint64_t(std::lround(scale*1024)));
+        mix(game.kitchenTab);mix(ui.wardrobe);mix(ui.foodGroup+1);mix(ui.recipeFilter+2);
+        mix(game.coins);mix(game.owned);mix(game.equipped);mix(game.favorite+1);
+        mix(game.selectedStaples);mix(game.potStaples);mix(int(game.stapleMode));mix(game.targetRecipe+1);
+        mix(game.ownedStaples);mix(game.cosmeticRewards);mix(game.secretSpicyUnlocked);mix(game.firstSpicyStaples);
+        mix(game.regionPage);mix(game.focusedRegion+1);mix(game.claimedRegionRewards);
+        mix(game.preferredSlot+1);mix(game.biasChance);mix(ui.settingsPage);
+        mix(int(game.controls.toss));mix(game.controls.key.vk);mix(game.controls.key.scan);mix(game.controls.key.flags);
+        mix(game.controls.mouseAdd);mix(int(game.controls.gesture));mix(ui.capturingKey);
+        for(int n:game.regionServings)mix(n);
+        for(unsigned n:game.regionStaples)mix(n);
+        for(const auto& entry:game.regionFirst)for(int n:entry)mix(n);
+        for(int n:game.firstSpicyRecipe)mix(n);
+        for(wchar_t c:ui.note)mix(c);
+        mix(ui.foodSearch.size());for(wchar_t c:ui.foodSearch)mix(c);
+        for(int n:game.servings)mix(n);
+        for(unsigned n:game.firstStaples)mix(n);
+        for(const auto& recipe:game.firstRecipe)for(int n:recipe)mix(n);
+        // Scroll and keyboard focus do not change the cached content.
+        return hash;
+    }
+    bool draw(HDC target,const UI& ui,const Game& game,int width,int height,float scale,double scroll){
+        if(width<=0 || height<=0)return false;
+        const int logicalWidth=int(std::lround(width/scale)),logicalHeight=int(std::lround(height/scale));
+        const auto current=fingerprint(ui,game,width,height,scale);
+        if(!ready || current!=key){
+            auto view=ui;view.scroll=0;view.focus=-1;
+            const int rows=(int(view.entries(game).size())+1)/2;
+            const int fullHeight=std::max(logicalHeight,int(view.top(game)+rows*view.rowHeight(game)+48));
+            const int pixelsHeight=std::max(height,int(std::ceil(fullHeight*scale)))+2;
+            if(!page.resize(width,pixelsHeight))return false;
+            {
+                Gdiplus::Bitmap image(width,pixelsHeight,width*4,PixelFormat32bppPARGB,static_cast<BYTE*>(page.pixels));
+                Gdiplus::Graphics graph(&image);graph.ScaleTransform(scale,scale);
+                view.paint(graph,game,logicalWidth,fullHeight);
+                graph.Flush(Gdiplus::FlushIntentionSync);
+                if(graph.GetLastStatus()!=Gdiplus::Ok){ready=false;return false;}
+            }
+            footerSource=int(std::lround((fullHeight-48)*scale));
+            ready=true;key=current;++builds;
+        }
+        const int top=std::clamp(int(std::lround((ui.top(game)-1)*scale)),0,height);
+        const int footer=std::clamp(int(std::lround((logicalHeight-48)*scale)),top,height);
+        const int body=footer-top;
+        const int offset=std::clamp(int(std::lround(scroll*scale)),0,std::max(0,footerSource-top-body));
+        bool ok=BitBlt(target,0,0,width,top,page.dc,0,0,SRCCOPY)!=FALSE;
+        if(body)ok=(BitBlt(target,0,top,width,body,page.dc,0,top+offset,SRCCOPY)!=FALSE) && ok;
+        if(height>footer)ok=(BitBlt(target,0,footer,width,height-footer,page.dc,0,footerSource,SRCCOPY)!=FALSE) && ok;
+        if(ui.focus>=0 && ui.focus<int(ui.entries(game).size())){
+            auto rect=ui.card(game,ui.focus,logicalWidth);rect.Y+=float(ui.scroll-scroll);
+            if(rect.Y+rect.Height>=ui.top(game) && rect.Y<logicalHeight-48){
+                Gdiplus::Graphics graph(target);graph.SetPageUnit(Gdiplus::UnitPixel);
+                graph.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);graph.ScaleTransform(scale,scale);
+                graph.SetClip(Gdiplus::RectF(16,ui.top(game)-1,logicalWidth-32.f,logicalHeight-48-ui.top(game)+1));
+                Gdiplus::Pen border(art::rgb(0xC9BB9B),1);
+                graph.DrawRectangle(&border,rect.X+1,rect.Y+1,rect.Width-2,rect.Height-2);
+            }
+        }
+        return ok;
+    }
+};
+}

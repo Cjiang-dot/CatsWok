@@ -2,6 +2,12 @@
 #include <algorithm>
 #include <string>
 
+// Stable values in the save format, shared by native key adapters.
+namespace keycode {
+inline constexpr unsigned enter=0x0d, escape=0x1b, space=0x20;
+inline constexpr unsigned left=0x25, up=0x26, right=0x27, down=0x28;
+}
+
 enum class TossControl {mouse,keyboard,both};
 enum class MouseGesture {uniform,slowFast};
 inline constexpr int biasRates[]={20,40,80,90};

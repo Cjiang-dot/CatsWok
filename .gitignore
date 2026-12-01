@@ -14,6 +14,27 @@
 !/src/scene/*.h
 !/test/
 !/test/*.cpp
+!/test/windows/
+!/test/windows/*.cpp
+
+# Native desktop hosts and build entry points.
+!/src/platform/
+!/src/platform/posix/
+!/src/platform/posix/*.h
+!/src/platform/windows/
+!/src/platform/windows/*.cpp
+!/src/platform/windows/*.h
+!/src/platform/macos/
+!/src/platform/macos/*.mm
+!/src/platform/macos/*.h
+!/src/platform/macos/Info.plist
+!/src/platform/macos/CatKitchen.icns
+!/src/platform/ubuntu/
+!/src/platform/ubuntu/*.cpp
+!/src/platform/ubuntu/*.h
+!/build_win11_amd64.ps1
+!/build_macos_arm64.zsh
+!/build_ubuntu_amd64.sh
 
 # Keep this rule last so temporary agent files stay local.
 /.artifacts/
