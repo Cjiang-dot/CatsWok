@@ -1,0 +1,106 @@
+#include "session.h"
+#include "head_projection.h"
+
+namespace kitchen {
+
+Session::Session(std::filesystem::path saveFile) : game(std::move(saveFile)) {
+    syncEquipment();
+    motion.restorePot(game.portions, game.tosses, game.heavyWorked, game.heavyTarget, game.heavyQualified);
+}
+
+void Session::startClock(double now) {
+    previousFrame = motion.activity = motion.now = now;
+    motion.cat.nextBlink = now + 3;
+    nextSave = now;
+}
+
+void Session::syncEquipment() {
+    const int pan = game.panTier();
+    const int spatula = game.spatulaTier();
+    motion.heavyThresholdScale = pan == 1 ? .68f : (pan == 2 ? 1.f : 1.20f);
+    motion.heavyCapacity = pan < 3 ? game.capacity() : 0;
+    motion.heavyEfficiency = spatula == 1 ? 1.f : (spatula == 2 ? 1.15f : 1.30f);
+    motion.controls(game.controls.usesMouse(), game.controls.usesKeyboard(),
+                    game.controls.gesture == MouseGesture::slowFast);
+}
+
+void Session::season(double now) {
+    if (game.paused) return;
+    const int ingredient = game.season();
+    if (ingredient < 0 && game.full() && now - motion.lastFull > .65) motion.lastFull = now;
+    motion.season(now, ingredient);
+    game.advance(Game::Action::key);
+}
+
+void Session::awardAroma() {
+    const int amount = game.rollAroma();
+    if (amount) {
+        motion.lastAroma = motion.now;
+        motion.aromaFlash = amount;
+    }
+}
+
+void Session::pressToss(double now) {
+    if (game.paused) return;
+    syncEquipment();
+    motion.now = now;
+    if (motion.keyToss()) awardAroma();
+}
+
+bool Session::step(double now, const FrameInput& input) {
+    const double elapsed = now - previousFrame;
+    const float dt = float(std::clamp(elapsed, 0., .1));
+    previousFrame = motion.now = now;
+
+    bool served = false;
+    if (!game.paused) {
+        syncEquipment();
+        motion.cat.idleSides = 0;
+        for (int id = 0; id < ingredientCount; ++id) {
+            if (game.displayed(id)) motion.cat.idleSides |= isSeasoning(id) ? 1u : 2u;
+        }
+        if (input.gazeFromEyes) motion.cat.lookAt(input.gazeFromEyes->x, input.gazeFromEyes->y);
+        motion.setEyeLine(headEyeLine(motion));
+        const auto beforeToss = motion.tossSerial;
+        motion.updateInput(elapsed < .12 ? input.pointerDelta : Vec{}, dt, input.tossKeyHeld);
+        if (motion.tossSerial != beforeToss) awardAroma();
+
+        const int steps = std::max(1, int(std::ceil(dt * 240.f)));
+        for (int i = 0; i < steps; ++i) {
+            if (!motion.step(dt / steps)) continue;
+            const auto action = motion.completedHeavy ? Game::Action::heavyToss : Game::Action::toss;
+            const int duration = int(std::lround(motion.heavyTarget * 1000));
+            if (game.advance(action, duration)) {
+                motion.lastBox = now;
+                motion.finishPot();
+                served = true;
+            }
+        }
+        const int worked = int(std::lround(motion.heavyWorked * 1000));
+        const int target = int(std::lround(motion.heavyTarget * 1000));
+        if (worked != game.heavyWorked || target != game.heavyTarget || game.heavyQualified != motion.heavyQualified()) {
+            game.heavyWorked = worked;
+            game.heavyTarget = target;
+            game.heavyQualified = motion.heavyQualified();
+            game.dirty = true;
+        }
+    }
+    if (game.dirty && (served || now >= nextSave)) {
+        game.save();
+        nextSave = now + 1.5;
+    }
+    return served;
+}
+
+bool Session::restart(double now) {
+    Game fresh(game.file, false);
+    if (!fresh.save()) return false;
+    game = std::move(fresh);
+    motion = Motion{};
+    syncEquipment();
+    motion.restorePot(game.portions);
+    startClock(now);
+    return true;
+}
+
+}

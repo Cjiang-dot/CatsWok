@@ -5,5 +5,15 @@
 !/.gitignore
 !/AGENTS.md
 
+# Shared gameplay, simulation and permanent regression checks.
+!/src/
+!/src/core/
+!/src/core/*.h
+!/src/core/*.cpp
+!/src/scene/
+!/src/scene/*.h
+!/test/
+!/test/*.cpp
+
 # Keep this rule last so temporary agent files stay local.
 /.artifacts/
