@@ -8,7 +8,7 @@
 #include <map>
 #include "scene/desktop_controls.h"
 #include "core/save_location.h"
-#include "scene/art.h"
+#include "scene/pet_view.h"
 #include "kitchen_render.h"
 
 namespace {
@@ -90,40 +90,15 @@ struct Surface {
         return true;
     }
 
-    int ingredientAt(const Game& game,int x,int y) const {
-        if(x<0 || y<0 || x>=size.cx || y>=size.cy)return -1;
-        return art::hitTray(game,float(x)*scene.width/size.cx-scene.offsetX,float(y)*scene.height/size.cy);
-    }
-
-    void ingredientLabel(Gdiplus::Graphics& g,int id,const Game& game) const {
-        using namespace Gdiplus;
-        g.ResetTransform();
-        const auto tray=art::TrayLayout(game.equipped).trays[id];
-        float sx=float(size.cx)/scene.width,sy=float(size.cy)/scene.height;
-        float cx=(scene.offsetX+art::faceX+(tray.center.x-art::faceX)*.92f)*sx;
-        float top=(240+(tray.center.y-15*tray.scale-218)*.92f)*sy;
-        FontFamily family(ui_font::name());
-        Font font(&family,std::max(14.f,15.f*sy),ui_font::style(true),UnitPixel);
-        RectF text;
-        std::wstring labelText=catalog[id].name;
-        if(game.biasedIngredient(id))labelText+=L" · "+std::to_wstring(game.biasChance)+(game.preferredSlot>=0 || game.focusedRegion>=0?L"%偏向组":L"%偏向");
-        g.MeasureString(labelText.c_str(),-1,&font,PointF(0,0),&text);
-        float w=std::ceil(text.Width)+12,h=std::ceil(text.Height)+4;
-        float x=std::clamp(cx-w/2,2.f,float(size.cx)-w-2);
-        float y=std::max(2.f,top-h-4);
-        art::roundBox(g,0x433B34,x,y,w,h,7);
-        SolidBrush label(art::rgb(0xFFF8E9));
-        g.DrawString(labelText.c_str(),-1,&font,PointF(x+6,y+2),&label);
+    art::PetViewport viewport() const {
+        return {scene, float(size.cx), float(size.cy)};
     }
     void draw(const Game& game, const art::Motion& motion,int hovered=-1) {
         Gdiplus::Bitmap image(size.cx, size.cy, size.cx * 4, PixelFormat32bppPARGB,
             static_cast<BYTE*>(pixels));
         Gdiplus::Graphics graphics(&image);
         graphics.Clear(Gdiplus::Color(0, 0, 0, 0));
-        graphics.ScaleTransform(float(size.cx)/scene.width,float(size.cy)/scene.height);
-        graphics.TranslateTransform(float(scene.offsetX),0);
-        art::draw(graphics, game, motion,&noodles);
-        if(game.displayed(hovered))ingredientLabel(graphics,hovered,game);
+        viewport().draw(graphics,game,motion,noodles,hovered);
         graphics.Flush(Gdiplus::FlushIntentionSync);
     }
 };
@@ -336,9 +311,7 @@ struct App {
         POINT current{};
         const bool sampled = GetCursorPos(&current) != FALSE;
         if (sampled) {
-            const float scale = session.game.scale / 100.f;
-            input.gazeFromEyes = kitchen::Vec{(current.x-session.game.x)/scale-surface.scene.offsetX-art::faceX,
-                                               (current.y-session.game.y)/scale-art::eyeY};
+            input.gazeFromEyes = surface.viewport().gaze(float(current.x)-session.game.x, float(current.y)-session.game.y);
             if (havePointer && !dragging && !mouseMotionBlocked(current))
                 input.pointerDelta = {float(current.x-pointer.x),float(current.y-pointer.y)};
         }
@@ -353,10 +326,10 @@ struct App {
     }
 
     void syncScene(){
-        const double receiptAge=session.motion.now-session.motion.lastBox;
-        const auto next=art::sceneLayout(session.game,receiptAge>=0 && receiptAge<6);
+        const auto next=art::sceneLayout(session.game,session.motion);
         if(surface.bitmap && next.offsetX!=surface.scene.offsetX && session.game.x!=INT_MIN){
-            session.game.x+=int(std::lround((surface.scene.offsetX-next.offsetX)*session.game.scale/100.f));session.game.dirty=true;
+            const int shift=int(std::lround((surface.scene.offsetX-next.offsetX)*session.game.scale/100.f));
+            session.setWindowPosition(session.game.x+shift,session.game.y);
         }
         surface.scene=next;
     }
@@ -367,7 +340,7 @@ struct App {
         if (!surface.resize(width, height)) return;
         int hovered=-1;
         if(havePointer && !dragging && !passThrough){
-            hovered=surface.ingredientAt(session.game,pointer.x-session.game.x,pointer.y-session.game.y);
+            hovered=surface.viewport().ingredientAt(session.game,float(pointer.x)-session.game.x,float(pointer.y)-session.game.y);
             if(hovered>=0 && WindowFromPoint(pointer)!=pet)hovered=-1;
         }
         surface.draw(session.game, session.motion,hovered);
@@ -383,15 +356,15 @@ struct App {
         RECT work{};
         if (reset || session.game.x == INT_MIN || session.game.y == INT_MIN) {
             SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
-            session.game.x = work.right - width - 14;
-            session.game.y = work.bottom - height + 2;
+            session.setWindowPosition(work.right - width - 14, work.bottom - height + 2);
         } else {
             POINT middle{session.game.x + width / 2, session.game.y + height / 2};
             MONITORINFO monitor{sizeof(monitor)};
             if (GetMonitorInfoW(MonitorFromPoint(middle, MONITOR_DEFAULTTONEAREST), &monitor)) {
                 work = monitor.rcWork;
-                session.game.x = std::clamp(session.game.x, int(work.left), std::max(int(work.left), int(work.right) - width));
-                session.game.y = std::clamp(session.game.y, int(work.top), std::max(int(work.top), int(work.bottom) - height));
+                session.setWindowPosition(
+                    std::clamp(session.game.x, int(work.left), std::max(int(work.left), int(work.right) - width)),
+                    std::clamp(session.game.y, int(work.top), std::max(int(work.top), int(work.bottom) - height)));
             }
         }
         render();
@@ -400,14 +373,12 @@ struct App {
     void moveDrag() {
         POINT point{};
         GetCursorPos(&point);
-        session.game.x = windowStart.x + point.x - dragStart.x;
-        session.game.y = windowStart.y + point.y - dragStart.y;
+        session.setWindowPosition(windowStart.x + point.x - dragStart.x, windowStart.y + point.y - dragStart.y);
     }
 
     void finishDrag() {
         dragging = false;
         place();
-        session.game.dirty = true;
         session.game.save();
     }
 
@@ -510,12 +481,11 @@ struct App {
         else if (command == resetId || (command >= scaleId && command < scaleId + std::size(windowScales))) {
             if (command != resetId) {
                 int difference = session.game.scale - windowScales[command - scaleId];
-                session.game.x += surface.scene.width * difference / 100;
-                session.game.y += surface.scene.height * difference / 100;
+                session.setWindowPosition(session.game.x + surface.scene.width * difference / 100,
+                                          session.game.y + surface.scene.height * difference / 100);
                 session.setScale(windowScales[command - scaleId]);
             }
             place(command == resetId);
-            session.game.dirty = true;
             session.game.save();
         }
     }
@@ -739,7 +709,7 @@ LRESULT CALLBACK petProc(HWND window, UINT msg, WPARAM param, LPARAM data) {
         if (data == WM_RBUTTONUP || data == WM_LBUTTONUP) app->menu();
         return 0;
     case WM_LBUTTONDOWN:{
-        int id=app->surface.ingredientAt(app->session.game,short(LOWORD(data)),short(HIWORD(data)));
+        int id=app->surface.viewport().ingredientAt(app->session.game,short(LOWORD(data)),short(HIWORD(data)));
         if(id>=0){app->prefer(id);return 0;}
         app->dragging = true;
         GetCursorPos(&app->dragStart);

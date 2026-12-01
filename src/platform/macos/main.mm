@@ -3,6 +3,7 @@
 #include "core/save_location.h"
 #include <cstdlib>
 #include "scene/desktop_controls.h"
+#include "scene/pet_view.h"
 #include <memory>
 
 static double now() { return NSProcessInfo.processInfo.systemUptime; }
@@ -52,6 +53,7 @@ static unsigned binding(CGKeyCode key) {
 @class KitchenApp;
 @interface PetView : NSView
 @property(nonatomic,weak) KitchenApp* host;
+- (art::PetViewport)viewport;
 @end
 @interface ShopView : NSView <NSSearchFieldDelegate>
 @property(nonatomic,weak) KitchenApp* host;
@@ -93,22 +95,30 @@ static unsigned binding(CGKeyCode key) {
 - (BOOL)isOpaque { return NO; }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent*)event { return YES; }
+- (art::PetViewport)viewport {
+    return {self.host->scene, float(self.bounds.size.width), float(self.bounds.size.height)};
+}
 - (void)drawRect:(NSRect)dirty {
     KitchenApp* h=self.host;
     CGContextRef ctx=NSGraphicsContext.currentContext.CGContext;
     CGContextClearRect(ctx,dirty);
     macdraw::Graphics g(ctx);
-    const auto& layout=h->scene;
-    g.ScaleTransform(self.bounds.size.width/layout.width,self.bounds.size.height/layout.height);
-    g.TranslateTransform(layout.offsetX,0);
-    art::draw(g,h->session->game,h->session->motion,&h->noodles);
+    const auto viewport = [self viewport];
+    int hovered = -1;
+    if (!h->dragging && !h->passThrough && !h->trackingMenu && !NSApp.modalWindow) {
+        const auto screen = NSEvent.mouseLocation;
+        const auto local = [self convertPoint:[self.window convertPointFromScreen:screen] fromView:nil];
+        hovered = viewport.ingredientAt(h->session->game, local.x, local.y);
+        if (hovered >= 0 && [NSWindow windowNumberAtPoint:screen belowWindowWithWindowNumber:0] != self.window.windowNumber)
+            hovered = -1;
+    }
+    viewport.draw(g, h->session->game, h->session->motion, h->noodles, hovered);
 }
 - (void)mouseDown:(NSEvent*)event {
     KitchenApp* h=self.host;
     auto& game=h->session->game;
     const auto point=[self convertPoint:event.locationInWindow fromView:nil];
-    const float scale=game.scale/100.f;
-    const int tray=art::hitTray(game,point.x/scale-h->scene.offsetX,point.y/scale);
+    const int tray=[self viewport].ingredientAt(game,point.x,point.y);
     if (tray>=0) { h->session->preferIngredient(tray); [h refreshShop]; return; }
     [self.window makeKeyWindow];
     [self.window makeFirstResponder:self];
@@ -258,7 +268,7 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
     const NSPoint p=NSEvent.mouseLocation, local=[pet convertPoint:[panel convertPointFromScreen:p] fromView:nil];
     const float scale=game.scale/100.f;
     kitchen::FrameInput input;
-    input.gazeFromEyes=kitchen::Vec{float(local.x/scale-scene.offsetX-art::faceX),float(local.y/scale-art::eyeY)};
+    input.gazeFromEyes=[pet viewport].gaze(local.x,local.y);
     const bool overShop=(shop.visible && NSPointInRect(p,shop.frame)) ||
         (toolsPanel.visible && NSPointInRect(p,toolsPanel.frame));
     if(sampled && !trackingMenu && !dragging && !overShop && !toolsPanel.isKeyWindow && !controls->kitchen.capturingKey && !NSApp.modalWindow) input.pointerDelta={float(p.x-previous.x),float(previous.y-p.y)};
@@ -268,7 +278,7 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
     input.tossKeyHeld=controls->holdingToss(focus);
     if(session->step(t,input)) [self refreshShop];
     previous=p; sampled=true;
-    const auto next=art::sceneLayout(game,t-session->motion.lastBox>=0 && t-session->motion.lastBox<6);
+    const auto next=art::sceneLayout(game,session->motion);
     const NSSize size=NSMakeSize(next.width*scale,next.height*scale);
     if(!NSEqualSizes(size,panel.frame.size) || next.offsetX!=scene.offsetX) {
         auto f=panel.frame; f.origin.x+=(scene.offsetX-next.offsetX)*scale;

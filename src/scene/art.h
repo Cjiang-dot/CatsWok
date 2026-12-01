@@ -60,6 +60,7 @@ inline void shape(Graphics& g, GraphicsPath& path, unsigned fill, unsigned strok
 }
 
 using Motion = kitchen::Motion;
+inline constexpr float receiptDuration = 6.f;
 #include "food_art.h"
 
 inline constexpr float trayPieceScale(int id){return id==salt?1.63f:1.34f;}
@@ -1184,7 +1185,7 @@ inline void draw(Graphics& g, const Game& game, const Motion& m,NoodleVisuals* n
         g.DrawString(L"锅装满啦 · 颠锅出餐",-1,&font,PointF(x-64,y+48),&inkBrush);
     }
     float boxing=float(m.now-m.lastBox);
-    if(boxing>=0 && boxing<6.f && game.lastDish>=0 && !(m.isHeavy() && m.heavyWorked>0)){
+    if(boxing>=0 && boxing<receiptDuration && game.lastDish>=0 && !(m.isHeavy() && m.heavyWorked>0)){
         auto receipt=g.Save();
         g.TranslateTransform(servingSpot.x,servingSpot.y);
         auto dish=g.Save();

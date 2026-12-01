@@ -3,7 +3,7 @@
 #include <windows.h>
 #include <shlobj.h>
 #include "core/game.h"
-#include "scene/art.h"
+#include "scene/pet_view.h"
 #include <cstdio>
 #include <cstdlib>
 
@@ -52,6 +52,11 @@ int main(){
         Game game(std::filesystem::temp_directory_path()/(L"CatKitchen-idle-layout-never-save-"+std::to_wstring(GetCurrentProcessId())+L".txt"));
         for(int id=0;id<ingredientCount;++id)game.equipped|=ingredientBit(id);
         const auto scene=art::sceneLayout(game);
+        const art::PetViewport viewport{scene, float(scene.width)*.8f, float(scene.height)*1.2f};
+        require(viewport.ingredientAt(game,-1,20)==-1 && viewport.ingredientAt(game,20,viewport.height)==-1,
+                "A pointer outside the pet window selected a tray");
+        const auto gaze=viewport.gaze((art::faceX+scene.offsetX)*.8f,art::eyeY*1.2f);
+        require(gaze.length()<.001f,"Window scaling displaced the pet's eye line");
         const art::TrayLayout layout(game.equipped);
         require(scene.width<720 && scene.height>=420 && scene.height<480,"The new pantry is still stretched horizontally or excessively tall");
         float low=10000,high=-10000;int facing[2]={};
@@ -66,6 +71,8 @@ int main(){
             const float x=art::faceX+(p.center.x-art::faceX)*.92f;
             const float y=240+(p.center.y+4*p.scale-218)*.92f;
             require(art::hitTray(game,x,y)==id,"Mirrored box hit testing no longer matches its visible position");
+            require(viewport.ingredientAt(game,(x+scene.offsetX)*.8f,y*1.2f)==id,
+                    "Scaled tray hover disagrees with its visible position");
             require(isSeasoning(id)?p.center.x<190:p.center.x>190,"Pantry ingredients crossed their assigned kitchen side");
         }
         require(low<60 && high>350 && facing[0]>8 && facing[1]>8,"The pantry lacks upper, lower or crossed box placements");

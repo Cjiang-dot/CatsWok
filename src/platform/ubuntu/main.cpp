@@ -1,5 +1,6 @@
 #include "core/save_location.h"
 #include "scene/desktop_controls.h"
+#include "scene/pet_view.h"
 #include <gtk/gtk.h>
 #include "x11_input.h"
 #include <cstdio>
@@ -78,6 +79,9 @@ struct App {
 
     int width() const { return gtk_widget_get_allocated_width(page); }
     int height() const { return gtk_widget_get_allocated_height(page); }
+    art::PetViewport viewport() const {
+        return {scene, float(gtk_widget_get_allocated_width(canvas)), float(gtk_widget_get_allocated_height(canvas))};
+    }
     bool shopVisible() const { return gtk_widget_get_visible(shop); }
     bool focused(GtkWidget* window) const {
         return window && gtk_widget_get_mapped(window) &&
@@ -144,16 +148,14 @@ struct App {
             if (havePointer) delta={float(rootX-lastX),float(rootY-lastY)};
             lastX=rootX; lastY=rootY; havePointer=true; localX=x; localY=y;
         }
-        const float scale=session.game.scale/100.f;
         if(sampled || inCanvas)
-            frame.gazeFromEyes=kitchen::Vec{float(localX/scale-scene.offsetX-art::faceX),float(localY/scale-art::eyeY)};
+            frame.gazeFromEyes=viewport().gaze(localX,localY);
         if(!menuOpen && !modalOpen && !overShop && !dragging && !focused(toolsWindow) && !controls.kitchen.capturingKey) frame.pointerDelta=delta;
         frame.tossKeyHeld=controls.holdingToss(keyFocus());
         delta={};
         const double t=seconds();
         if(session.step(t,frame) && shopVisible()) refresh();
-        const double age=t-session.motion.lastBox;
-        scene=art::sceneLayout(session.game,age>=0 && age<6);
+        scene=art::sceneLayout(session.game,session.motion);
         resizePet();
         gtk_widget_queue_draw(canvas);
     }
@@ -333,19 +335,20 @@ struct App {
         gtk_widget_set_can_focus(canvas,TRUE);
         gtk_widget_set_app_paintable(canvas,TRUE);
         gtk_container_add(GTK_CONTAINER(pet),canvas);
-        gtk_widget_add_events(canvas,GDK_BUTTON_PRESS_MASK|GDK_BUTTON_RELEASE_MASK|GDK_POINTER_MOTION_MASK|GDK_LEAVE_NOTIFY_MASK);
+        gtk_widget_add_events(canvas,GDK_BUTTON_PRESS_MASK|GDK_BUTTON_RELEASE_MASK|GDK_POINTER_MOTION_MASK|
+                                    GDK_ENTER_NOTIFY_MASK|GDK_LEAVE_NOTIFY_MASK);
         g_signal_connect(canvas,"draw",reinterpret_cast<GCallback>(+[](GtkWidget*,cairo_t* cr,App* a)->gboolean{
             cairodraw::Graphics g(cr);
             g.Clear(cairodraw::Color(0,0,0,0));
-            const float scale=a->session.game.scale/100.f;
-            g.ScaleTransform(scale,scale);g.TranslateTransform(a->scene.offsetX,0);
-            art::draw(g,a->session.game,a->session.motion,&a->noodles);return TRUE;
+            const auto viewport=a->viewport();
+            const int hovered=a->inCanvas && !a->dragging && !a->menuOpen && !a->modalOpen
+                ? viewport.ingredientAt(a->session.game,a->localX,a->localY) : -1;
+            viewport.draw(g,a->session.game,a->session.motion,a->noodles,hovered);return TRUE;
         }),this);
         g_signal_connect(canvas,"button-press-event",reinterpret_cast<GCallback>(+[](GtkWidget*,GdkEventButton* e,App* a)->gboolean{
             if(e->button==3){a->popup(e);return TRUE;}
             gtk_widget_grab_focus(a->canvas);
-            const float scale=a->session.game.scale/100.f;
-            const int id=art::hitTray(a->session.game,e->x/scale-a->scene.offsetX,e->y/scale);
+            const int id=a->viewport().ingredientAt(a->session.game,e->x,e->y);
             if(e->button==1 && id>=0){a->session.preferIngredient(id);a->refresh();}
             else if(e->button==1 && (e->state&GDK_SHIFT_MASK)){
                 a->dragging=true;gtk_window_begin_move_drag(GTK_WINDOW(a->pet),e->button,e->x_root,e->y_root,e->time);
@@ -354,6 +357,9 @@ struct App {
         }),this);
         g_signal_connect(canvas,"button-release-event",reinterpret_cast<GCallback>(+[](GtkWidget*,GdkEventButton*,App* a)->gboolean{
             a->dragging=false;a->havePointer=false;return FALSE;
+        }),this);
+        g_signal_connect(canvas,"enter-notify-event",reinterpret_cast<GCallback>(+[](GtkWidget*,GdkEventCrossing* e,App* a)->gboolean{
+            a->inCanvas=true;a->localX=e->x;a->localY=e->y;return FALSE;
         }),this);
         g_signal_connect(canvas,"motion-notify-event",reinterpret_cast<GCallback>(+[](GtkWidget*,GdkEventMotion* e,App* a)->gboolean{
             if(a->inCanvas && !a->input.x11()) a->delta=a->delta+kitchen::Vec{float(e->x-a->localX),float(e->y-a->localY)};
