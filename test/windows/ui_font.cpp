@@ -16,7 +16,7 @@ void render(const ui_font::Face& face){
         Gdiplus::Bitmap bitmap(880,36,PixelFormat32bppARGB);
         Gdiplus::Graphics graphics(&bitmap);graphics.Clear(Gdiplus::Color::White);
         Gdiplus::SolidBrush brush(Gdiplus::Color::Black);
-        require(graphics.DrawString(ui_font::detail::sample,-1,&font,Gdiplus::PointF(0,0),&brush)==Gdiplus::Ok,
+        require(graphics.DrawString(ui_font::detail::glyphSample().c_str(),-1,&font,Gdiplus::PointF(0,0),&brush)==Gdiplus::Ok,
             "Fallback cannot draw Chinese UI text");
         graphics.Flush(Gdiplus::FlushIntentionSync);
         int ink=0;
@@ -26,6 +26,7 @@ void render(const ui_font::Face& face){
 }
 
 int main(){
+    i18n::selectLanguages({"zh-CN"});
     Gdiplus::GdiplusStartupInput input;ULONG_PTR token=0;
     require(Gdiplus::GdiplusStartup(&token,&input,nullptr)==Gdiplus::Ok,"Graphics startup failed");
     {

@@ -38,6 +38,10 @@
 !/build_macos_arm64.zsh
 !/build_ubuntu_amd64.sh
 
+# Player-facing language catalogs.
+!/strings/
+!/strings/*.yaml
+
 # Compiled applications stay in the local build directory.
 /build/
 

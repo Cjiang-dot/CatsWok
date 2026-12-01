@@ -1,3 +1,4 @@
+#include "core/messages.h"
 #include "save_location.h"
 #include "save_file.h"
 #include <array>
@@ -23,14 +24,14 @@ static fs::path previousSave(const fs::path& root) {
 static fs::path prepare(const Location& location) {
     const auto target = location.directory / "save.txt";
     if (fs::exists(target)) {
-        if (!fs::is_regular_file(target)) throw std::runtime_error("Expected a regular save file.");
+        if (!fs::is_regular_file(target)) throw std::runtime_error(msg::invalidSaveFile.utf8());
         return target;
     }
     if (location.previousData.empty()) return target;
     const auto source = previousSave(location.previousData);
     if (!source.empty()) {
         std::ifstream input(source, std::ios::binary);
-        if (!input) throw std::runtime_error("Could not open the previous save.");
+        if (!input) throw std::runtime_error(msg::previousSaveUnreadable.utf8());
         std::string contents;
         char block[4096];
         do {
@@ -38,7 +39,7 @@ static fs::path prepare(const Location& location) {
             contents.append(block, static_cast<std::size_t>(input.gcount()));
         } while (input);
         if (!input.eof() || input.bad() || !writeAtomic(target, contents))
-            throw std::runtime_error("Could not import the previous save.");
+            throw std::runtime_error(msg::saveImportFailed.utf8());
     }
     return target;
 }

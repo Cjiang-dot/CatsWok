@@ -39,9 +39,21 @@ function Compile([string[]]$Arguments) {
 
 New-Item -ItemType Directory -Force -Path $out, $work | Out-Null
 try {
-    $flags = @('-std=c++17', '-O2', '-I', (Join-Path $root 'src'))
+    $source = Join-Path $root 'src/core/compile_strings.cpp'
+    $generated = Join-Path $work 'generated'
+    if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
+        $generator = Join-Path $work 'compile_strings.exe'
+        Compile @('-std=c++17', '-static', '-municode', $source, '-o', $generator)
+    } else {
+        $generator = Join-Path $work 'compile_strings'
+        & c++ -std=c++17 $source -o $generator
+        if ($LASTEXITCODE -ne 0) { throw 'Could not build the host catalog compiler.' }
+    }
+    & $generator (Join-Path $root 'strings') $generated
+    if ($LASTEXITCODE -ne 0) { throw 'Could not compile the language catalogs.' }
+    $flags = @('-std=c++17', '-O2', '-I', (Join-Path $root 'src'), '-I', $generated)
     $libs = @('-static', '-lgdiplus', '-lgdi32', '-lshell32', '-lole32', '-luuid')
-    $objects = foreach ($unit in @('core/save', 'core/save_location', 'core/session', 'platform/windows/save_file')) {
+    $objects = foreach ($unit in @('core/i18n', 'core/save', 'core/save_location', 'core/session', 'platform/windows/save_file')) {
         $obj = Join-Path $work ([IO.Path]::GetFileName($unit) + '.o')
         Compile ($flags + @('-c', (Join-Path $root "src/$unit.cpp"), '-o', $obj))
         $obj

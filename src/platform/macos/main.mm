@@ -1,3 +1,4 @@
+#include "core/messages.h"
 #import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>
 #include "core/save_location.h"
@@ -6,6 +7,10 @@
 #include "scene/pet_view.h"
 #include <memory>
 
+static NSString* localized(i18n::Message message) {
+    return [NSString stringWithUTF8String:message.utf8()];
+}
+
 static double now() { return NSProcessInfo.processInfo.systemUptime; }
 
 static player_files::Location saveLocation() {
@@ -13,7 +18,7 @@ static player_files::Location saveLocation() {
         return {std::filesystem::absolute(dir), {}};
     NSURL* support=[NSFileManager.defaultManager URLForDirectory:NSApplicationSupportDirectory
         inDomain:NSUserDomainMask appropriateForURL:nil create:NO error:nullptr];
-    if (!support.fileSystemRepresentation) throw std::runtime_error("Application Support directory unavailable.");
+    if (!support.fileSystemRepresentation) throw std::runtime_error(msg::applicationSupportUnavailable.utf8());
     std::filesystem::path root(support.fileSystemRepresentation);
     return {root / "org.catswok.DesktopPet", root};
 }
@@ -207,12 +212,15 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
 
 @implementation KitchenApp
 - (void)applicationDidFinishLaunching:(NSNotification*)note {
+    std::vector<std::string> languages;
+    for (NSString* language in NSLocale.preferredLanguages) languages.emplace_back(language.UTF8String);
+    i18n::selectLanguages(languages);
     try {
         files=std::make_unique<player_files::Profile>(saveLocation());
         session=std::make_unique<kitchen::Session>(files->save);
         controls.reset(new desktop::Controls{*session});
     } catch(const std::exception& error) {
-        NSAlert* alert=[NSAlert new]; alert.messageText=@"无法打开存档目录";
+        NSAlert* alert=[NSAlert new]; alert.messageText=localized(msg::saveDirectoryUnavailable);
         alert.informativeText=[NSString stringWithUTF8String:error.what()]; [alert runModal]; [NSApp terminate:nil]; return;
     }
     session->startClock(now());
@@ -226,12 +234,12 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
         for(NSScreen* screen in NSScreen.screens) if(NSIntersectsRect(saved,screen.visibleFrame)){frame=saved;break;}
     }
     panel=[[PetPanel alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
-    panel.title=@"猫猫炒炒炒"; panel.hidesOnDeactivate=NO; panel.opaque=NO; panel.hasShadow=NO;
+    panel.title=localized(msg::appTitle); panel.hidesOnDeactivate=NO; panel.opaque=NO; panel.hasShadow=NO;
     panel.backgroundColor=NSColor.clearColor; panel.level=NSFloatingWindowLevel; panel.delegate=self;
     panel.collectionBehavior=NSWindowCollectionBehaviorCanJoinAllSpaces|NSWindowCollectionBehaviorFullScreenAuxiliary;
     pet=[[PetView alloc] initWithFrame:NSMakeRect(0,0,size.width,size.height)]; pet.host=self; panel.contentView=pet;
-    menu=[[NSMenu alloc] initWithTitle:@"猫猫炒炒炒"]; menu.delegate=self; pet.menu=menu;
-    status=[NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength]; status.button.title=@"炒饭猫"; status.menu=menu;
+    menu=[[NSMenu alloc] initWithTitle:localized(msg::appTitle)]; menu.delegate=self; pet.menu=menu;
+    status=[NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength]; status.button.title=localized(msg::wokCat); status.menu=menu;
     [panel orderFrontRegardless];
     [self connectTap];
     __weak KitchenApp* weakSelf=self;
@@ -295,9 +303,9 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
     if(!shop){
         const auto style=NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskResizable;
         shop=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,820,650) styleMask:style backing:NSBackingStoreBuffered defer:NO];
-        shop.title=@"后厨"; shop.releasedWhenClosed=NO; shop.contentMinSize=NSMakeSize(750,500); shop.delegate=self;
+        shop.title=localized(msg::kitchenTitle); shop.releasedWhenClosed=NO; shop.contentMinSize=NSMakeSize(750,500); shop.delegate=self;
         page=[[ShopView alloc] initWithFrame:NSMakeRect(0,0,820,650)]; page.host=self; shop.contentView=page;
-        page.search=[NSSearchField new]; page.search.placeholderString=@"搜索食材"; page.search.delegate=page;
+        page.search=[NSSearchField new]; page.search.placeholderString=localized(msg::searchIngredients); page.search.delegate=page;
         [page addSubview:page.search]; [shop center];
     }
     controls->openPanel(now()); [NSApp activateIgnoringOtherApps:YES]; [shop makeKeyAndOrderFront:nil];
@@ -309,13 +317,13 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
         auto style=NSWindowStyleMaskTitled|NSWindowStyleMaskClosable;
         toolsPanel=[[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,330,146)
             styleMask:style backing:NSBackingStoreBuffered defer:NO];
-        toolsPanel.title=macdraw::textString(desktop::tools::title,-1);
+        toolsPanel.title=localized(desktop::tools::title);
         toolsPanel.releasedWhenClosed=NO;toolsPanel.delegate=self;
         toolsDescription=[NSTextField labelWithString:@""];
         toolsDescription.frame=NSMakeRect(18,98,294,30);
         [toolsPanel.contentView addSubview:toolsDescription];
-        auto button=[&](const wchar_t* caption,SEL action,int y) {
-            auto* view=[NSButton buttonWithTitle:macdraw::textString(caption,-1) target:self action:action];
+        auto button=[&](i18n::Message caption,SEL action,int y) {
+            auto* view=[NSButton buttonWithTitle:localized(caption) target:self action:action];
             view.frame=NSMakeRect(18,y,294,32);
             [toolsPanel.contentView addSubview:view];
         };
@@ -343,19 +351,19 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
     if(sender!=menu)return;
     [menu removeAllItems];
     auto item=[&](NSString* title,SEL action){NSMenuItem* it=[menu addItemWithTitle:title action:action keyEquivalent:@""];it.target=self;return it;};
-    item(@"后厨",@selector(openShop:));
-    item(session->game.paused?@"继续炒饭":@"暂停炒饭",@selector(pause:));
-    item(@"鼠标穿透",@selector(pass:)).state=passThrough?NSControlStateValueOn:NSControlStateValueOff;
-    NSMenu* sizes=[[NSMenu alloc] initWithTitle:@"缩放"];
+    item(localized(msg::kitchenTitle),@selector(openShop:));
+    item(session->game.paused?localized(msg::resumeCooking):localized(msg::pauseCooking),@selector(pause:));
+    item(localized(msg::letClicksPassThrough),@selector(pass:)).state=passThrough?NSControlStateValueOn:NSControlStateValueOff;
+    NSMenu* sizes=[[NSMenu alloc] initWithTitle:localized(msg::scale)];
     for(int n:kitchen::windowScales) {
-        auto it=[sizes addItemWithTitle:[NSString stringWithFormat:@"%d%%",n] action:@selector(resize:) keyEquivalent:@""];
+        auto it=[sizes addItemWithTitle:macdraw::textString(msg::percent.format(n).c_str(),-1) action:@selector(resize:) keyEquivalent:@""];
         it.tag=n;it.target=self;it.state=session->game.scale==n?NSControlStateValueOn:NSControlStateValueOff;
     }
-    item(@"缩放",nil).submenu=sizes;
-    if(!tap)item(@"启用后台按键…",@selector(permission:));
-    item(@"移回屏幕右下角",@selector(reposition:));
-    item(@"重新开始…",@selector(restart:));
-    item(@"开源许可",@selector(license:)); item(@"退出",@selector(quit:));
+    item(localized(msg::scale),nil).submenu=sizes;
+    if(!tap)item(localized(msg::enableBackgroundKeys),@selector(permission:));
+    item(localized(msg::moveToBottomRight),@selector(reposition:));
+    item(localized(msg::startOver),@selector(restart:));
+    item(localized(msg::openSourceLicenses),@selector(license:)); item(localized(msg::quit),@selector(quit:));
 }
 - (void)pause:(id)sender {controls->togglePause(now());sampled=false;}
 - (void)pass:(id)sender {passThrough=!passThrough;panel.ignoresMouseEvents=passThrough;}
@@ -367,14 +375,14 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
 - (void)performTool:(kitchen::ToolAction)action {
     const auto result=controls->tool(action,now(),[] {
         NSAlert* alert=[NSAlert new];
-        alert.messageText=macdraw::textString(desktop::tools::confirmTitle,-1);
-        alert.informativeText=macdraw::textString(desktop::tools::confirmMessage,-1);
-        [alert addButtonWithTitle:macdraw::textString(desktop::tools::cancel,-1)];
-        [alert addButtonWithTitle:macdraw::textString(desktop::tools::confirmButton,-1)];
+        alert.messageText=localized(desktop::tools::confirmTitle);
+        alert.informativeText=localized(desktop::tools::confirmMessage);
+        [alert addButtonWithTitle:localized(desktop::tools::cancel)];
+        [alert addButtonWithTitle:localized(desktop::tools::confirmButton)];
         return [alert runModal]==NSAlertSecondButtonReturn;
     });
     if(result==kitchen::ToolResult::saveFailed) {
-        NSAlert* error=[NSAlert new];error.messageText=macdraw::textString(desktop::tools::saveError,-1);[error runModal];
+        NSAlert* error=[NSAlert new];error.messageText=localized(desktop::tools::saveError);[error runModal];
     }
     if(result!=kitchen::ToolResult::applied)return;
     if(action==kitchen::ToolAction::restart) {
@@ -384,7 +392,7 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
     }
     [self refreshShop];
 }
-- (void)license:(id)sender {NSAlert* a=[NSAlert new];a.messageText=@"KuroCat · MIT";a.informativeText=macdraw::textString(kitchen::kurocatNotice,-1);[a runModal];}
+- (void)license:(id)sender {NSAlert* a=[NSAlert new];a.messageText=localized(msg::kurocatMit);a.informativeText=localized(msg::kurocatLicense);[a runModal];}
 - (void)quit:(id)sender {[NSApp terminate:nil];}
 - (void)applicationWillTerminate:(NSNotification*)note {
     [timer invalidate]; if(keyMonitor)[NSEvent removeMonitor:keyMonitor]; if(session)session->game.save();

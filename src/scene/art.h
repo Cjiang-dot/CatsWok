@@ -1,4 +1,5 @@
 #pragma once
+#include "core/messages.h"
 
 #include "drawing.h"
 #include "core/head_projection.h"
@@ -270,7 +271,7 @@ inline void servedDish(Graphics& g,const Portions* amounts,const ToppingPile* li
     line(g,0xFFFDF4,1.1f,-43,29,-26,30);
     if(!amounts){
         FontFamily family(ui_font::name());Font font(&family,23,ui_font::style(true),UnitPixel);
-        SolidBrush brush(rgb(0x777C70));g.DrawString(L"?",1,&font,PointF(-8,-13),&brush);
+        SolidBrush brush(rgb(0x777C70));g.DrawString(msg::unknownDishIcon.wide(),1,&font,PointF(-8,-13),&brush);
         return;
     }
 
@@ -356,9 +357,7 @@ inline void servingCounts(Graphics& g,const Portions& p){
         // Salt is counted by pinch and soy by spoon. Solid toppings use the
         // number of individual pieces in the original sprinkle animation.
         long long count=static_cast<long long>(p[k])*((isPowder(k) || isWet(k))?1:sprinklePieces(k));
-        std::wstring label=L"×"+std::to_wstring(count);
-        if(isPowder(k))label+=L" 撮";
-        if(isWet(k))label+=L" 勺";
+        const auto label=isPowder(k)?msg::pinchCount.format(count):(isWet(k)?msg::spoonCount.format(count):msg::servingCount.format(count));
         float w=std::min(116.f,24.f+9.f*label.size());
         float x=row<4?66.f:-66.f-w,y=-24.f+(row%4)*20.f;
         roundBox(g,0x504238,x,y,w,18,6);
@@ -1176,13 +1175,13 @@ inline void draw(Graphics& g, const Game& game, const Motion& m,NoodleVisuals* n
     if(aromaAge>=0 && aromaAge<.75f){
         for(int n=0;n<5;++n){float t=aromaAge/.75f;float xx=x-30+n*15,yy=y-50-24*t-4*std::sin(n*2.f);line(g,0xF2B65D,3*(1-t),xx,yy+5,xx+2,yy-4,BYTE(255*(1-t)));}
         FontFamily family(ui_font::name());Font font(&family,15,ui_font::style(true),UnitPixel);SolidBrush gold(rgb(0xD8943E,BYTE(255*(1-aromaAge/.75f))));
-        g.DrawString((L"香 +"+std::to_wstring(m.aromaFlash)).c_str(),-1,&font,PointF(x-25,y-70-aromaAge*22),&gold);
+        g.DrawString((msg::aromaFlash.format(m.aromaFlash)).c_str(),-1,&font,PointF(x-25,y-70-aromaAge*22),&gold);
     }
     const float fullAge=float(m.now-m.lastFull);
     if(fullAge>=0 && fullAge<.65f){
         const auto cue=g.Save();g.MultiplyTransform(&panPose);g.TranslateTransform(std::sin(fullAge*55)*1.2f,0);GraphicsPath rim;bowl.rim(rim);Pen flash(rgb(0xE5BD67,BYTE(200*(1-fullAge/.65f))),2);g.DrawPath(&flash,&rim);g.Restore(cue);
         FontFamily family(ui_font::name());Font font(&family,12,ui_font::style(true),UnitPixel);SolidBrush inkBrush(rgb(0x715B39));
-        g.DrawString(L"锅装满啦 · 颠锅出餐",-1,&font,PointF(x-64,y+48),&inkBrush);
+        g.DrawString(msg::wokFullHint.wide(),-1,&font,PointF(x-64,y+48),&inkBrush);
     }
     float boxing=float(m.now-m.lastBox);
     if(boxing>=0 && boxing<receiptDuration && game.lastDish>=0 && !(m.isHeavy() && m.heavyWorked>0)){
@@ -1195,13 +1194,13 @@ inline void draw(Graphics& g, const Game& game, const Motion& m,NoodleVisuals* n
         g.Restore(dish);
         servingCounts(g,game.lastPortions);
         const auto& paid=game.lastReward;
-        const std::wstring name=(game.lastSlot>=0?std::wstring(taste::dishes[game.lastSlot]):dishTitle(game.lastDish,game.lastStaples))+L"  +"+std::to_wstring(paid.total());
-        std::vector<std::wstring> lines{L"主菜基础价 +"+std::to_wstring(paid.base)};
-        if(paid.extras)lines.push_back(std::wstring(addOnNames[paid.amountTier])+L" +"+std::to_wstring(paid.extras));
-        if(paid.heavy)lines.push_back(std::wstring(heavyRewardNames[paid.tier])+L" +"+std::to_wstring(paid.heavy));
-        if(paid.aroma)lines.push_back(L"镬气加香 +"+std::to_wstring(paid.aroma));
-        if(paid.bonus)lines.push_back(L"NEW 首创 +"+std::to_wstring(paid.bonus));
-        if(paid.completedRegions)lines.push_back(L"本区100% · 去图鉴领取礼盒");
+        const std::wstring name=msg::dishPayout.format(game.lastSlot>=0?std::wstring(taste::dishes[game.lastSlot]):dishTitle(game.lastDish,game.lastStaples),paid.total());
+        std::vector<std::wstring> lines{msg::dishBasePrice.format(paid.base)};
+        if(paid.extras)lines.push_back(msg::bonusAmount.format(addOnNames[paid.amountTier], paid.extras));
+        if(paid.heavy)lines.push_back(msg::bonusAmount.format(heavyRewardNames[paid.tier], paid.heavy));
+        if(paid.aroma)lines.push_back(msg::aromaBonus.format(paid.aroma));
+        if(paid.bonus)lines.push_back(msg::discoveryBonus.format(paid.bonus));
+        if(paid.completedRegions)lines.push_back(msg::regionGiftReady.wide());
         FontFamily family(ui_font::name());
         Font title(&family,13,ui_font::style(true),UnitPixel),small(&family,10.5f,ui_font::style(true),UnitPixel);
         RectF titleBounds,detailBounds;
@@ -1229,29 +1228,28 @@ inline void draw(Graphics& g, const Game& game, const Motion& m,NoodleVisuals* n
         roundBox(g,0x504238,servingSpot.x-w/2,servingSpot.y-10,w,51,8);
         FontFamily family(ui_font::name());Font font(&family,13,ui_font::style(true),UnitPixel);
         SolidBrush label(rgb(0xFFF2CA));
-        std::wstring title=m.awaitingHeavyToss()?L"重锅收尾 · 再颠一次":
-                           m.finishingHeavyToss()?L"重锅收尾 · 正在翻炒":L"重锅收尾 · 快速晃动鼠标";
-        if(keyMode && !m.finishingHeavyToss())title=m.awaitingHeavyToss()?L"重锅收尾 · 松开后再按键颠锅":L"重锅收尾 · 按住 "+keycode::label(game.controls.key)+L" 蓄力";
-        if(both && !m.finishingHeavyToss())title=m.awaitingHeavyToss()?L"重锅收尾 · 再颠一次":L"重锅收尾 · 晃鼠标或按住 "+keycode::label(game.controls.key);
+        std::wstring title=m.awaitingHeavyToss()?msg::heavyWokTossAgain.wide():
+                           m.finishingHeavyToss()?msg::heavyWokTossing.wide():msg::heavyWokShakeFast.wide();
+        if(keyMode && !m.finishingHeavyToss())title=m.awaitingHeavyToss()?msg::releaseAndTapToToss.wide():msg::holdTossKeyToCharge.format(keycode::label(game.controls.key));
+        if(both && !m.finishingHeavyToss())title=m.awaitingHeavyToss()?msg::heavyWokTossAgain.wide():msg::shakeOrHoldTossKey.format(keycode::label(game.controls.key));
         g.DrawString(title.c_str(),-1,&font,PointF(servingSpot.x-w/2+7,servingSpot.y-8),&label);
         roundBox(g,0x756458,servingSpot.x-w/2+8,servingSpot.y+15,w-16,8,4);
         if(fraction>0)roundBox(g,0xFFCF71,servingSpot.x-w/2+8,servingSpot.y+15,std::max(4.f,(w-16)*fraction),8,4);
         int tenths=int(std::ceil(std::max(0.f,duration-m.heavyWorked)*10));
-        std::wstring status=m.awaitingHeavyToss()?L"送一下，再快速收回":
-                            m.finishingHeavyToss()?L"落锅后出餐":
-                            L"再晃 "+std::to_wstring(tenths/10)+L"."+std::to_wstring(tenths%10)+L" 秒";
-        if(keyMode && !m.finishingHeavyToss())status=m.awaitingHeavyToss()?L"按 "+keycode::label(game.controls.key)+L"，落锅后出餐":L"再按住 "+std::to_wstring(tenths/10)+L"."+std::to_wstring(tenths%10)+L" 秒";
-        if(both && !m.finishingHeavyToss())status=m.awaitingHeavyToss()?L"送收鼠标 / 松开后按 "+keycode::label(game.controls.key)+L"，落锅出餐":L"继续晃动或按住 · 还需 "+std::to_wstring(tenths/10)+L"."+std::to_wstring(tenths%10)+L" 秒";
+        std::wstring status=m.awaitingHeavyToss()?msg::pushOutThenSnapBack.wide():
+                            m.finishingHeavyToss()?msg::servingOnTheCatch.wide():
+                            msg::shakeSecondsRemaining.format(tenths/10, tenths%10);
+        if(keyMode && !m.finishingHeavyToss())status=m.awaitingHeavyToss()?msg::pressKeyToServe.format(keycode::label(game.controls.key)):msg::holdSecondsRemaining.format(tenths/10, tenths%10);
+        if(both && !m.finishingHeavyToss())status=m.awaitingHeavyToss()?msg::flickOrPressKeyToServe.format(keycode::label(game.controls.key)):msg::shakeOrHoldSecondsRemaining.format(tenths/10, tenths%10);
         Font small(&family,11,ui_font::style(true),UnitPixel);
         g.DrawString(status.c_str(),-1,&small,PointF(servingSpot.x-w/2+7,servingSpot.y+25),&label);
     }else if(game.progress || m.landedPieces || game.controls.usesKeyboard()){
         const int needed=game.requiredTosses();
         std::wstring hint;
         if(game.progress==Game::batchSize)
-            hint=L"再颠 "+std::to_wstring(std::max(1,needed-game.tosses))+L" 下出餐";
-        else hint=L"翻炒 "+std::to_wstring(std::min(needed,game.tosses))+L"/"+std::to_wstring(needed)
-                 +L"  ·  进度 "+std::to_wstring(game.progress)+L"/100";
-        if(game.controls.usesKeyboard())hint=(game.controls.toss==TossControl::both?L"鼠标 / ":L"")+keycode::label(game.controls.key)+L" 颠锅 · "+hint;
+            hint=msg::tossesUntilServing.format(std::max(1,needed-game.tosses));
+        else hint=msg::tossAndCookingProgress.format(std::min(needed,game.tosses), needed, game.progress);
+        if(game.controls.usesKeyboard())hint=(game.controls.toss==TossControl::both?msg::mouseAndKeyTossHint.format(keycode::label(game.controls.key),hint):msg::keyTossHint.format(keycode::label(game.controls.key),hint));
         FontFamily family(ui_font::name());Font font(&family,13,ui_font::style(true),UnitPixel);
         float w=16.f+std::accumulate(hint.begin(),hint.end(),0.f,[](float sum,wchar_t c){
             return sum+(c>=0x3000?13.f:7.8f);

@@ -18,8 +18,11 @@ mkdir -p "$out" .artifacts/build
 work=$(mktemp -d "$root/.artifacts/build/macos-arm64.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 cxx=(xcrun --sdk macosx clang++ -std=c++17 -O2 -arch arm64 -mmacosx-version-min=11.0 -Isrc)
+"$cxx[@]" src/core/compile_strings.cpp -o "$work/compile_strings"
+"$work/compile_strings" strings "$work/generated"
+cxx+=("-I$work/generated")
 objects=()
-for unit in core/save core/save_location core/session platform/posix/save_file; do
+for unit in core/i18n core/save core/save_location core/session platform/posix/save_file; do
     "$cxx[@]" -c "src/$unit.cpp" -o "$work/${unit:t}.o"
     objects+=("$work/${unit:t}.o")
 done
@@ -34,6 +37,11 @@ for mode in "$modes[@]"; do
     cp src/platform/macos/Info.plist "$app/Contents/"
     cp src/platform/macos/CatKitchen.icns "$app/Contents/Resources/"
     plist="$app/Contents/Info.plist"
+    index=0
+    for catalog in strings/*.yaml; do
+        plutil -insert "CFBundleLocalizations.$index" -string "${catalog:t:r}" "$plist"
+        (( ++index ))
+    done
     for field in CFBundleExecutable CFBundleName CFBundleDisplayName; do
         plutil -replace "$field" -string "$name" "$plist"
     done

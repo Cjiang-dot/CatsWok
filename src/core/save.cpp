@@ -1,3 +1,4 @@
+#include "core/messages.h"
 #include "game.h"
 #include "save_file.h"
 #include <fstream>
@@ -7,7 +8,7 @@
 Game::Game(std::filesystem::path path, bool loadExisting):file(std::move(path)){
     for(int i=0;i<recipeCount;++i)firstStaples[i]=recipeStaples(i);
     std::ifstream input;if(loadExisting)input.open(file);const bool existing=input.is_open();
-    if(loadExisting && !existing && std::filesystem::exists(file))throw std::runtime_error("Could not read the existing save.");
+    if(loadExisting && !existing && std::filesystem::exists(file))throw std::runtime_error(msg::saveUnreadable.utf8());
     economyVersion=existing?0:3;codexVersion=existing?0:2;dirty=!existing;
     std::string line;int heavyTiming=1;bool hasOwnedStaples=false;
     while(std::getline(input,line)){
@@ -78,7 +79,7 @@ Game::Game(std::filesystem::path path, bool loadExisting):file(std::move(path)){
             for(auto& n:amounts){std::int64_t amount=0;if(!(row>>amount))break;n=int(std::clamp<std::int64_t>(amount,0,INT_MAX));}
         }
     }
-    if(input.bad())throw std::runtime_error("Could not finish reading the save.");
+    if(input.bad())throw std::runtime_error(msg::saveReadIncomplete.utf8());
     const int refund=((owned&2)?50:0)+((owned&4)?70:0)+((owned&retiredFrogHat)?80:0);
     if(refund){coins=std::min(coins,std::numeric_limits<std::int64_t>::max()-refund)+refund;dirty=true;}
     ItemMask valid=0;for(const auto& item:catalog)valid|=item.mask;

@@ -1,4 +1,5 @@
 #pragma once
+#include "core/messages.h"
 #include <cstdint>
 #include <filesystem>
 #include <stdexcept>
@@ -12,7 +13,7 @@ struct Location {
 };
 
 struct InUse : std::runtime_error {
-    InUse() : std::runtime_error("This CatsWok save is already open.") {}
+    InUse() : std::runtime_error(msg::saveAlreadyOpen.utf8()) {}
 };
 
 class DirectoryLock {

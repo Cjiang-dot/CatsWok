@@ -1,3 +1,4 @@
+#include "core/messages.h"
 #include "core/save_location.h"
 #include "scene/desktop_controls.h"
 #include "scene/pet_view.h"
@@ -16,7 +17,7 @@ player_files::Location saveLocation() {
     std::filesystem::path data(g_get_user_data_dir());
     if (!data.is_absolute()) {
         const char* home = g_get_home_dir();
-        if (!home || !g_path_is_absolute(home)) throw std::runtime_error("XDG user data directory unavailable.");
+        if (!home || !g_path_is_absolute(home)) throw std::runtime_error(msg::userDataDirectoryUnavailable.utf8());
         data = std::filesystem::path(home) / ".local/share";
     }
     return {data / "CatsWok", data};
@@ -187,7 +188,7 @@ struct App {
         }),this);
     }
     void createShop() {
-        shop=gtk_window_new(GTK_WINDOW_TOPLEVEL); gtk_window_set_title(GTK_WINDOW(shop),"后厨");
+        shop=gtk_window_new(GTK_WINDOW_TOPLEVEL); gtk_window_set_title(GTK_WINDOW(shop),msg::kitchenTitle.utf8());
         gtk_window_set_default_size(GTK_WINDOW(shop),820,650);
         GtkWidget* overlay=gtk_overlay_new();
         gtk_container_add(GTK_CONTAINER(shop),overlay);
@@ -195,7 +196,7 @@ struct App {
         gtk_widget_set_can_focus(page,TRUE);
         gtk_container_add(GTK_CONTAINER(overlay),page);
         search=gtk_search_entry_new();
-        gtk_entry_set_placeholder_text(GTK_ENTRY(search),"搜索食材");
+        gtk_entry_set_placeholder_text(GTK_ENTRY(search),msg::searchIngredients.utf8());
         gtk_widget_set_halign(search,GTK_ALIGN_START);gtk_widget_set_valign(search,GTK_ALIGN_START);
         gtk_overlay_add_overlay(GTK_OVERLAY(overlay),search);
         gtk_widget_show_all(overlay);
@@ -246,16 +247,16 @@ struct App {
         auto* owner=GTK_WINDOW(toolsWindow && gtk_widget_get_visible(toolsWindow)?toolsWindow:(shopVisible()?shop:pet));
         const auto result=controls.tool(action,seconds(),[&] {
             auto* dialog=gtk_message_dialog_new(owner,GTK_DIALOG_MODAL,GTK_MESSAGE_QUESTION,GTK_BUTTONS_NONE,
-                "%s",cairodraw::utf8(desktop::tools::confirmMessage).c_str());
-            gtk_window_set_title(GTK_WINDOW(dialog),cairodraw::utf8(desktop::tools::confirmTitle).c_str());
-            gtk_dialog_add_buttons(GTK_DIALOG(dialog),cairodraw::utf8(desktop::tools::cancel).c_str(),GTK_RESPONSE_CANCEL,
-                cairodraw::utf8(desktop::tools::confirmButton).c_str(),GTK_RESPONSE_ACCEPT,nullptr);
+                "%s",desktop::tools::confirmMessage.utf8());
+            gtk_window_set_title(GTK_WINDOW(dialog),desktop::tools::confirmTitle.utf8());
+            gtk_dialog_add_buttons(GTK_DIALOG(dialog),desktop::tools::cancel.utf8(),GTK_RESPONSE_CANCEL,
+                desktop::tools::confirmButton.utf8(),GTK_RESPONSE_ACCEPT,nullptr);
             gtk_dialog_set_default_response(GTK_DIALOG(dialog),GTK_RESPONSE_CANCEL);
             return runDialog(dialog)==GTK_RESPONSE_ACCEPT;
         });
         if(result==kitchen::ToolResult::saveFailed) {
             auto* error=gtk_message_dialog_new(owner,GTK_DIALOG_MODAL,GTK_MESSAGE_ERROR,GTK_BUTTONS_CLOSE,
-                "%s",cairodraw::utf8(desktop::tools::saveError).c_str());
+                "%s",desktop::tools::saveError.utf8());
             runDialog(error);
         }
         if(result!=kitchen::ToolResult::applied)return;
@@ -266,7 +267,7 @@ struct App {
         controls.openPanel(seconds());
         if(!toolsWindow) {
             toolsWindow=gtk_window_new(GTK_WINDOW_TOPLEVEL);
-            gtk_window_set_title(GTK_WINDOW(toolsWindow),cairodraw::utf8(desktop::tools::title).c_str());
+            gtk_window_set_title(GTK_WINDOW(toolsWindow),desktop::tools::title.utf8());
             gtk_window_set_transient_for(GTK_WINDOW(toolsWindow),GTK_WINDOW(shop));
             gtk_window_set_position(GTK_WINDOW(toolsWindow),GTK_WIN_POS_CENTER_ON_PARENT);
             gtk_window_set_default_size(GTK_WINDOW(toolsWindow),320,-1);
@@ -275,8 +276,8 @@ struct App {
             gtk_container_add(GTK_CONTAINER(toolsWindow),box);
             toolsDescription=gtk_label_new(nullptr);
             gtk_box_pack_start(GTK_BOX(box),toolsDescription,FALSE,FALSE,0);
-            auto button=[&](const wchar_t* caption,kitchen::ToolAction action) {
-                auto* item=gtk_button_new_with_label(cairodraw::utf8(caption).c_str());
+            auto button=[&](i18n::Message caption,kitchen::ToolAction action) {
+                auto* item=gtk_button_new_with_label(caption.utf8());
                 gtk_box_pack_start(GTK_BOX(box),item,FALSE,FALSE,0);
                 g_object_set_data(G_OBJECT(item),"action",GINT_TO_POINTER(int(action)));
                 g_signal_connect(item,"clicked",reinterpret_cast<GCallback>(+[](GtkButton* b,App* app){
@@ -296,15 +297,15 @@ struct App {
     void popup(GdkEventButton* event) {
         if(menu)gtk_widget_destroy(menu);
         menu=gtk_menu_new();
-        addItem("后厨",+[](GtkMenuItem*,App* a){a->openShop();});
-        addItem(session.game.paused?"继续炒饭":"暂停炒饭",+[](GtkMenuItem*,App* a){
+        addItem(msg::kitchenTitle.utf8(),+[](GtkMenuItem*,App* a){a->openShop();});
+        addItem(session.game.paused?msg::resumeCooking.utf8():msg::pauseCooking.utf8(),+[](GtkMenuItem*,App* a){
             a->controls.togglePause(seconds());a->havePointer=false;
         });
         GtkWidget* sizes=gtk_menu_new();
-        GtkWidget* scaleItem=gtk_menu_item_new_with_label("缩放");
+        GtkWidget* scaleItem=gtk_menu_item_new_with_label(msg::scale.utf8());
         gtk_menu_item_set_submenu(GTK_MENU_ITEM(scaleItem),sizes);gtk_menu_shell_append(GTK_MENU_SHELL(menu),scaleItem);
         for(int n:kitchen::windowScales){
-            GtkWidget* item=gtk_menu_item_new_with_label((std::to_string(n)+"%").c_str());
+            GtkWidget* item=gtk_menu_item_new_with_label(cairodraw::utf8(msg::percent.format(n).c_str()).c_str());
             g_object_set_data(G_OBJECT(item),"scale",GINT_TO_POINTER(n));
             gtk_menu_shell_append(GTK_MENU_SHELL(sizes),item);
             g_signal_connect(item,"activate",reinterpret_cast<GCallback>(+[](GtkMenuItem* it,App* a){
@@ -312,20 +313,20 @@ struct App {
                 a->resizePet();
             }),this);
         }
-        addItem("重新开始…",+[](GtkMenuItem*,App* a){a->performTool(kitchen::ToolAction::restart);});
-        addItem("开源许可",+[](GtkMenuItem*,App* a){
+        addItem(msg::startOver.utf8(),+[](GtkMenuItem*,App* a){a->performTool(kitchen::ToolAction::restart);});
+        addItem(msg::openSourceLicenses.utf8(),+[](GtkMenuItem*,App* a){
             auto* dialog=gtk_message_dialog_new(GTK_WINDOW(a->pet),GTK_DIALOG_MODAL,GTK_MESSAGE_INFO,GTK_BUTTONS_CLOSE,
-                                                 "%s",cairodraw::utf8(kitchen::kurocatNotice).c_str());
+                                                 "%s",msg::kurocatLicense.utf8());
             a->runDialog(dialog);
         });
-        addItem("退出",+[](GtkMenuItem*,App* a){gtk_widget_destroy(a->pet);});
+        addItem(msg::quit.utf8(),+[](GtkMenuItem*,App* a){gtk_widget_destroy(a->pet);});
         g_signal_connect(menu,"deactivate",reinterpret_cast<GCallback>(+[](GtkMenuShell*,App* a){a->menuOpen=false;a->havePointer=false;}),this);
         controls.cancelInput();menuOpen=true;
         gtk_widget_show_all(menu);gtk_menu_popup_at_pointer(GTK_MENU(menu),reinterpret_cast<GdkEvent*>(event));
     }
     void start() {
         pet=gtk_window_new(GTK_WINDOW_TOPLEVEL);
-        gtk_window_set_title(GTK_WINDOW(pet),"猫猫炒炒炒");
+        gtk_window_set_title(GTK_WINDOW(pet),msg::appTitle.utf8());
         gtk_window_set_decorated(GTK_WINDOW(pet),FALSE);
         gtk_window_set_keep_above(GTK_WINDOW(pet),TRUE);
         gtk_widget_set_app_paintable(pet,TRUE);
@@ -402,14 +403,17 @@ struct App {
 }
 
 int main(int argc,char** argv) {
-    if(!gtk_init_check(&argc,&argv)){std::fputs("CatsWok requires a graphical desktop session.\n",stderr);return 1;}
+    std::vector<std::string> languages;
+    for (const auto* tag=g_get_language_names(); *tag; ++tag) languages.emplace_back(*tag);
+    i18n::selectLanguages(languages);
+    if(!gtk_init_check(&argc,&argv)){std::fputs(msg::graphicalSessionRequired.utf8(),stderr);return 1;}
     try {
         App app;
         app.start();
         gtk_main();
-        if(!app.session.game.save()){std::fputs("Could not save CatsWok progress.\n",stderr);return 1;}
+        if(!app.session.game.save()){std::fputs(msg::saveFailed.utf8(),stderr);return 1;}
     } catch(const std::exception& e){
-        std::fprintf(stderr,"CatsWok: %s\n",e.what());return 1;
+        std::fprintf(stderr,"%s: %s\n",msg::appTitle.utf8(),e.what());return 1;
     }
     return 0;
 }

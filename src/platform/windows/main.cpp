@@ -1,3 +1,4 @@
+#include "core/messages.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -12,7 +13,7 @@
 #include "kitchen_render.h"
 
 namespace {
-constexpr wchar_t appName[] = L"猫猫炒炒炒";
+constexpr auto appName = msg::appTitle;
 constexpr wchar_t petClass[] = L"CatsWok.Pet";
 constexpr wchar_t shopClass[] = L"CatsWok.Shop";
 constexpr wchar_t toolsClass[] = L"CatsWok.PlayerTools";
@@ -46,7 +47,7 @@ player_files::Location saveLocation() {
     if (const auto* dir = _wgetenv(L"CATSWOK_DATA_DIR"); dir && *dir)
         return {std::filesystem::absolute(dir), {}};
     auto games = knownFolder(FOLDERID_SavedGames, KF_FLAG_CREATE);
-    if (games.empty()) throw std::runtime_error("Windows Saved Games directory unavailable.");
+    if (games.empty()) throw std::runtime_error(msg::savedGamesUnavailable.utf8());
     return {games / L"CatsWok", knownFolder(FOLDERID_LocalAppData, KF_FLAG_DONT_VERIFY)};
 }
 
@@ -217,7 +218,7 @@ struct App {
             SetWindowLongPtrW(ingredientSearch,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(this));
             originalSearchProc=reinterpret_cast<WNDPROC>(SetWindowLongPtrW(ingredientSearch,GWLP_WNDPROC,reinterpret_cast<LONG_PTR>(ingredientSearchProc)));
             SendMessageW(ingredientSearch,EM_SETLIMITTEXT,80,0);
-            SendMessageW(ingredientSearch,0x1501,TRUE,reinterpret_cast<LPARAM>(L"输入食材名称")); // EM_SETCUEBANNER, supported since Vista.
+            SendMessageW(ingredientSearch,0x1501,TRUE,reinterpret_cast<LPARAM>(msg::enterAnIngredientName.wide())); // EM_SETCUEBANNER, supported since Vista.
         }
         if(searchFontScale!=kitchenScale){
             auto next=CreateFontW(-int(std::lround(14*kitchenScale)),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,ui_font::name());
@@ -448,20 +449,20 @@ struct App {
             return;
         }
         for (size_t i = 0; i < std::size(windowScales); ++i) {
-            auto caption = std::to_wstring(windowScales[i]) + L"%";
+            auto caption = msg::percent.format(windowScales[i]);
             AppendMenuW(sizes, MF_STRING | (session.game.scale == windowScales[i] ? MF_CHECKED : 0), scaleId + i, caption.c_str());
         }
-        AppendMenuW(root, MF_STRING, shopId, L"后厨");
+        AppendMenuW(root, MF_STRING, shopId, msg::kitchenTitle.wide());
         AppendMenuW(root, MF_STRING | (!rawReady ? MF_GRAYED : 0), pauseId,
-            session.game.paused ? L"继续炒饭" : L"暂停炒饭");
+            session.game.paused ? msg::resumeCooking.wide() : msg::pauseCooking.wide());
         AppendMenuW(root, MF_STRING | (passThrough ? MF_CHECKED : 0) | (!trayReady ? MF_GRAYED : 0),
-            passthroughId, L"完全鼠标穿透");
-        AppendMenuW(root, MF_POPUP, reinterpret_cast<UINT_PTR>(sizes), L"缩放");
-        AppendMenuW(root, MF_STRING, resetId, L"移回屏幕右下角");
-        AppendMenuW(root, MF_STRING, newGameId, L"重新开始…");
-        AppendMenuW(root, MF_STRING, licenseId, L"开源许可");
+            passthroughId, msg::letAllClicksPassThrough.wide());
+        AppendMenuW(root, MF_POPUP, reinterpret_cast<UINT_PTR>(sizes), msg::scale.wide());
+        AppendMenuW(root, MF_STRING, resetId, msg::moveToBottomRight.wide());
+        AppendMenuW(root, MF_STRING, newGameId, msg::startOver.wide());
+        AppendMenuW(root, MF_STRING, licenseId, msg::openSourceLicenses.wide());
         AppendMenuW(root, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(root, MF_STRING, quitId, L"退出");
+        AppendMenuW(root, MF_STRING, quitId, msg::quit.wide());
         POINT point{};
         GetCursorPos(&point);
         SetForegroundWindow(pet);
@@ -474,7 +475,7 @@ struct App {
         else if (command == pauseId) {
             controls.togglePause(seconds());
             havePointer = false;
-        } else if (command == licenseId) MessageBoxW(pet, kitchen::kurocatNotice, L"KuroCat · MIT", MB_OK);
+        } else if (command == licenseId) MessageBoxW(pet, msg::kurocatLicense.wide(), msg::kurocatMit.wide(), MB_OK);
         else if (command == newGameId) performTool(kitchen::ToolAction::restart);
         else if (command == passthroughId) togglePassThrough();
         else if (command == quitId) DestroyWindow(pet);
@@ -542,7 +543,7 @@ struct App {
             int y=session.game.y-height+48;
             x=std::clamp(x,int(info.rcWork.left),std::max(int(info.rcWork.left),int(info.rcWork.right)-width));
             y=std::clamp(y,int(info.rcWork.top),std::max(int(info.rcWork.top),int(info.rcWork.bottom)-height));
-            shop=CreateWindowExW(WS_EX_TOOLWINDOW,shopClass,L"猫猫炒炒炒 · 后厨",style,
+            shop=CreateWindowExW(WS_EX_TOOLWINDOW,shopClass,msg::kitchenWindowTitle.wide(),style,
                                  x,y,width,height,pet,nullptr,instance,this);
         }
         if(shop){kitchenScroll.jump(controls.kitchen.scroll);updateShop();ShowWindow(shop,SW_SHOWNORMAL);SetForegroundWindow(shop);SetFocus(shop);}
@@ -736,7 +737,7 @@ LRESULT CALLBACK petProc(HWND window, UINT msg, WPARAM param, LPARAM data) {
         KillTimer(window, 1);
         if (app->trayReady) Shell_NotifyIconW(NIM_DELETE, &app->tray);
         if (!app->session.game.save())
-            MessageBoxW(nullptr, L"这次进度未能写入存档。", appName, MB_OK | MB_ICONWARNING);
+            MessageBoxW(nullptr, msg::saveFailedOnQuit.wide(), appName, MB_OK | MB_ICONWARNING);
         PostQuitMessage(0);
         return 0;
     }
@@ -773,7 +774,7 @@ int run(HINSTANCE instance) {
     app.rawReady=RegisterRawInputDevices(input,2,sizeof(RAWINPUTDEVICE))!=FALSE;
     if(!app.rawReady)app.rawReady=RegisterRawInputDevices(input,1,sizeof(RAWINPUTDEVICE))!=FALSE;
     if (!app.rawReady)
-        MessageBoxW(nullptr, L"无法注册键盘输入。请退出桌宠后重新打开。", appName, MB_OK | MB_ICONWARNING);
+        MessageBoxW(nullptr, msg::keyboardInputUnavailable.wide(), appName, MB_OK | MB_ICONWARNING);
 
     SetTimer(app.pet, 1, 16, nullptr);
     MSG message{};
@@ -787,6 +788,21 @@ int run(HINSTANCE instance) {
 }
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
+    ULONG count=0, size=0;
+    std::vector<std::string> languages;
+    if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME,&count,nullptr,&size) && size) {
+        std::vector<wchar_t> buffer(size);
+        if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME,&count,buffer.data(),&size)) {
+            for (auto* p=buffer.data(); *p; p+=std::wcslen(p)+1)
+                languages.emplace_back(p,p+std::wcslen(p));
+        }
+    }
+    if (languages.empty()) {
+        wchar_t tag[LOCALE_NAME_MAX_LENGTH]{};
+        if (LCIDToLocaleName(MAKELCID(GetUserDefaultUILanguage(),SORT_DEFAULT),tag,LOCALE_NAME_MAX_LENGTH,0))
+            languages.emplace_back(tag,tag+std::wcslen(tag));
+    }
+    i18n::selectLanguages(languages);
     ULONG_PTR graphics = 0;
     Gdiplus::GdiplusStartupInput settings;
     if (Gdiplus::GdiplusStartup(&graphics, &settings, nullptr) != Gdiplus::Ok) {
@@ -796,10 +812,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     try {
         status = run(instance);
     } catch (const player_files::InUse&) {
-        MessageBoxW(nullptr,L"这份进度已在另一个猫猫窗口中打开。",appName,MB_OK|MB_ICONINFORMATION);
+        MessageBoxW(nullptr,msg::saveAlreadyOpen.wide(),appName,MB_OK|MB_ICONINFORMATION);
         status=0;
     } catch (const std::exception&) {
-        MessageBoxW(nullptr,L"无法打开游戏数据目录，请检查文件权限。",appName,MB_OK|MB_ICONERROR);
+        MessageBoxW(nullptr,msg::gameDataPermissionError.wide(),appName,MB_OK|MB_ICONERROR);
     }
     Gdiplus::GdiplusShutdown(graphics);
     return status;

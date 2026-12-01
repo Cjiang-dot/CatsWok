@@ -14,6 +14,7 @@ namespace ui_font {
 inline const Face& selected(){static const Face face{L"sans-serif"};return face;}
 }
 #else
+#include "core/messages.h"
 #include <windows.h>
 #include <objidl.h>
 #include <gdiplus.h>
@@ -25,12 +26,19 @@ inline const Face& selected(){static const Face face{L"sans-serif"};return face;
 namespace ui_font {
 namespace detail {
 inline constexpr const wchar_t* preferred[]={
-    L"Microsoft YaHei UI",L"Microsoft YaHei",L"DengXian",L"SimHei",L"SimSun",
+    L"Segoe UI",L"Microsoft YaHei UI",L"Microsoft YaHei",L"DengXian",L"SimHei",L"SimSun",
     L"Noto Sans CJK SC",L"Source Han Sans SC",L"Microsoft JhengHei",L"PMingLiU",L"Arial Unicode MS"
 };
-inline constexpr wchar_t sample[]=L"后厨主食调味食材装扮图鉴金币猫炒饭米粉宽河粉年糕烙饼葱花蒜末蚝油泡椒腊肠虾仁毛蟹0123456789";
+inline std::wstring glyphSample(){
+    std::wstring sample=L"0123456789";
+    for (auto label : {msg::kitchenTitle,msg::bases,msg::seasonings,msg::ingredients,msg::wardrobe,
+                       msg::recipes,msg::appTitle,msg::plainFriedRice,msg::wideRiceNoodles,msg::slicedRiceCakes,
+                       msg::scallions,msg::mincedGarlic,msg::oysterSauce,msg::pickledChilies,
+                       msg::chineseSausageSlices,msg::shrimp,msg::hairyCrabPieces})sample+=label.wide();
+    return sample;
+}
 
-inline bool coversChinese(HDC dc,const wchar_t* name,int style){
+inline bool coversText(HDC dc,const wchar_t* name,int style,const std::wstring& sample){
     if(!dc || std::wcslen(name)>=LF_FACESIZE)return false;
     LOGFONTW description{};
     description.lfHeight=-18;
@@ -41,14 +49,15 @@ inline bool coversChinese(HDC dc,const wchar_t* name,int style){
     HFONT font=CreateFontIndirectW(&description);
     if(!font)return false;
     HGDIOBJ previous=SelectObject(dc,font);
-    WORD glyphs[std::size(sample)-1]{};
-    const DWORD count=GetGlyphIndicesW(dc,sample,int(std::size(glyphs)),glyphs,GGI_MARK_NONEXISTING_GLYPHS);
+    std::vector<WORD> glyphs(sample.size());
+    const DWORD count=GetGlyphIndicesW(dc,sample.c_str(),int(glyphs.size()),glyphs.data(),GGI_MARK_NONEXISTING_GLYPHS);
     SelectObject(dc,previous);DeleteObject(font);
     return count==std::size(glyphs) && std::none_of(std::begin(glyphs),std::end(glyphs),[](WORD glyph){return glyph==0xffff;});
 }
 
 struct Probe {
     HDC dc=CreateCompatibleDC(nullptr);
+    const std::wstring sample=glyphSample();
     ~Probe(){if(dc)DeleteDC(dc);}
     bool operator()(const wchar_t* name,Face& result) const {
         // GDI silently substitutes missing faces; check the actual GDI+ family first.
@@ -56,9 +65,9 @@ struct Probe {
         if(family.GetLastStatus()!=Gdiplus::Ok)return false;
         int regular=-1;
         for(int style:{Gdiplus::FontStyleRegular,Gdiplus::FontStyleBold,Gdiplus::FontStyleItalic,Gdiplus::FontStyleBoldItalic})
-            if(family.IsStyleAvailable(style) && coversChinese(dc,name,style)){regular=style;break;}
+            if(family.IsStyleAvailable(style) && coversText(dc,name,style,sample)){regular=style;break;}
         if(regular<0)return false;
-        const int bold=family.IsStyleAvailable(Gdiplus::FontStyleBold) && coversChinese(dc,name,Gdiplus::FontStyleBold)
+        const int bold=family.IsStyleAvailable(Gdiplus::FontStyleBold) && coversText(dc,name,Gdiplus::FontStyleBold,sample)
             ?Gdiplus::FontStyleBold:regular;
         result={name,regular,bold};return true;
     }

@@ -11,6 +11,7 @@ HWND hiddenForeground(){return testForeground;}
 void require(bool ok,const char* why){if(!ok){std::fprintf(stderr,"%s\n",why);std::exit(1);}}
 RAWINPUT key(unsigned vk,unsigned scan){RAWINPUT raw{};raw.header.hDevice=reinterpret_cast<HANDLE>(1);raw.data.keyboard.VKey=USHORT(vk);raw.data.keyboard.MakeCode=USHORT(scan);return raw;}
 int main(){
+    i18n::selectLanguages({"zh-CN"});
     Gdiplus::GdiplusStartupInput input;ULONG_PTR token=0;require(Gdiplus::GdiplusStartup(&token,&input,nullptr)==Gdiplus::Ok,"Graphics startup failed");
     {
         const auto root=std::filesystem::temp_directory_path()/(L"CatKitchen-search-"+std::to_wstring(GetCurrentProcessId()));std::filesystem::create_directories(root);
@@ -49,6 +50,12 @@ int main(){
             SetWindowTextW(edit,L"腊肠");require(app.controls.kitchen.entries(app.session.game).size()==2,"Partial search does not include sliced/diced variants");
             app.controls.kitchen.setTab(app.session.game,1);app.kitchenChanged(false);require(!(GetWindowLongPtrW(edit,GWL_STYLE)&WS_VISIBLE) && app.controls.kitchen.entries(app.session.game).size()==14,"Food search leaks into seasoning tab");
             app.controls.kitchen.setTab(app.session.game,2);app.kitchenChanged(false);require((GetWindowLongPtrW(edit,GWL_STYLE)&WS_VISIBLE) && app.controls.kitchen.entries(app.session.game).size()==2,"Returning to food loses current search");
+            i18n::selectLanguages({"en-US"});
+            app.controls.kitchen.setTab(app.session.game,2);
+            app.controls.kitchen.foodGroup=-1;
+            app.controls.kitchen.search(L" sHrImP ");
+            const auto english=app.controls.kitchen.entries(app.session.game);
+            require(english.size()==1 && english.front().id==shrimp,"Mixed-case English ingredient search");
             DestroyWindow(shop);testForeground=nullptr;require(!app.ingredientSearch && !app.searchFont,"Closing kitchen leaks search control/font");
         }
         UnregisterClassW(shopClass,instance);for(const auto& file:std::filesystem::directory_iterator(root))std::filesystem::remove(file.path());std::filesystem::remove(root);

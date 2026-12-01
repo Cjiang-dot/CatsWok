@@ -1,4 +1,5 @@
 #pragma once
+#include "core/messages.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -13,11 +14,11 @@ using Portions=std::array<int,ingredientCount>;
 using ItemMask=std::uint64_t;
 enum Staple {rice,instantNoodles,riceNoodles,wideNoodles,riceCake,pancake,stapleCount};
 enum class StapleMode {ordered,random,mixed};
-inline constexpr const wchar_t* stapleNames[]={L"米饭",L"泡面面饼",L"米粉",L"宽河粉",L"年糕片",L"烙饼"};
-inline constexpr const wchar_t* stapleDescriptions[]={
-    L"饱满米粒，颗粒分明。",L"卷曲面条直接入锅，颠起时根根可见。",
-    L"细白米粉，柔软成束。",L"宽扁河粉，折叠的粉带裹着酱汁。",
-    L"奶白色椭圆年糕片，切面厚实。",L"切好的金黄饼丝，带着焦香边。"};
+inline constexpr i18n::Message stapleNames[]={msg::rice,msg::instantNoodles,msg::riceVermicelli,msg::wideRiceNoodles,msg::slicedRiceCakes,msg::flatbread};
+inline constexpr i18n::Message stapleDescriptions[]={
+    msg::riceDescription,msg::instantNoodlesDescription,
+    msg::riceVermicelliDescription,msg::wideRiceNoodlesDescription,
+    msg::slicedRiceCakesDescription,msg::flatbreadDescription};
 constexpr unsigned stapleBit(int id){return 1u<<id;}
 constexpr unsigned allStaples=(1u<<stapleCount)-1;
 inline int stapleNumber(unsigned mask){int n=0;for(int i=0;i<stapleCount;++i)n+=(mask>>i)&1;return n;}
@@ -34,11 +35,11 @@ inline bool stapleVisible(StaplePart p){
 }
 inline std::wstring stapleText(unsigned mask){
     std::wstring text;
-    for(int i=0;i<stapleCount;++i)if(mask&stapleBit(i)){if(!text.empty())text+=L"＋";text+=stapleNames[i];}
+    for(int i=0;i<stapleCount;++i)if(mask&stapleBit(i)){if(!text.empty())text+=msg::stapleSeparator.wide();text+=stapleNames[i];}
     return text;
 }
 enum class Shelf {ingredients,hats,pans,spatulas,cats};
-struct Decoration {const wchar_t* name;int price;ItemMask mask;Shelf shelf;const wchar_t* description;};
+struct Decoration {i18n::Message name;int price;ItemMask mask;Shelf shelf;i18n::Message description;};
 constexpr ItemMask ingredientBit(int id){return ItemMask(1)<<(id<8?id+4:id+9);}
 constexpr ItemMask creamWok=1,orangeCat=8,pumpkinHat=ItemMask(1)<<12,retiredFrogHat=ItemMask(1)<<13,
     woodSpatula=ItemMask(1)<<14,fishHood=ItemMask(1)<<15,recoveryCone=ItemMask(1)<<16;
@@ -60,87 +61,87 @@ inline constexpr unsigned ingredientColors[]={
     0xE3B6A0,0xD37B47,0xDB8C55,0x7A8855,0xAF9258,0xB88C66,0x8B6350
 };
 inline constexpr Decoration catalog[]={
-    {L"葱花",0,ingredientBit(scallion),Shelf::ingredients,L"翠绿葱圈，落锅和料盒中保持相同大小。"},
-    {L"鸡蛋",20,ingredientBit(egg),Shelf::ingredients,L"金黄炒蛋碎块，适合搭配各种主食。"},
-    {L"盐",10,ingredientBit(salt),Shelf::ingredients,L"细小盐晶，撒落后逐渐融入主食。"},
-    {L"小米辣",30,ingredientBit(chilli),Shelf::ingredients,L"完整红椒带着绿蒂，翻炒时清晰可见。"},
-    {L"生抽",40,ingredientBit(soy),Shelf::ingredients,L"小勺舀取，聚成酱滴，翻炒后染上浅酱色。"},
-    {L"香菜",20,ingredientBit(cilantro),Shelf::ingredients,L"带短梗的绿叶，形状与葱花不同。"},
-    {L"黄豆芽",30,ingredientBit(sprouts),Shelf::ingredients,L"黄豆头拖着弯弯的白芽。"},
-    {L"腊肠片",50,ingredientBit(sausage),Shelf::ingredients,L"斜切薄片，切面里看得见肥丁。"},
-    {L"黄豆酱",55,ingredientBit(soybeanPaste),Shelf::ingredients,L"油润的棕褐色稠酱，夹着半颗黄豆，成团落锅。"},
-    {L"十三香",45,ingredientBit(spice13),Shelf::ingredients,L"浅灰褐细粉，夹着细小深色香料末。"},
-    {L"老陈醋",45,ingredientBit(vinegar),Shelf::ingredients,L"深琥珀褐色液体，勺边留着醋色挂壁。"},
-    {L"老抽",55,ingredientBit(darkSoy),Shelf::ingredients,L"乌黑浓稠的酱汁，着色比生抽更明显。"},
-    {L"蒜末",30,ingredientBit(garlic),Shelf::ingredients,L"乳白微黄的湿润碎粒，大小不一。"},
-    {L"辣椒油",65,ingredientBit(chiliOil),Shelf::ingredients,L"橙红清油裹着辣椒碎、椒籽和少量芝麻。"},
-    {L"泡椒",55,ingredientBit(pickledPepper),Shelf::ingredients,L"红绿小椒泡在淡黄色汁水中，切口露着椒籽。"},
-    {L"花椒面",50,ingredientBit(pepperPowder),Shelf::ingredients,L"灰棕色粗粉，能看见深褐色花椒壳碎末。"},
-    {L"蚝油",60,ingredientBit(oyster),Shelf::ingredients,L"油亮的深棕膏状酱汁，流动缓慢、质地细腻。"},
-    {L"猪油",60,ingredientBit(lard),Shelf::ingredients,L"乳白凝固油膏，受热逐渐化成淡黄透明油脂。"},
-    {L"韭黄",35,ingredientBit(chineseChive),Shelf::ingredients,L"细长的嫩黄色韭黄段，夹着一点浅绿。"},
-    {L"包菜丝",30,ingredientBit(cabbage),Shelf::ingredients,L"浅绿卷曲叶丝，搭配炒面和炒饼。"},
-    {L"青菜段",30,ingredientBit(greens),Shelf::ingredients,L"深绿叶片和浅色短菜梗。"},
-    {L"牛肉片",95,ingredientBit(beef),Shelf::ingredients,L"深褐肉片带着浅色纹理，适合干炒牛河。"},
-    {L"猪肉丝",65,ingredientBit(pork),Shelf::ingredients,L"粉褐色细肉丝，翻炒时与粉面缠在一起。"},
-    {L"五花肉片",75,ingredientBit(belly),Shelf::ingredients,L"肉色与奶白肥肉相间的薄片。"},
-    {L"腊肠粒",55,ingredientBit(sausageDice),Shelf::ingredients,L"暗红小方粒，点着白色肥丁。"},
-    {L"火腿丁",45,ingredientBit(ham),Shelf::ingredients,L"粉红色小方丁，边缘略深。"},
-    {L"虾仁",100,ingredientBit(shrimp),Shelf::ingredients,L"粉白卷曲虾仁，带着浅橙色节纹。"},
-    {L"毛蟹块",150,ingredientBit(hairyCrab),Shelf::ingredients,L"橙红小蟹壳，切口露出白色蟹肉。"},
-    {L"梭子蟹块",150,ingredientBit(swimmingCrab),Shelf::ingredients,L"带尖角的橙红蟹壳和奶白蟹肉。"},
-    {L"酸豆角",45,ingredientBit(pickledBeans),Shelf::ingredients,L"深橄榄绿小段，切面能看见圆孔。"},
-    {L"榨菜碎",40,ingredientBit(preservedMustard),Shelf::ingredients,L"黄褐色不规则小碎块。"},
-    {L"肥肠",100,ingredientBit(intestine),Shelf::ingredients,L"棕褐色卷曲管段，切口带着浅色内圈。"},
-    {L"牛杂",110,ingredientBit(offal),Shelf::ingredients,L"深浅褐色的不规则块，表面有细纹。"},
-    {L"南瓜头套",180,pumpkinHat,Shelf::hats,L"橘色小南瓜，瓜瓣中央留着一截绿梗。"},
-    {L"黄鱼头套",220,fishHood,Shelf::hats,L"小黄鱼横着抱住猫头，耳朵露在外面。"},
-    {L"伊丽莎白圈",180,recoveryCone,Shelf::hats,L"奶白色半透明小喇叭。"},
-    {L"奶油色炒锅",150,creamWok,Shelf::pans,L"暖奶油色的深炒锅。"},
-    {L"榉木锅铲",100,woodSpatula,Shelf::spatulas,L"宽铲面带着浅浅木纹。"},
-    {L"橘白猫",420,orangeCat,Shelf::cats,L"橘色毛皮和奶白色爪子。"},
-    {L"小葱苗头套",0,scallionHood,Shelf::hats,L"寻常巷陌图鉴 100% 领取，嫩绿葱芽露出双耳。"},
-    {L"喷火小红椒头套",0,chiliCrown,Shelf::hats,L"川湘赣图鉴 100% 领取，弯弯红椒带着绿蒂。"},
-    {L"广式包浆老铁锅",0,agedWok,Shelf::pans,L"粤港闽图鉴 100% 领取；三阶容量，无加料上限。"},
-    {L"螃蟹头套",0,crabCrown,Shelf::hats,L"江浙沪图鉴 100% 领取，小蟹钳露在双耳之间。"},
-    {L"胡同铁板宽锅铲",0,wideSpatula,Shelf::spatulas,L"京晋陕图鉴 100% 领取；三阶镬气与重锅省力。"}
+    {msg::scallions,0,ingredientBit(scallion),Shelf::ingredients,msg::scallionsDescription},
+    {msg::egg,20,ingredientBit(egg),Shelf::ingredients,msg::eggDescription},
+    {msg::salt,10,ingredientBit(salt),Shelf::ingredients,msg::saltDescription},
+    {msg::birdsEyeChilies,30,ingredientBit(chilli),Shelf::ingredients,msg::birdsEyeChiliesDescription},
+    {msg::lightSoySauce,40,ingredientBit(soy),Shelf::ingredients,msg::lightSoySauceDescription},
+    {msg::cilantro,20,ingredientBit(cilantro),Shelf::ingredients,msg::cilantroDescription},
+    {msg::soybeanSprouts,30,ingredientBit(sprouts),Shelf::ingredients,msg::soybeanSproutsDescription},
+    {msg::chineseSausageSlices,50,ingredientBit(sausage),Shelf::ingredients,msg::chineseSausageSlicesDescription},
+    {msg::soybeanPaste,55,ingredientBit(soybeanPaste),Shelf::ingredients,msg::soybeanPasteDescription},
+    {msg::thirteenSpiceBlend,45,ingredientBit(spice13),Shelf::ingredients,msg::thirteenSpiceBlendDescription},
+    {msg::agedBlackVinegar,45,ingredientBit(vinegar),Shelf::ingredients,msg::agedBlackVinegarDescription},
+    {msg::darkSoySauce,55,ingredientBit(darkSoy),Shelf::ingredients,msg::darkSoySauceDescription},
+    {msg::mincedGarlic,30,ingredientBit(garlic),Shelf::ingredients,msg::mincedGarlicDescription},
+    {msg::chiliOil,65,ingredientBit(chiliOil),Shelf::ingredients,msg::chiliOilDescription},
+    {msg::pickledChilies,55,ingredientBit(pickledPepper),Shelf::ingredients,msg::pickledChiliesDescription},
+    {msg::groundSichuanPepper,50,ingredientBit(pepperPowder),Shelf::ingredients,msg::groundSichuanPepperDescription},
+    {msg::oysterSauce,60,ingredientBit(oyster),Shelf::ingredients,msg::oysterSauceDescription},
+    {msg::lard,60,ingredientBit(lard),Shelf::ingredients,msg::lardDescription},
+    {msg::yellowChives,35,ingredientBit(chineseChive),Shelf::ingredients,msg::yellowChivesDescription},
+    {msg::shreddedCabbage,30,ingredientBit(cabbage),Shelf::ingredients,msg::shreddedCabbageDescription},
+    {msg::choppedGreens,30,ingredientBit(greens),Shelf::ingredients,msg::choppedGreensDescription},
+    {msg::slicedBeef,95,ingredientBit(beef),Shelf::ingredients,msg::slicedBeefDescription},
+    {msg::shreddedPork,65,ingredientBit(pork),Shelf::ingredients,msg::shreddedPorkDescription},
+    {msg::slicedPorkBelly,75,ingredientBit(belly),Shelf::ingredients,msg::slicedPorkBellyDescription},
+    {msg::dicedChineseSausage,55,ingredientBit(sausageDice),Shelf::ingredients,msg::dicedChineseSausageDescription},
+    {msg::dicedHam,45,ingredientBit(ham),Shelf::ingredients,msg::dicedHamDescription},
+    {msg::shrimp,100,ingredientBit(shrimp),Shelf::ingredients,msg::shrimpDescription},
+    {msg::hairyCrabPieces,150,ingredientBit(hairyCrab),Shelf::ingredients,msg::hairyCrabPiecesDescription},
+    {msg::swimmingCrabPieces,150,ingredientBit(swimmingCrab),Shelf::ingredients,msg::swimmingCrabPiecesDescription},
+    {msg::pickledLongBeans,45,ingredientBit(pickledBeans),Shelf::ingredients,msg::pickledLongBeansDescription},
+    {msg::pickledMustardStem,40,ingredientBit(preservedMustard),Shelf::ingredients,msg::pickledMustardStemDescription},
+    {msg::porkIntestines,100,ingredientBit(intestine),Shelf::ingredients,msg::porkIntestinesDescription},
+    {msg::beefOffal,110,ingredientBit(offal),Shelf::ingredients,msg::beefOffalDescription},
+    {msg::pumpkinHood,180,pumpkinHat,Shelf::hats,msg::pumpkinHoodDescription},
+    {msg::yellowCroakerHood,220,fishHood,Shelf::hats,msg::yellowCroakerHoodDescription},
+    {msg::recoveryCone,180,recoveryCone,Shelf::hats,msg::recoveryConeDescription},
+    {msg::creamColoredWok,150,creamWok,Shelf::pans,msg::creamColoredWokDescription},
+    {msg::beechwoodSpatula,100,woodSpatula,Shelf::spatulas,msg::beechwoodSpatulaDescription},
+    {msg::orangeAndWhiteCat,420,orangeCat,Shelf::cats,msg::orangeAndWhiteCatDescription},
+    {msg::scallionSproutHood,0,scallionHood,Shelf::hats,msg::scallionSproutHoodDescription},
+    {msg::firecrackerChiliHood,0,chiliCrown,Shelf::hats,msg::firecrackerChiliHoodDescription},
+    {msg::seasonedCantoneseWok,0,agedWok,Shelf::pans,msg::seasonedCantoneseWokDescription},
+    {msg::crabHood,0,crabCrown,Shelf::hats,msg::crabHoodDescription},
+    {msg::wideHutongSpatula,0,wideSpatula,Shelf::spatulas,msg::wideHutongSpatulaDescription}
 };
 struct Recipe {
-    const wchar_t* name;const wchar_t* hint;int main,second;
+    i18n::Message name;i18n::Message hint;int main,second;
     int staple=rice;
     std::array<int,6> essential{{-1,-1,-1,-1,-1,-1}};
 };
 inline constexpr Recipe recipes[]={
-    {L"素炒饭",L"只颠主食，或撒一点盐。",-1,-1},
-    {L"葱花炒饭",L"让葱香盖过其他味道。",scallion,-1},
-    {L"金丝蛋炒饭",L"鸡蛋占大头，保留金黄的颜色。",egg,-1},
-    {L"小米辣炒饭",L"让整颗红椒唱主角。",chilli,-1},
-    {L"酱油炒饭",L"用小勺多舀些生抽。",soy,-1},
-    {L"香菜炒饭",L"最爱带梗的绿叶。",cilantro,-1},
-    {L"银芽炒饭",L"多放些黄头白身的豆芽。",sprouts,-1},
-    {L"腊味炒饭",L"让腊肠成为锅里的主料。",sausage,-1},
-    {L"葱香蛋丝炒饭",L"鸡蛋最多，再配足量葱花。",egg,scallion},
-    {L"小米辣蛋丝炒饭",L"鸡蛋最多，小米辣排第二。",egg,chilli},
-    {L"豉油腊味炒饭",L"腊肠最多，用足量生抽调味。",sausage,soy},
-    {L"香菜银芽炒饭",L"豆芽最多，香菜次之。",sprouts,cilantro},
-    {L"什锦炒饭",L"至少三种主料，分量比较均衡。",-1,-1},
-    {L"猪油腊肠蛋炒饭",L"鸡蛋、腊肠、葱花，配猪油和蒜末。",sausageDice,egg,rice,{egg,sausageDice,scallion,lard,garlic,-1}},
-    {L"泡椒牛肉炒饭",L"牛肉、酸豆角、鸡蛋，配泡椒和老抽。",beef,pickledBeans,rice,{beef,pickledBeans,egg,pickledPepper,darkSoy,-1}},
-    {L"干炒牛河",L"牛肉、豆芽、韭黄，配老抽和蚝油。",beef,sprouts,wideNoodles,{beef,sprouts,chineseChive,darkSoy,oyster,-1}},
-    {L"江西爆炒米粉",L"肉丝、豆芽、鸡蛋，配辣椒油、十三香和老抽。",pork,sprouts,riceNoodles,{pork,sprouts,egg,chiliOil,spice13,darkSoy}},
-    {L"海鲜炒米粉",L"虾仁、鸡蛋、青菜，配蚝油和蒜末。",shrimp,egg,riceNoodles,{shrimp,egg,greens,oyster,garlic,-1}},
-    {L"夜市铁板炒泡面",L"鸡蛋、火腿、青菜，配蚝油、十三香和辣椒油。",egg,ham,instantNoodles,{egg,ham,greens,oyster,spice13,chiliOil}},
-    {L"麻辣肥肠炒面",L"肥肠、酸豆角，配泡椒、花椒面和老抽。",intestine,pickledBeans,instantNoodles,{intestine,pickledBeans,pickledPepper,pepperPowder,darkSoy,-1}},
-    {L"本帮肉丝炒年糕",L"肉丝和青菜，配猪油与蚝油。",pork,greens,riceCake,{pork,greens,lard,oyster,-1,-1}},
-    {L"毛蟹炒年糕",L"蟹块与葱花，配猪油、老抽和蒜末。",hairyCrab,scallion,riceCake,{hairyCrab,scallion,lard,darkSoy,garlic,-1}},
-    {L"京味酱香炒饼",L"肉丝、包菜、豆芽，配黄豆酱、老陈醋和蒜末。",pork,cabbage,pancake,{pork,cabbage,sprouts,soybeanPaste,vinegar,garlic}},
-    {L"家常蛋炒饼",L"鸡蛋与韭黄或葱花，配十三香和老陈醋。",egg,chineseChive,pancake,{egg,chineseChive,spice13,vinegar,-1,-1}},
-    {L"家常炒泡面",L"卷曲泡面搭配自己喜欢的料。",-1,-1,instantNoodles},
-    {L"家常炒米粉",L"细白米粉搭配自己喜欢的料。",-1,-1,riceNoodles},
-    {L"家常炒河粉",L"宽扁河粉搭配自己喜欢的料。",-1,-1,wideNoodles},
-    {L"家常炒年糕",L"软糯年糕搭配自己喜欢的料。",-1,-1,riceCake},
-    {L"家常炒饼",L"金黄饼丝搭配自己喜欢的料。",-1,-1,pancake},
-    {L"什锦混合炒",L"勾选两种或更多主食，选择混合炒。",-1,-1,-1}
+    {msg::plainFriedRice,msg::plainFriedRiceHint,-1,-1},
+    {msg::scallionFriedRice,msg::scallionFriedRiceHint,scallion,-1},
+    {msg::goldenEggFriedRice,msg::goldenEggFriedRiceHint,egg,-1},
+    {msg::birdsEyeChiliFriedRice,msg::birdsEyeChiliFriedRiceHint,chilli,-1},
+    {msg::soySauceFriedRice,msg::soySauceFriedRiceHint,soy,-1},
+    {msg::cilantroFriedRice,msg::cilantroFriedRiceHint,cilantro,-1},
+    {msg::beanSproutFriedRice,msg::beanSproutFriedRiceHint,sprouts,-1},
+    {msg::lapCheongFriedRice,msg::lapCheongFriedRiceHint,sausage,-1},
+    {msg::scallionAndEggFriedRice,msg::scallionAndEggFriedRiceHint,egg,scallion},
+    {msg::chiliAndEggFriedRice,msg::chiliAndEggFriedRiceHint,egg,chilli},
+    {msg::soyGlazedSausageRice,msg::soyGlazedSausageRiceHint,sausage,soy},
+    {msg::cilantroSproutRice,msg::cilantroSproutRiceHint,sprouts,cilantro},
+    {msg::houseSpecialFriedRice,msg::houseSpecialFriedRiceHint,-1,-1},
+    {msg::sausageEggFriedRice,msg::sausageEggFriedRiceHint,sausageDice,egg,rice,{egg,sausageDice,scallion,lard,garlic,-1}},
+    {msg::pickledChiliBeefRice,msg::pickledChiliBeefRiceHint,beef,pickledBeans,rice,{beef,pickledBeans,egg,pickledPepper,darkSoy,-1}},
+    {msg::beefChowFun,msg::beefChowFunHint,beef,sprouts,wideNoodles,{beef,sprouts,chineseChive,darkSoy,oyster,-1}},
+    {msg::jiangxiRiceVermicelli,msg::jiangxiRiceVermicelliHint,pork,sprouts,riceNoodles,{pork,sprouts,egg,chiliOil,spice13,darkSoy}},
+    {msg::seafoodRiceVermicelli,msg::seafoodRiceVermicelliHint,shrimp,egg,riceNoodles,{shrimp,egg,greens,oyster,garlic,-1}},
+    {msg::nightMarketNoodles,msg::nightMarketNoodlesHint,egg,ham,instantNoodles,{egg,ham,greens,oyster,spice13,chiliOil}},
+    {msg::malaIntestineNoodles,msg::malaIntestineNoodlesHint,intestine,pickledBeans,instantNoodles,{intestine,pickledBeans,pickledPepper,pepperPowder,darkSoy,-1}},
+    {msg::shanghaiPorkRiceCakes,msg::shanghaiPorkRiceCakesHint,pork,greens,riceCake,{pork,greens,lard,oyster,-1,-1}},
+    {msg::hairyCrabRiceCakes,msg::hairyCrabRiceCakesHint,hairyCrab,scallion,riceCake,{hairyCrab,scallion,lard,darkSoy,garlic,-1}},
+    {msg::beijingFriedFlatbread,msg::beijingFriedFlatbreadHint,pork,cabbage,pancake,{pork,cabbage,sprouts,soybeanPaste,vinegar,garlic}},
+    {msg::eggAndFlatbreadStirFry,msg::eggAndFlatbreadStirFryHint,egg,chineseChive,pancake,{egg,chineseChive,spice13,vinegar,-1,-1}},
+    {msg::homestyleRamen,msg::homestyleRamenHint,-1,-1,instantNoodles},
+    {msg::homestyleRiceVermicelli,msg::homestyleRiceVermicelliHint,-1,-1,riceNoodles},
+    {msg::homestyleChowFun,msg::homestyleChowFunHint,-1,-1,wideNoodles},
+    {msg::homestyleRiceCakes,msg::homestyleRiceCakesHint,-1,-1,riceCake},
+    {msg::homestyleFriedFlatbread,msg::homestyleFriedFlatbreadHint,-1,-1,pancake},
+    {msg::mixedBaseStirFry,msg::mixedBaseStirFryHint,-1,-1,-1}
 };
 constexpr int recipeCount=int(std::size(recipes));
 inline long long recipeAmount(const Portions& p,int id){
@@ -187,10 +188,11 @@ inline int dishFor(Portions p,unsigned stapleMask=1){
     return 12;
 }
 inline std::wstring dishTitle(int id,unsigned mask){
-    if(stapleNumber(mask)!=2 || id!=recipeCount-1)return recipes[id].name;
-    constexpr const wchar_t* shortNames[]={L"饭",L"面",L"米粉",L"河粉",L"年糕",L"饼丝"};
-    std::wstring s;for(int i=0;i<stapleCount;++i)if(mask&stapleBit(i))s+=shortNames[i];
-    return s+L"双拼";
+    if(stapleNumber(mask)!=2 || id!=recipeCount-1)return recipes[id].name.wide();
+    constexpr i18n::Message shortNames[]={msg::shortRice,msg::noodles,msg::riceVermicelli,msg::shortRiceNoodles,msg::riceCakes,msg::flatbreadStrips};
+    int selected[2]{}, n=0;
+    for(int i=0;i<stapleCount;++i)if(mask&stapleBit(i))selected[n++]=i;
+    return msg::twoBaseDish.format(shortNames[selected[0]],shortNames[selected[1]]);
 }
 inline bool recipeUses(int recipe,int ingredient){
     if(recipe<0 || recipe>=recipeCount)return false;
@@ -208,6 +210,6 @@ inline bool recipeMainUses(int recipe,int ingredient){
 }
 inline std::wstring portionText(const Portions& p){
     std::wstring text;
-    for(int i=0;i<ingredientCount;++i)if(p[i]){if(!text.empty())text+=L"  ·  ";text+=catalog[i].name;text+=L" "+std::to_wstring(p[i])+L" 份";}
-    return text.empty()?L"未加料":text;
+    for(int i=0;i<ingredientCount;++i)if(p[i]){if(!text.empty())text+=msg::portionSeparator.wide();text+=msg::ingredientPortions.format(catalog[i].name,p[i]);}
+    return text.empty()?msg::noToppings.wide():text;
 }

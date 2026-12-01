@@ -1,4 +1,5 @@
 #pragma once
+#include "core/messages.h"
 #include "kitchen_ui.h"
 #include "player_tools.h"
 #include <set>
@@ -55,18 +56,18 @@ struct Controls {
     bool capture(TossKey key) {
         if (!kitchen.capturingKey) return false;
         if (!key.vk || key.vk >= 255) {
-            kitchen.note = L"请按一个普通键、方向键或功能键。";
+            kitchen.note = msg::invalidTossKeyHint.wide();
             return true;
         }
         held.clear();
         captured = key;
         kitchen.capturingKey = false;
         if (key.vk == keycode::escape) {
-            kitchen.note = L"已取消改键，保留原按键。";
+            kitchen.note = msg::tossKeyUnchanged.wide();
         } else {
             session.game.controls.key = key;
             session.game.dirty = true;
-            kitchen.note = L"颠锅按键已设为：" + keycode::label(key);
+            kitchen.note = msg::tossKeySet.format(keycode::label(key));
         }
         changed();
         return true;

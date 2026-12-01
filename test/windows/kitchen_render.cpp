@@ -31,6 +31,7 @@ void compare(const Raster& a,const Raster& b,int tab,int scroll,float scale){
     require(fraction<.006,"Cached viewport differs from the direct UI rendering");
 }
 int main(){
+    i18n::selectLanguages({"zh-CN"});
     Gdiplus::GdiplusStartupInput input;ULONG_PTR token;
     require(Gdiplus::GdiplusStartup(&token,&input,nullptr)==Gdiplus::Ok,"Graphics startup failed");
     {

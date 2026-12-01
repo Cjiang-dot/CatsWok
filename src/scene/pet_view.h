@@ -1,4 +1,5 @@
 #pragma once
+#include "core/messages.h"
 #include "art.h"
 
 namespace art {
@@ -42,10 +43,11 @@ struct PetViewport {
         const auto tray = TrayLayout(game.equipped).trays[hovered];
         const float center = (scene.offsetX + faceX + (tray.center.x - faceX) * .92f) * sx;
         const float top = (240 + (tray.center.y - 15 * tray.scale - 218) * .92f) * sy;
-        std::wstring caption = catalog[hovered].name;
+        std::wstring caption = catalog[hovered].name.wide();
         if (game.biasedIngredient(hovered)) {
-            caption += L" · " + std::to_wstring(game.biasChance);
-            caption += game.preferredSlot >= 0 || game.focusedRegion >= 0 ? L"%偏向组" : L"%偏向";
+            caption = game.preferredSlot >= 0 || game.focusedRegion >= 0
+                ? msg::groupTrayPreference.format(caption, game.biasChance)
+                : msg::singleTrayPreference.format(caption, game.biasChance);
         }
         FontFamily family(ui_font::name());
         Font font(&family, std::max(14.f, 15.f * sy), ui_font::style(true), UnitPixel);

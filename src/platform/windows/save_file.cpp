@@ -1,3 +1,4 @@
+#include "core/messages.h"
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -17,7 +18,7 @@ DirectoryLock::DirectoryLock(const fs::path& directory) {
     if (file == INVALID_HANDLE_VALUE) {
         const auto error = GetLastError();
         if (error == ERROR_SHARING_VIOLATION || error == ERROR_LOCK_VIOLATION) throw InUse();
-        throw std::system_error(error, std::system_category(), "lock CatsWok save directory");
+        throw std::system_error(error, std::system_category(), msg::saveLockFailed.utf8());
     }
     handle = reinterpret_cast<std::intptr_t>(file);
 }

@@ -1,3 +1,4 @@
+#include "core/messages.h"
 #include "core/save_file.h"
 #include "core/save_location.h"
 #include <cerrno>
@@ -19,7 +20,7 @@ static void createPrivateDirectory(const fs::path& dir) {
     if (::mkdir(dir.c_str(), 0700) == 0) return;
     const int error = errno;
     if (error == EEXIST && fs::is_directory(dir)) return;
-    throw std::system_error(error, std::generic_category(), "create CatsWok save directory");
+    throw std::system_error(error, std::generic_category(), msg::saveDirectoryCreationFailed.utf8());
 }
 
 DirectoryLock::DirectoryLock(const fs::path& directory) {
@@ -28,14 +29,14 @@ DirectoryLock::DirectoryLock(const fs::path& directory) {
     // A newly created inode needs to be reopened for flock on some shared filesystems.
     const int created = ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
     if (created >= 0) ::close(created);
-    else if (errno != EEXIST) throw std::system_error(errno, std::generic_category(), "create CatsWok save lock");
+    else if (errno != EEXIST) throw std::system_error(errno, std::generic_category(), msg::saveLockCreationFailed.utf8());
     const int fd = ::open(path.c_str(), O_RDWR | O_NOFOLLOW | O_CLOEXEC);
-    if (fd < 0) throw std::system_error(errno, std::generic_category(), "open CatsWok save lock");
+    if (fd < 0) throw std::system_error(errno, std::generic_category(), msg::saveLockOpenFailed.utf8());
     if (::flock(fd, LOCK_EX | LOCK_NB) != 0) {
         const int error = errno;
         ::close(fd);
         if (error == EWOULDBLOCK || error == EAGAIN) throw InUse();
-        throw std::system_error(error, std::generic_category(), "lock CatsWok save directory");
+        throw std::system_error(error, std::generic_category(), msg::saveLockFailed.utf8());
     }
     handle = fd;
 }

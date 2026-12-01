@@ -1,21 +1,22 @@
 #pragma once
+#include "core/messages.h"
 #include "economy.h"
 #include <climits>
 
 namespace taste {
 constexpr int regionCount=5,slots=7,count=35;
-inline constexpr const wchar_t* names[]={L"寻常巷陌",L"川湘赣·嗜辣江湖",L"粤港闽·镬气排档",L"江浙沪·本帮寻鲜",L"京晋陕·酱醋胡同"};
-inline constexpr const wchar_t* shortNames[]={L"寻常巷陌",L"川湘赣",L"粤港闽",L"江浙沪",L"京晋陕"};
+inline constexpr i18n::Message names[]={msg::neighborhood,msg::spiceTrailSichuanHunanJiangxi,msg::southernCoastGuangdongHongKongFujian,msg::lowerYangtzeJiangsuZhejiangShanghai,msg::northernAlleysBeijingShanxiShaanxi};
+inline constexpr i18n::Message shortNames[]={msg::neighborhood,msg::spiceTrail,msg::southernCoast,msg::lowerYangtze,msg::northernAlleys};
 inline constexpr ItemMask gifts[]={scallionHood,chiliCrown,agedWok,crabCrown,wideSpatula};
-inline constexpr const wchar_t* giftNames[]={L"小葱苗头套",L"喷火小红椒头套",L"广式包浆老铁锅",L"螃蟹头套",L"胡同铁板宽锅铲"};
-inline constexpr const wchar_t* dishes[count]={
-    L"素炒本味",L"葱香家常炒",L"金丝蛋炒",L"清炒时蔬",L"家常炒粉面",L"肉香家常炒",L"满锅什锦炒",
-    L"微辣开胃炒",L"红油浓辣炒",L"湘味辣炒蛋",L"呛辣脆时蔬",L"赣派辣嗦粉面",L"川湘爆炒肉",L"魔鬼喷火重锅",
-    L"豉油咸香炒",L"浓酱镬气炒",L"豉油滑蛋炒",L"蚝油鲜蔬炒",L"粤式干炒粉面",L"排档海鲜肉炒",L"深夜排档重锅",
-    L"猪油蒜香炒",L"油润爆香炒",L"油香嫩蛋炒",L"江南清鲜蔬炒",L"本帮糯香粉糕",L"江南鲜肉蟹炒",L"本帮满载鲜锅",
-    L"酱醋咸香炒",L"浓酱老醋炒",L"胡同酱蛋炒",L"酸香脆菜炒",L"铁板胡同饼面",L"京味酱爆肉炒",L"胡同夜市重锅"};
-inline constexpr const wchar_t* starterHints[]={L"基础素炒",L"多放葱花",L"加入鸡蛋",L"加入葱花以外素菜",L"使用粉/面/糕/饼",L"加入任意肉/海鲜",L"混炒 / 3种料 / 重锅"};
-inline constexpr const wchar_t* flavorHints[]={L"含本区调料",L"本区调料较浓",L"本区调料 + 鸡蛋",L"本区调料 + 任意素菜",L"本区调料 + 粉/面/糕/饼",L"本区调料 + 肉/海鲜",L"本区重锅 / 极浓调料"};
+inline constexpr i18n::Message giftNames[]={msg::scallionSproutHood,msg::firecrackerChiliHood,msg::seasonedCantoneseWok,msg::crabHood,msg::wideHutongSpatula};
+inline constexpr i18n::Message dishes[count]={
+    msg::simpleStirFry,msg::scallionStirFry,msg::goldenEggToss,msg::gardenGreens,msg::kitchenNoodles,msg::homestyleMeatStirFry,msg::everythingInTheWok,
+    msg::mildChiliStirFry,msg::chiliOilSizzle,msg::hunanChiliEggs,msg::chiliCrispGreens,msg::jiangxiChiliSlurp,msg::sizzlingChiliMeat,msg::fireBreathingWok,
+    msg::savorySoyToss,msg::smokySoyToss,msg::silkySoyEggs,msg::oysterSauceVeg,msg::dryChowFun,msg::seafoodAndMeatSizzle,msg::midnightMarketWok,
+    msg::garlicLardToss,msg::garlicSizzle,msg::velvetyEggs,msg::jiangnanGreens,msg::shanghaiNianGao,msg::jiangnanMeatAndCrab,msg::shanghaisLoadedWok,
+    msg::soyVinegarToss,msg::agedVinegarToss,msg::hutongSoyEggs,msg::tangyGreens,msg::hutongNoodles,msg::beijingBeanSauceMeat,msg::nightMarketWok};
+inline constexpr i18n::Message starterHints[]={msg::plainStirFry,msg::plentyOfScallions,msg::addEgg,msg::vegBesidesScallions,msg::addANonRiceBase,msg::anyMeatOrSeafood,msg::mixedBases3ItemsOrHeavy};
+inline constexpr i18n::Message flavorHints[]={msg::anyLocalSeasoning,msg::extraLocalSeasoning,msg::localSeasoningEgg,msg::localSeasoningVeg,msg::localNonRiceBase,msg::localSeasoningMeatOrSeafood,msg::heavyLocalWokOrExtraSeasoning};
 inline constexpr int basicPrices[]={10,12,15,14,16,22,28},flavorPrices[]={14,18,20,18,26,38,48};
 inline constexpr int migration[recipeCount]={0,1,2,7,14,3,3,5,1,9,19,3,6,23,12,18,11,19,31,12,25,26,33,30,4,4,4,4,4,6};
 inline int regionFor(int ingredient){
