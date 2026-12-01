@@ -132,7 +132,8 @@ struct Motion {
     int handTray[2]={scallion,egg},scoopKind=soy;
     double landedAt[ingredientCount]{},scoopStart=-100;
 
-    Motion(){
+    Motion() : Motion(std::random_device{}()) {}
+    explicit Motion(std::minstd_rand::result_type seed) : pileRandom(seed) {
         for(unsigned i=0;i<grains.size();++i){
             auto& g=grains[i];
             float r=std::sqrt((i+.5f)/grains.size()),a=i*2.399963f;
@@ -414,7 +415,7 @@ private:
     Vec heavyAxis{};
     double lastHeavyTurn=-100,lastShakeSample=-100;
     std::array<float,19*19> bed{};
-    std::minstd_rand pileRandom{std::random_device{}()};
+    std::minstd_rand pileRandom;
     float range(float low,float high){return std::uniform_real_distribution<float>(low,high)(pileRandom);}
     long long firstPiece() const {
         return std::max(bottomRow(landedPieces,36)*ToppingPile::perRow,

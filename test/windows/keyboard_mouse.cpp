@@ -39,11 +39,12 @@ void checkFlatDishAndPop(){
 }
 
 void checkHeavyRiceVisible(){
-    Game game(std::filesystem::temp_directory_path()/L"CatKitchen-rice-visibility-no-save.txt");
+    Game game({},false);
     game.portions={};game.equipped=0;
     for(int kind:{egg,sausage,scallion}){
         game.portions={};game.portions[kind]=336;
-        kitchen::Motion motion;motion.restorePot(game.portions);
+        // Keep the same topping arrangement when comparing visible staple pixels.
+        kitchen::Motion motion(42);motion.restorePot(game.portions);
         require(motion.isHeavy(),"Rice visibility fixture does not enter heavy mode");
         for(kitchen::Vec tilt:{kitchen::Vec{0,0},kitchen::Vec{0,16},kitchen::Vec{0,-16},kitchen::Vec{11,11},kitchen::Vec{-11,-11}}){
             motion.panTarget=tilt;
@@ -67,15 +68,15 @@ void checkHeavyRiceVisible(){
     }
 }
 
-int main(){
+int main(int argc,char** argv){
+    if(argc!=2)return 2;
+    const auto file=std::filesystem::path(argv[1])/L"input.txt";
     Gdiplus::GdiplusStartupInput input;
     ULONG_PTR token;
     require(Gdiplus::GdiplusStartup(&token,&input,nullptr)==Gdiplus::Ok,"Graphics startup failed");
     checkFlatDishAndPop();
     checkHeavyRiceVisible();
     {
-        auto file=std::filesystem::temp_directory_path()/L"CatKitchen-input-check"/
-                  (std::to_wstring(GetCurrentProcessId())+L".txt");
         App app(GetModuleHandleW(nullptr),file);
         app.session.game.paused=false;
         app.session.game.portions={};app.session.game.progress=app.session.game.tosses=0;
