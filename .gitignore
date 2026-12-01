@@ -4,6 +4,7 @@
 # Repository instructions and tracking rules.
 !/.gitignore
 !/AGENTS.md
+/AGENTS.local.md
 
 # Shared gameplay, simulation and permanent regression checks.
 !/src/

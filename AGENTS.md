@@ -11,6 +11,15 @@ These instructions apply throughout the repository to GPT-6.2 series coding agen
 - Write the entire commit message on one line in English using `type: summary`. Use `feat:` for features, `fix:` for fixes, and `ai:` for changes to agent instructions or AI tooling, including `AGENTS.md`. For example, `fix: restore saved window position`.
 - Apply the `no-negative-echo` skill (`~/.agents/skills/no-negative-echo/SKILL.md`) to every commit message. Describe the accepted result from the staged diff. Mention a discarded alternative only if the reader needs it to understand an actual change or an explicitly requested comparison.
 
+## Documentation
+
+- Change `README.md` or anything under `docs/` only when the user directly requests that documentation change.
+
+## Local agent instructions
+
+- Read the repository-root [AGENTS.local.md](AGENTS.local.md) when it exists.
+- Agents may create and update `AGENTS.local.md` to record local operating notes and machine-specific development details. Keep the file out of Git.
+
 ## Code and tests
 
 - Prefer system APIs or a small project-owned implementation. Add a third-party dependency only when the required functionality warrants it.
