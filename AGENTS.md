@@ -24,6 +24,8 @@ These instructions apply throughout the repository to GPT-6.2 series coding agen
 
 - Prefer system APIs or a small project-owned implementation. Add a third-party dependency only when the required functionality warrants it.
 - Preserve compatibility with older supported OS and SDK versions where practical. Guard newer SDK symbols at compile time when needed, check API availability at runtime, and provide a fallback where feasible.
+- Give each player-facing message a stable UUID in `src/core/messages.h`. Store complete messages in flat `strings/<language-tag>.yaml` catalogs. Use numbered placeholders such as `{0}` for values that translators may need to reorder.
+- Keep `en-US` complete and embed every catalog in both editions at build time. Follow the user's OS display-language preferences and resolve missing translations per UUID through nearby variants, including `zh-CN` for Traditional Chinese, with `en-US` as the final fallback.
 - Place all persistent test cases in `test/`. Keep one-off probes, temporary test cases, and their outputs in `.artifacts/`.
 
 ## File tracking
