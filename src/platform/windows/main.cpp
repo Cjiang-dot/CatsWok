@@ -191,7 +191,7 @@ struct App {
         if(vk==VK_PAUSE){scan=0;flags=RI_KEY_E1;}
         blockedKey={vk,scan,flags};captureBlock=true;kitchenUI.capturingKey=false;
         if(vk==VK_ESCAPE)kitchenUI.note=L"已取消改键，保留原按键。";
-        else{session.game.controls.key=blockedKey;session.game.dirty=true;kitchenUI.note=L"颠锅按键已设为："+session.game.controls.key.label();}
+        else{session.game.controls.key=blockedKey;session.game.dirty=true;kitchenUI.note=L"颠锅按键已设为："+keycode::label(session.game.controls.key);}
         tossHeld.clear();kitchenChanged(vk!=VK_ESCAPE);return true;
     }
 

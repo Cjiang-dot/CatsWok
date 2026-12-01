@@ -1230,8 +1230,8 @@ inline void draw(Graphics& g, const Game& game, const Motion& m,NoodleVisuals* n
         SolidBrush label(rgb(0xFFF2CA));
         std::wstring title=m.awaitingHeavyToss()?L"重锅收尾 · 再颠一次":
                            m.finishingHeavyToss()?L"重锅收尾 · 正在翻炒":L"重锅收尾 · 快速晃动鼠标";
-        if(keyMode && !m.finishingHeavyToss())title=m.awaitingHeavyToss()?L"重锅收尾 · 松开后再按键颠锅":L"重锅收尾 · 按住 "+game.controls.key.label()+L" 蓄力";
-        if(both && !m.finishingHeavyToss())title=m.awaitingHeavyToss()?L"重锅收尾 · 再颠一次":L"重锅收尾 · 晃鼠标或按住 "+game.controls.key.label();
+        if(keyMode && !m.finishingHeavyToss())title=m.awaitingHeavyToss()?L"重锅收尾 · 松开后再按键颠锅":L"重锅收尾 · 按住 "+keycode::label(game.controls.key)+L" 蓄力";
+        if(both && !m.finishingHeavyToss())title=m.awaitingHeavyToss()?L"重锅收尾 · 再颠一次":L"重锅收尾 · 晃鼠标或按住 "+keycode::label(game.controls.key);
         g.DrawString(title.c_str(),-1,&font,PointF(servingSpot.x-w/2+7,servingSpot.y-8),&label);
         roundBox(g,0x756458,servingSpot.x-w/2+8,servingSpot.y+15,w-16,8,4);
         if(fraction>0)roundBox(g,0xFFCF71,servingSpot.x-w/2+8,servingSpot.y+15,std::max(4.f,(w-16)*fraction),8,4);
@@ -1239,8 +1239,8 @@ inline void draw(Graphics& g, const Game& game, const Motion& m,NoodleVisuals* n
         std::wstring status=m.awaitingHeavyToss()?L"送一下，再快速收回":
                             m.finishingHeavyToss()?L"落锅后出餐":
                             L"再晃 "+std::to_wstring(tenths/10)+L"."+std::to_wstring(tenths%10)+L" 秒";
-        if(keyMode && !m.finishingHeavyToss())status=m.awaitingHeavyToss()?L"按 "+game.controls.key.label()+L"，落锅后出餐":L"再按住 "+std::to_wstring(tenths/10)+L"."+std::to_wstring(tenths%10)+L" 秒";
-        if(both && !m.finishingHeavyToss())status=m.awaitingHeavyToss()?L"送收鼠标 / 松开后按 "+game.controls.key.label()+L"，落锅出餐":L"继续晃动或按住 · 还需 "+std::to_wstring(tenths/10)+L"."+std::to_wstring(tenths%10)+L" 秒";
+        if(keyMode && !m.finishingHeavyToss())status=m.awaitingHeavyToss()?L"按 "+keycode::label(game.controls.key)+L"，落锅后出餐":L"再按住 "+std::to_wstring(tenths/10)+L"."+std::to_wstring(tenths%10)+L" 秒";
+        if(both && !m.finishingHeavyToss())status=m.awaitingHeavyToss()?L"送收鼠标 / 松开后按 "+keycode::label(game.controls.key)+L"，落锅出餐":L"继续晃动或按住 · 还需 "+std::to_wstring(tenths/10)+L"."+std::to_wstring(tenths%10)+L" 秒";
         Font small(&family,11,ui_font::style(true),UnitPixel);
         g.DrawString(status.c_str(),-1,&small,PointF(servingSpot.x-w/2+7,servingSpot.y+25),&label);
     }else if(game.progress || m.landedPieces || game.controls.usesKeyboard()){
@@ -1250,7 +1250,7 @@ inline void draw(Graphics& g, const Game& game, const Motion& m,NoodleVisuals* n
             hint=L"再颠 "+std::to_wstring(std::max(1,needed-game.tosses))+L" 下出餐";
         else hint=L"翻炒 "+std::to_wstring(std::min(needed,game.tosses))+L"/"+std::to_wstring(needed)
                  +L"  ·  进度 "+std::to_wstring(game.progress)+L"/100";
-        if(game.controls.usesKeyboard())hint=(game.controls.toss==TossControl::both?L"鼠标 / ":L"")+game.controls.key.label()+L" 颠锅 · "+hint;
+        if(game.controls.usesKeyboard())hint=(game.controls.toss==TossControl::both?L"鼠标 / ":L"")+keycode::label(game.controls.key)+L" 颠锅 · "+hint;
         FontFamily family(ui_font::name());Font font(&family,13,ui_font::style(true),UnitPixel);
         float w=16.f+std::accumulate(hint.begin(),hint.end(),0.f,[](float sum,wchar_t c){
             return sum+(c>=0x3000?13.f:7.8f);

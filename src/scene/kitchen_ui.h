@@ -124,7 +124,7 @@ struct UI {
         button(g,{40,215,190,33},L"鼠标颠锅",input.toss==TossControl::mouse);
         button(g,{242,215,190,33},L"按键颠锅",input.toss==TossControl::keyboard);
         button(g,{444,215,270,33},L"同时（鼠标＋按键）",input.toss==TossControl::both);
-        text(g,L"颠锅按键："+input.key.label(),40,263,285,14,0x67563F,true,28);
+        text(g,L"颠锅按键："+keycode::label(input.key),40,263,285,14,0x67563F,true,28);
         button(g,{334,258,246,33},capturingKey?L"等待按键… Esc取消":L"点击后按一下键盘设置",capturingKey);
         text(g,L"启用按键后：颠锅键只颠锅，其余键继续加料；重锅按住蓄力，满后松开再按一次。",40,291,width-80.f,10.5f,0x8C7A64,false,20);
         art::roundBox(g,0xFFFCF2,22,327,width-44.f,112,11);
@@ -384,8 +384,8 @@ struct UI {
                 return false;
             }
             if(inside({40,215,190,33},x,y)){game.controls.toss=TossControl::mouse;capturingKey=false;game.dirty=true;note=L"已切换鼠标颠锅。";return true;}
-            if(inside({242,215,190,33},x,y)){game.controls.toss=TossControl::keyboard;capturingKey=false;game.dirty=true;note=L"已切换按键颠锅："+game.controls.key.label();return true;}
-            if(inside({444,215,270,33},x,y)){game.controls.toss=TossControl::both;capturingKey=false;game.dirty=true;note=L"鼠标和 "+game.controls.key.label()+L" 均可颠锅。";return true;}
+            if(inside({242,215,190,33},x,y)){game.controls.toss=TossControl::keyboard;capturingKey=false;game.dirty=true;note=L"已切换按键颠锅："+keycode::label(game.controls.key);return true;}
+            if(inside({444,215,270,33},x,y)){game.controls.toss=TossControl::both;capturingKey=false;game.dirty=true;note=L"鼠标和 "+keycode::label(game.controls.key)+L" 均可颠锅。";return true;}
             if(inside({334,258,246,33},x,y)){capturingKey=true;note=L"按一下想设置的键；Esc取消，支持单个键位。";return false;}
             for(int n=0;n<2;++n)if(inside(gestureChoice(n,width),x,y)){game.controls.gesture=n==0?MouseGesture::uniform:MouseGesture::slowFast;capturingKey=false;game.dirty=true;note=n==0?L"鼠标颠锅已设为：匀速来回可触发。":L"鼠标颠锅已设为：慢送快收可触发。";return true;}
             for(int n=0;n<3;++n)if(inside({42+n*(width-100.f)/3,367,(width-100.f)/3-10,39},x,y)){game.controls.mouseAdd^=1u<<n;game.dirty=true;note=L"鼠标加料选项已保存。";return true;}

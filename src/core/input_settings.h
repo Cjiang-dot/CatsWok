@@ -20,7 +20,6 @@ struct TossKey {
         if(scan && make)return scan==make && (flags&6)==(rawFlags&6);
         return key==vk;
     }
-    std::wstring label() const;
 };
 struct InputSettings {
     TossControl toss=TossControl::mouse;
