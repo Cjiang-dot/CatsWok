@@ -47,3 +47,13 @@
 
 # Keep this rule last so temporary agent files stay local.
 /.artifacts/
+
+# Fonts
+!/arts/
+!/arts/fonts/
+!/arts/fonts/SourceHanSansCN-Regular.otf
+
+# License and legal documents.
+!/LICENSE
+!/licenses/
+!/licenses/SourceHanSans-OFL.txt
