@@ -19,7 +19,7 @@ work=$(mktemp -d "$root/.artifacts/build/macos-arm64.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 cxx=(xcrun --sdk macosx clang++ -std=c++17 -O2 -arch arm64 -mmacosx-version-min=11.0 -Isrc)
 "$cxx[@]" src/core/compile_strings.cpp -o "$work/compile_strings"
-"$work/compile_strings" strings "$work/generated" arts/fonts/SourceHanSansCN-Regular.otf licenses/SourceHanSans-OFL.txt arts/svg/utensils/steel-spatula.svg
+"$work/compile_strings" strings "$work/generated" arts/fonts/SourceHanSansCN-Regular.otf licenses/SourceHanSans-OFL.txt arts/svg
 cxx+=("-I$work/generated")
 "$cxx[@]" -c "$work/generated/catswok_fonts.cpp" -o "$work/embedded_fonts.o"
 objects=("$work/embedded_fonts.o")

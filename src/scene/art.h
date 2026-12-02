@@ -75,45 +75,60 @@ inline float kitchenPieceScale(int id){
 inline void morsel(Graphics& g,int kind,float x,float y,float size,float angle=0,BYTE alpha=255){
     auto state=g.Save();
     g.TranslateTransform(x,y);g.RotateTransform(angle);g.ScaleTransform(size,size);
-    switch(kind){
-    case scallion:
-        oval(g,0x34774D,-3,-2,6,4.5f,alpha);
-        oval(g,0xC7DE8D,-1.5f,-1,3,2,alpha);break;
-    case egg:
-        line(g,0xD89836,4.2f,-3,1,2,-1,alpha);oval(g,0xFFDA67,-4,-3,5.6f,4.7f,alpha);
-        oval(g,0xF8CC59,0,-1,4.6f,3.6f,alpha);line(g,0xFFF0A0,1,-2.6f,-1.9f,-.8f,-2.2f,alpha);break;
-    case salt:
-        oval(g,0xBDCED4,-1.5f,-1,3,2.6f,alpha);oval(g,0xFFFAEF,-1.4f,-1.5f,2.2f,2,alpha);break;
-    case chilli:
-        line(g,0xB43528,4,-3,0,2,-1,alpha);line(g,0xDA5037,2.4f,-5,1,-2,0,alpha);
-        line(g,0x467244,1.8f,3,-2,5,-4,alpha);break;
-    case soy:
-        oval(g,0x674027,-3.3f,-2.4f,6.6f,4.8f,alpha);
-        line(g,0xCA9361,.9f,-1.7f,-1,0,-1.4f,alpha);break;
-    case cilantro:
-        line(g,0x497344,1.5f,-3,4,1,-2,alpha);
-        oval(g,0x579251,-4,-2,4.8f,3.4f,alpha);
-        oval(g,0x3F8656,-1,-4,3.8f,5,alpha);oval(g,0x74A961,1,-2.5f,4,3,alpha);break;
-    case sprouts:
-        line(g,0xF4E8C3,2,-4,3,0,2,alpha);line(g,0xF4E8C3,2,0,2,3,-2,alpha);
-        oval(g,0xEDBA51,1,-3.5f,4.8f,3.4f,alpha);break;
-    case sausage:
-        oval(g,0x903F39,-5.5f,-3.8f,11,7.6f,alpha);oval(g,0xC46551,-4.5f,-3,9,5.8f,alpha);
-        oval(g,0xF7D6AD,-2.7f,-1.4f,2.2f,1.6f,alpha);oval(g,0xF7D6AD,1,0,1.6f,1.2f,alpha);break;
-    default:ingredientShape(g,kind,alpha);break;
-    }
+    static constexpr const svg_asset::Asset* pieces[]={
+        svg_asset::compiled::find("ingredients/scallion"),
+        svg_asset::compiled::find("ingredients/egg"),
+        svg_asset::compiled::find("ingredients/salt"),
+        svg_asset::compiled::find("ingredients/chilli"),
+        svg_asset::compiled::find("ingredients/soy"),
+        svg_asset::compiled::find("ingredients/cilantro"),
+        svg_asset::compiled::find("ingredients/sprouts"),
+        svg_asset::compiled::find("ingredients/sausage"),
+        svg_asset::compiled::find("ingredients/soybean-paste"),
+        svg_asset::compiled::find("ingredients/spice13"),
+        svg_asset::compiled::find("ingredients/vinegar"),
+        svg_asset::compiled::find("ingredients/dark-soy"),
+        svg_asset::compiled::find("ingredients/garlic"),
+        svg_asset::compiled::find("ingredients/chili-oil"),
+        svg_asset::compiled::find("ingredients/pickled-pepper"),
+        svg_asset::compiled::find("ingredients/pepper-powder"),
+        svg_asset::compiled::find("ingredients/oyster"),
+        svg_asset::compiled::find("ingredients/lard"),
+        svg_asset::compiled::find("ingredients/chinese-chive"),
+        svg_asset::compiled::find("ingredients/cabbage"),
+        svg_asset::compiled::find("ingredients/greens"),
+        svg_asset::compiled::find("ingredients/beef"),
+        svg_asset::compiled::find("ingredients/pork"),
+        svg_asset::compiled::find("ingredients/belly"),
+        svg_asset::compiled::find("ingredients/sausage-dice"),
+        svg_asset::compiled::find("ingredients/ham"),
+        svg_asset::compiled::find("ingredients/shrimp"),
+        svg_asset::compiled::find("ingredients/hairy-crab"),
+        svg_asset::compiled::find("ingredients/swimming-crab"),
+        svg_asset::compiled::find("ingredients/pickled-beans"),
+        svg_asset::compiled::find("ingredients/preserved-mustard"),
+        svg_asset::compiled::find("ingredients/intestine"),
+        svg_asset::compiled::find("ingredients/offal"),
+    };
+    static_assert(std::size(pieces)==ingredientCount);
+    static_assert([]{for(auto* p:pieces)if(!p)return false;return true;}(),"ingredient SVG missing");
+    if(kind>=0 && kind<ingredientCount)svg_asset::render(g,*pieces[kind],alpha);
     g.Restore(state);
 }
 
 inline void spoon(Graphics& g,float x,float y,float tilt,bool full,float scale=1.f,unsigned filling=0x69402A,int kind=-1){
     auto state=g.Save();g.TranslateTransform(x,y);g.RotateTransform(tilt);
     g.ScaleTransform(scale,scale);
-    const float reach=kind==soy?18.f:(kind==darkSoy?11.f:14.f),wide=kind==oyster?6.f:5.f;
-    const unsigned handle=kind==vinegar?0xF4EEE0:((kind==oyster || kind==soybeanPaste)?0xA78355:0xC3D3D1);
-    line(g,0x47555A,3,0,0,11,-reach);line(g,handle,1.4f,0,0,11,-reach);
-    const float bowlHeight=kind==soybeanPaste?8.f:6.f;
-    oval(g,kind==vinegar?0xB6B0A3:(kind==soybeanPaste?0x8E6B43:0x405157),-wide,-bowlHeight*.45f,wide*2,bowlHeight);
-    oval(g,full?filling:(kind==vinegar?0xFBF5E6:0xB7C9C9),-wide+.9f,-bowlHeight*.33f,wide*2-1.8f,bowlHeight*.67f);
+    using svg_asset::compiled::find;
+    static constexpr auto* plain=find("utensils/spoon-plain");
+    static constexpr auto* regular=find("utensils/spoon-soy");
+    static constexpr auto* dark=find("utensils/spoon-dark-soy");
+    static constexpr auto* thick=find("utensils/spoon-oyster");
+    static constexpr auto* ceramic=find("utensils/spoon-vinegar");
+    static constexpr auto* paste=find("utensils/spoon-soybean-paste");
+    static_assert(plain && regular && dark && thick && ceramic && paste,"spoon SVG missing");
+    const auto* asset=kind==soy?regular:kind==darkSoy?dark:kind==oyster?thick:kind==vinegar?ceramic:kind==soybeanPaste?paste:plain;
+    svg_asset::renderPaint(g,*asset,255,[&](std::size_t i,unsigned color){return i==3 && full?filling:color;});
     g.Restore(state);
 }
 
@@ -123,33 +138,26 @@ inline void tray(Graphics& g,const TrayPlacement& placement,int id,bool selected
     // Long and short edges lie on opposite 30-degree axes.
     PointF hull[std::size(trayHull)];
     for(size_t i=0;i<std::size(trayHull);++i)hull[i]={trayHull[i].x,trayHull[i].y};
-    const PointF corner{9,16.8f};
-    PointF lip[]={hull[0],hull[1],hull[2],corner};
-    PointF left[]={hull[0],corner,hull[4],hull[5]};
-    PointF right[]={corner,hull[2],hull[3],hull[4]};
-    auto panel=[&](PointF* pts,unsigned color,BYTE alpha){
-        SolidBrush wash(rgb(color,alpha));
-        g.FillPolygon(&wash,pts,4);
-    };
-    panel(lip,0xE2ECE4,183);
-    if(catalog[id].price>=95){PointF cold[]={{-22,-3},{-9,-11},{22,7},{9,14}};SolidBrush ice(rgb(0xC4E6DE,110));g.FillPolygon(&ice,cold,4);}
+    const auto* layers=trayAsset->layers;
+    const auto& vertex=layers[1].commands[3].p;
+    const PointF corner{vertex[0],vertex[1]};
+    auto paint=[&](int i){svg_asset::render(g,{trayAsset->name,layers+i,1});};
+    auto recolor=[&](int i,unsigned c){svg_asset::renderPaint(g,{trayAsset->name,layers+i,1},255,
+        [=](std::size_t,unsigned){return c;});};
+    paint(1);
+    if(catalog[id].price>=95)paint(2);
     GraphicsPath edges;
     edges.AddPolygon(hull,int(std::size(hull)));
     auto contents=g.Save();
     g.SetClip(&edges,CombineModeIntersect);
     if(nudge)g.TranslateTransform(nudge*.7f,-nudge*.8f);
     if(isWet(id)){
-        PointF liquid[]={{-21,-3},{-9,-10},{22,7},{9,13}};
-        SolidBrush sauce(rgb(ingredientColors[id]));g.FillPolygon(&sauce,liquid,4);
-        line(g,0xC49B70,1.1f,-13,-3,-8,-6);
+        recolor(3,ingredientColors[id]);paint(10);
         if(id==soybeanPaste || id==chiliOil || id==lard)
             for(int n=0;n<4;++n)morsel(g,id,-12.f+n*7,1.f+n*2,1.05f,n*31.f);
     } else {
         // Contents remain visible below the lip through the front plastic wall.
-        PointF filling[]={{-23,-3},{-9,-11},{23,7},{9,15},{-22,0}};
-        SolidBrush bed(rgb(ingredientColors[id],192));g.FillPolygon(&bed,filling,5);
-        PointF side[]={{-22,0},{9,15},{23,7},{22,13},{9,21},{-21,6}};
-        SolidBrush packed(rgb(ingredientColors[id],177));g.FillPolygon(&packed,side,6);
+        recolor(4,ingredientColors[id]);recolor(5,ingredientColors[id]);
         // Irregular clusters leave enough room to read the shape of each ingredient.
         static constexpr kitchen::Vec pieces[]={{-12,-4},{0,1},{9,-5},{-5,5},{13,2},{-8,-6},{2,-6},{7,5}};
         const int count=(id==chilli || id==sausage)?5:8;
@@ -160,38 +168,23 @@ inline void tray(Graphics& g,const TrayPlacement& placement,int id,bool selected
         }
     }
     g.Restore(contents);
-    panel(left,0xC9DBD7,117);panel(right,0xA8C4C2,133);
-    line(g,0xFBFFFA,1.4f,-23,2.2f,4,17.8f,222);
-    line(g,0xF5FFF6,1.2f,13,18.2f,22,13.f,217);
+    paint(6);paint(7);paint(8);paint(9);
     PointF frontRim[]={hull[0],corner,hull[2]};
     edges.StartFigure();edges.AddLines(frontRim,3);
     edges.StartFigure();edges.AddLine(corner.X,corner.Y,hull[4].X,hull[4].Y);
-    Pen outline(rgb(0x546669,225),1.6f);
+    Pen outline(rgb(layers[0].stroke,BYTE(255*layers[0].strokeOpacity)),layers[0].width);
     outline.SetLineJoin(LineJoinRound);
     g.DrawPath(&outline,&edges);
     if(needsSpoon(id) && spoonInside)spoon(g,3,3,-10,true,1,ingredientColors[id],id);
     if(id==soy || id==darkSoy || id==vinegar || id==oyster || id==soybeanPaste || id==chiliOil){
         const unsigned mark=id==soy?0x995740:(id==darkSoy?0x85712F:(id==vinegar?0x81516B:(id==oyster?0xAB7C45:(id==soybeanPaste?0xB4A15A:0xDB713D))));
-        line(g,mark,1.8f,-23,5,-18,8);
+        recolor(11,mark);
     }
-    if(catalog[id].price>=95){line(g,0xF2FFF5,1.2f,-17,-7,-14,-5);oval(g,0xF0FFFA,18,6,2,1.4f);}
+    if(catalog[id].price>=95){paint(12);paint(13);}
     if(selected){
-        oval(g,0x533E27,-5,12,8,8);oval(g,biasColor(chance),-3.7f,13.3f,5.4f,5.4f);
+        paint(14);recolor(15,biasColor(chance));
     }
     g.Restore(state);
-}
-
-// Rounded, tapered panels of the open foam tray, viewed from slightly above.
-inline void foamPanel(GraphicsPath& p,float top,float bottom,float back,float front){
-    p.AddLine(-back+6,top,back-6,top);
-    p.AddBezier(back-6,top,back-2,top,back,top+1,back,top+4);
-    p.AddLine(back,top+4,front,bottom-4);
-    p.AddBezier(front,bottom-4,front,bottom-1,front-2,bottom,front-6,bottom);
-    p.AddLine(front-6,bottom,-front+6,bottom);
-    p.AddBezier(-front+6,bottom,-front+2,bottom,-front,bottom-1,-front,bottom-4);
-    p.AddLine(-front,bottom-4,-back,top+4);
-    p.AddBezier(-back,top+4,-back,top+1,-back+2,top,-back+6,top);
-    p.CloseFigure();
 }
 
 using kitchen::sprinklePieces;
@@ -233,43 +226,23 @@ inline ServingPop servingPop(float age){
 }
 
 inline void servedDish(Graphics& g,const Portions* amounts,const ToppingPile* live=nullptr,unsigned staples=1,int albumToppings=11){
-    constexpr unsigned edge=0x69695F;
-    // The base tapers inward below the overhanging lip. The rounded
-    // shoulders turn into the front wall rather than forming a second tray.
-    GraphicsPath body;
-    body.AddLine(-59.f,12.f,59.f,12.f);
-    body.AddBezier(59.f,12.f,59.f,17.f,55.f,22.f,51.f,28.f);
-    body.AddBezier(51.f,28.f,49.f,31.f,45.f,32.f,39.f,32.f);
-    body.AddBezier(39.f,32.f,13.f,33.f,-14.f,33.f,-39.f,32.f);
-    body.AddBezier(-39.f,32.f,-46.f,32.f,-49.f,30.f,-51.f,27.f);
-    body.AddBezier(-51.f,27.f,-55.f,21.f,-59.f,16.f,-59.f,12.f);
-    body.CloseFigure();
-    SolidBrush wall(rgb(0xECEADD)),side(rgb(0xD2D1C3));
-    g.FillPath(&wall,&body);
-    auto wallState=g.Save();
-    g.SetClip(&body,CombineModeIntersect);
-    PointF rightSide[]={{51,13},{61,13},{61,34},{40,34}};
-    g.FillPolygon(&side,rightSide,4);
-    g.Restore(wallState);
-    Pen silhouette(rgb(edge),1.8f);
-    g.DrawPath(&silhouette,&body);
-
-    GraphicsPath lip,well,floor;
-    foamPanel(lip,-15,18,50,60);
-    shape(g,lip,0xFFFEF5,edge,1.7f);
-    foamPanel(well,-11,13,45,54);
-    SolidBrush inside(rgb(0xD1D0C2));
-    g.FillPath(&inside,&well);
-    foamPanel(floor,-5,12,41,49);
-    shape(g,floor,0xF0EEE3,edge,0);
-
-    GraphicsPath tab;
-    tab.AddLine(-9.f,17.f,9.f,17.f);
-    tab.AddBezier(9.f,17.f,8.f,19.f,8.f,23.f,5.f,23.f);
-    tab.AddLine(5.f,23.f,-5.f,23.f);
-    tab.AddBezier(-5.f,23.f,-8.f,23.f,-8.f,19.f,-9.f,17.f);
-    shape(g,tab,0xF8F7EB,0xB7B6A8,1.f);
-    line(g,0xFFFDF4,1.1f,-43,29,-26,30);
+    static constexpr auto* box=svg_asset::compiled::find("serving/foam-box");
+    static_assert(box && box->count==7,"serving box SVG layer mismatch");
+    const auto* layers=box->layers;
+    GraphicsPath body,side,lip;
+    auto append=[](GraphicsPath& path,const svg_asset::Layer& layer){
+        svg_asset::appendPath(path,layer,[](float x,float y){return PointF(x,y);});
+    };
+    append(body,layers[0]);append(side,layers[1]);append(lip,layers[2]);
+    auto wall=[&]{
+        svg_asset::fillPath(g,body,layers[0]);
+        auto clip=g.Save();g.SetClip(&body,CombineModeIntersect);
+        svg_asset::fillPath(g,side,layers[1]);g.Restore(clip);
+        Pen silhouette(rgb(layers[0].stroke),layers[0].width);
+        g.DrawPath(&silhouette,&body);
+    };
+    wall();
+    svg_asset::render(g,{box->name,layers+2,5});
     if(!amounts){
         ui_font::TextFont font(msg::unknownDishIcon.wide(),23,true);
         SolidBrush brush(rgb(0x777C70));g.DrawString(msg::unknownDishIcon.wide(),1,&font.font,PointF(-8,-13),&brush);
@@ -339,13 +312,10 @@ inline void servedDish(Graphics& g,const Portions* amounts,const ToppingPile* li
     }
     // The low front pieces sit behind the foam rim and its thick front wall.
     auto front=g.Save();g.SetClip(RectF(-66,12,132,25),CombineModeIntersect);
-    g.FillPath(&wall,&body);
-    auto frontSide=g.Save();g.SetClip(&body,CombineModeIntersect);
-    g.FillPolygon(&side,rightSide,4);g.Restore(frontSide);
-    g.DrawPath(&silhouette,&body);
-    SolidBrush foam(rgb(0xFFFEF5));g.FillPath(&foam,&lip);
-    Pen rim(rgb(edge),1.7f);g.DrawPath(&rim,&lip);
-    shape(g,tab,0xF8F7EB,0xB7B6A8,1.f);
+    wall();
+    svg_asset::fillPath(g,lip,layers[2]);
+    Pen rim(rgb(layers[2].stroke),layers[2].width);g.DrawPath(&rim,&lip);
+    svg_asset::render(g,{box->name,layers+5,1});
     g.Restore(front);
 }
 
@@ -368,10 +338,18 @@ inline void servingCounts(Graphics& g,const Portions& p){
     }
 }
 
+inline const svg_asset::Asset& wokStyle(int appearance){
+    static constexpr auto* iron=svg_asset::compiled::find("woks/iron");
+    static constexpr auto* cream=svg_asset::compiled::find("woks/cream");
+    static constexpr auto* aged=svg_asset::compiled::find("woks/aged");
+    static_assert(iron && cream && aged && iron->count==5 && cream->count==5 && aged->count==5,"wok SVG layer mismatch");
+    return *(appearance==1?cream:(appearance==2?aged:iron));
+}
 struct Bowl {
     float rimHeight,bottomX,bottomY;
-    explicit Bowl(const Motion& m):rimHeight(m.rimHeight()),
-        bottomX(190.f),bottomY(256.f) {}
+    const svg_asset::Asset& skin;
+    explicit Bowl(const Motion& m,int appearance=0):rimHeight(m.rimHeight()),
+        bottomX(190.f),bottomY(256.f),skin(wokStyle(appearance)) {}
 
     // One radial line in the wok's frame. At radius 1 it crosses the back-left
     // rim; at 0 it reaches the central well, slightly below the rim plane.
@@ -384,43 +362,39 @@ struct Bowl {
                 218.f+(1.f-radius)*wellDepth-radius*back*rimHeight};
     }
 
-    void rim(GraphicsPath& path) const {
-        float h=rimHeight;
-        path.AddBezier(109.f,218.f,109.f,218-h*.5523f,145.25f,218-h,190.f,218-h);
-        path.AddBezier(190.f,218-h,234.75f,218-h,271.f,218-h*.5523f,271.f,218.f);
-        front(path);
-        path.CloseFigure();
+    void rimSegment(GraphicsPath& path,int section) const {
+        // SVG is authored at rim height 32, with the same flat baseline.
+        svg_asset::appendPath(path,skin.layers[section],[this](float x,float y){
+            return PointF(x,218.f+rimHeight*((y-218.f)/32.f));
+        });
     }
-    void front(GraphicsPath& path) const {
-        float h=rimHeight;
-        path.AddBezier(271.f,218.f,271.f,218+h*.5523f,234.75f,218+h,190.f,218+h);
-        path.AddBezier(190.f,218+h,145.25f,218+h,109.f,218+h*.5523f,109.f,218.f);
-    }
+    void rim(GraphicsPath& path) const { rimSegment(path,0); }
+    void front(GraphicsPath& path) const { rimSegment(path,4); }
+
 };
+
+inline void projectWokPath(GraphicsPath& path,const Bowl& bowl,const svg_asset::Layer& layer,bool fixedLower=false){
+    svg_asset::appendPath(path,layer,[&](float x,float y,std::size_t command,std::size_t){
+        return PointF(x,fixedLower && command>2?y:218.f+bowl.rimHeight*((y-218.f)/32.f));
+    });
+}
 
 inline void wokInterior(Graphics& g,const Bowl& bowl,int appearance) {
     const bool cream=appearance==1,aged=appearance==2;
+    const auto& skin=wokStyle(appearance);
     const auto end=bowl.handlePoint(1.70f), collar=bowl.handlePoint(1.18f), socket=bowl.handlePoint(1.f);
     line(g,ink,12,collar.X,collar.Y,socket.X,socket.Y);
     line(g,0x8A9699,6,collar.X,collar.Y,socket.X,socket.Y);
     line(g,ink,16,end.X,end.Y,collar.X,collar.Y);
     line(g,0xCE9764,10,end.X,end.Y,collar.X,collar.Y);
-    GraphicsPath rim;bowl.rim(rim);
-    float back=218-bowl.rimHeight;
-    SolidBrush wall(rgb(aged?0x41484A:(cream?0xBEA483:0x788A91)));
-    g.FillPath(&wall,&rim);
-    // Continuous washes share the front rim; no tiled brush or moving clip.
-    const float h=bowl.rimHeight, cx=bowl.bottomX;
-    GraphicsPath shade;
-    bowl.front(shade);
-    shade.AddBezier(109.f,218.f,118.f,218-h*.60f,cx-30,218-h*.64f,cx,218-h*.64f);
-    shade.AddBezier(cx,218-h*.64f,cx+40,218-h*.64f,264.f,218-h*.35f,271.f,218.f);
-    shape(g,shade,aged?0x2C3537:(cream?0xA48A70:0x596D77),ink,0);
-    GraphicsPath well;
-    bowl.front(well);
-    well.AddBezier(109.f,218.f,123.f,218+h*.25f,cx-26,218-h*.11f,cx,218-h*.11f);
-    well.AddBezier(cx,218-h*.11f,cx+38,218-h*.11f,258.f,218+h*.18f,271.f,218.f);
-    shape(g,well,aged?0x20292B:(cream?0x8B7461:0x495B65),ink,0);
+    GraphicsPath rim;projectWokPath(rim,bowl,skin.layers[0]);
+    const float back=218-bowl.rimHeight;
+    svg_asset::fillPath(g,rim,skin.layers[0]);
+    for(int i:{1,2}){
+        GraphicsPath wash;
+        projectWokPath(wash,bowl,skin.layers[i]);
+        svg_asset::fillPath(g,wash,skin.layers[i]);
+    }
     curve(g,cream?0xE7CCAB:0xB2C0BF,2.3f,{131,back+18},{141,back+10},{154,back+8},{164,back+7});
     curve(g,cream?0xAD9379:0x61757C,2.f,{bowl.bottomX-47,bowl.bottomY-14},
           {bowl.bottomX-42,bowl.bottomY-21},{bowl.bottomX-30,bowl.bottomY-24},{bowl.bottomX-20,bowl.bottomY-25});
@@ -435,16 +409,14 @@ inline void wokInterior(Graphics& g,const Bowl& bowl,int appearance) {
 }
 
 inline void wokFront(Graphics& g,const Bowl& bowl,int appearance) {
-    const bool cream=appearance==1,aged=appearance==2;
-    GraphicsPath shell;
-    bowl.front(shell);
-    const float keel=bowl.bottomY+29;
-    shell.AddBezier(109.f,218.f,111.f,251.f,bowl.bottomX-44,keel,bowl.bottomX,keel);
-    shell.AddBezier(bowl.bottomX,keel,bowl.bottomX+44,keel,269.f,251.f,271.f,218.f);
-    shape(g,shell,aged?0x353C3D:(cream?0xD9B785:0x596A75),ink,3.6f);
-    GraphicsPath lip;bowl.front(lip);
-    Pen rolled(rgb(cream?0xF3DBAE:0xBBC5C5),3.2f);
+    const bool cream=appearance==1;
+    const auto& skin=wokStyle(appearance);
+    GraphicsPath shell;projectWokPath(shell,bowl,skin.layers[3],true);
+    svg_asset::fillPath(g,shell,skin.layers[3]);svg_asset::strokePath(g,shell,skin.layers[3]);
+    GraphicsPath lip;projectWokPath(lip,bowl,skin.layers[4]);
+    Pen rolled(rgb(skin.layers[4].stroke),skin.layers[4].width);
     g.DrawPath(&rolled,&lip);
+    const float keel=bowl.bottomY+29;
     curve(g,cream?0xF6DCAF:0x93A3A9,2.4f,{bowl.bottomX+10,keel-5},
           {bowl.bottomX+21,keel-6},{bowl.bottomX+32,keel-10},{bowl.bottomX+39,keel-15});
 }
@@ -580,30 +552,13 @@ inline void rice(Graphics& g,const Motion& m,const Game& game,FoodLayer layer,co
 }
 
 inline void spatula(Graphics& g,int appearance) {
-    if(appearance!=1 && appearance!=2){
-        constexpr auto& layers=svg_asset::steel_spatula::layers;
-        svg_asset::render(g,layers,std::size(layers));
-        return;
-    }
-    const bool wood=appearance==1,wide=appearance==2;
-    const auto state=g.Save();if(wide)g.ScaleTransform(1.18f,1.f);
-    // A bent steel shank opens into the shoulders of a Chinese wok spatula.
-    line(g,ink,7,-8,9,-29,27);
-    line(g,0xB4BFC0,3.5f,-8,9,-29,27);
-    line(g,ink,10,11,-13,-12,12);
-    line(g,wide?0x76513D:0xD5AB7B,5.5f,11,-13,-12,12);
-    GraphicsPath blade;
-    blade.AddBezier(-28,22,-33,21,-39,18,-44,22);
-    blade.AddLine(-44,22,-59,36);
-    blade.AddBezier(-59,36,-60,38,-59,39,-57,40);
-    blade.AddLine(-57,40,-25,49);
-    blade.AddBezier(-25,49,-23,50,-22,49,-21,47);
-    blade.AddLine(-21,47,-15,32);
-    blade.AddBezier(-15,32,-13,26,-20,24,-25,23);
-    shape(g,blade,wide?0x8D9996:0xCF985E,ink,3);
-    if(wood)curve(g,0xA67244,1.5f,{-43,29},{-37,27},{-34,35},{-28,33});
-    line(g,wood?0xEBD5A0:0xF2F3E8,2.1f,-54,36,-25,44);
-    curve(g,0x91A0A3,2,{-39,24},{-37,25},{-31,26},{-27,26});
+    static constexpr auto* steel=svg_asset::compiled::find("utensils/steel-spatula");
+    static constexpr auto* wood=svg_asset::compiled::find("utensils/wood-spatula");
+    static constexpr auto* wide=svg_asset::compiled::find("utensils/wide-spatula");
+    static_assert(steel && wood && wide,"spatula SVG missing");
+    const auto state=g.Save();
+    if(appearance==2)g.ScaleTransform(1.18f,1.f);
+    svg_asset::render(g,*(appearance==1?wood:(appearance==2?wide:steel)));
     g.Restore(state);
 }
 
@@ -612,20 +567,9 @@ inline void spatula(Graphics& g,int appearance) {
 struct HeadSurface : kitchen::HeadProjection<PointF> {
     using HeadProjection::HeadProjection;
     void outline(GraphicsPath& path) const {
-        auto p=[this](float x,float y){return rim(x,y);};
-        // Follow both ears and cheeks in one contour. The shallow arc between
-        // the ear roots is the crown, the long nearly level edge is the chin.
-        path.AddBezier(p(121,87),p(120,62),p(122,32),p(132,18.8f));
-        path.AddBezier(p(132,18.8f),p(142,5.5f),p(159,32.3f),p(175.8f,63.1f));
-        path.AddBezier(p(175.8f,63.1f),p(185.8f,60.6f),p(195.7f,60.6f),p(206.4f,63.1f));
-        path.AddBezier(p(206.4f,63.1f),p(222.6f,32.6f),p(240,5.5f),p(250.2f,18.8f));
-        path.AddBezier(p(250.2f,18.8f),p(259.4f,32),p(262.2f,61.7f),p(261,87));
-        path.AddBezier(p(261,87),p(271,100),p(274.8f,118.7f),p(269.7f,135.8f));
-        path.AddBezier(p(269.7f,135.8f),p(265.5f,151.2f),p(253.5f,158.6f),p(235,160));
-        path.AddBezier(p(235,160),p(211,161.9f),p(171,161.9f),p(147.1f,160));
-        path.AddBezier(p(147.1f,160),p(128.5f,158.6f),p(116.4f,151.2f),p(112.3f,135.8f));
-        path.AddBezier(p(112.3f,135.8f),p(107.2f,118.7f),p(111,100),p(121,87));
-        path.CloseFigure();
+        static constexpr auto* head=svg_asset::compiled::find("characters/head-outline");
+        static_assert(head,"cat head SVG missing");
+        svg_asset::appendPath(path,head->layers[0],[this](float x,float y){return rim(x,y);});
     }
 };
 
@@ -634,16 +578,19 @@ inline void eye(Graphics& g, const HeadSurface& head, int side, bool paused) {
     const float hunt=std::clamp(p.hunt.value,0.f,1.f);
     const float lid=paused ? 1.f : p.closure;
     const float x=side*36.f;
+    static constexpr auto* asset=svg_asset::compiled::find("characters/eyes");
+    static_assert(asset && asset->count==6,"eye SVG layer mismatch");
+    const auto* layers=asset->layers;
     if(head.straining && !paused){
-        auto outer=head.surface(x+side*12,eyeY-9),tip=head.surface(x-side*12,eyeY);
-        auto lower=head.surface(x+side*12,eyeY+9);
-        line(g,0xFFE1A5,4,outer.X,outer.Y,tip.X,tip.Y);
-        line(g,0xFFE1A5,4,tip.X,tip.Y,lower.X,lower.Y);
+        svg_asset::renderProjected(g,{asset->name,layers+4,2},[&](std::size_t,std::size_t,std::size_t,float u,float y){
+            return head.surface(x+side*u,eyeY+y);
+        });
         return;
     }
-    if (lid>.94f) {
-        curve(g,0x797478,2.2f,head.surface(x-17,eyeY),head.surface(x-8,eyeY+5),
-              head.surface(x+8,eyeY+5),head.surface(x+17,eyeY));
+    if(lid>.94f){
+        svg_asset::renderProjected(g,{asset->name,layers+3,1},[&](std::size_t,std::size_t,std::size_t,float u,float y){
+            return head.surface(x+u,eyeY+y);
+        });
     } else {
         static const auto circle=[] {
             std::array<PointF,64> points;
@@ -661,31 +608,27 @@ inline void eye(Graphics& g, const HeadSurface& head, int side, bool paused) {
             SolidBrush brush(rgb(color));
             g.FillPolygon(&brush,points.data(),int(points.size()));
         };
-        disk(furOutline,0,0,24.7f);
-        disk(0xFBC019,0,0,22.7f);
-        const float radius=17.7f+hunt*1.7f;
+        disk(layers[0].fill,layers[0].ellipse[0],layers[0].ellipse[1],layers[0].ellipse[2]);
+        disk(layers[1].fill,layers[1].ellipse[0],layers[1].ellipse[1],layers[1].ellipse[2]);
+        const float radius=layers[2].ellipse[2]+hunt*1.7f;
         const float px=p.eyesX.value*(3.4f-hunt), py=p.eyesY.value*(2.6f-hunt);
-        disk(0x060407,px,py,radius);
+        disk(layers[2].fill,px+layers[2].ellipse[0],py+layers[2].ellipse[1],radius);
     }
 }
 
 inline void seatedBody(GraphicsPath& body, const kitchen::CatPose& p) {
-    // Sloping shoulders, haunches and curled tail share an unbroken outline.
     const float wag=std::sin(p.tailPhase)*(7.f+p.hunt.value*3.f);
     const float lift=std::sin(p.tailPhase*1.3f)*(4.f+p.hunt.value*2.f);
-    body.AddBezier(152,152,141,163,141,188,138,210);
-    body.AddBezier(138,210,119,226,114,258,132,274);
-    body.AddBezier(132,274,130,285,142,286,151,283);
-    body.AddBezier(151,283,155,290,180,291,188,281);
-    body.AddBezier(188,281,195,291,220,290,225,283);
-    body.AddBezier(225,283,235,286,244,283,246,275);
-    body.AddBezier(246.f,275.f,270.f,271.f,290.f+wag*.3f,249.f,290.f+wag*.5f,228.f);
-    body.AddBezier(290.f+wag*.5f,228.f,292.f+wag,210.f+lift,287.f+wag,192.f+lift,271.f+wag,191.f+lift);
-    body.AddBezier(271.f+wag,191.f+lift,261.f+wag,190.f+lift,255.f+wag,201.f+lift,262.f+wag*.8f,210.f);
-    body.AddBezier(262.f+wag*.8f,210.f,272.f+wag*.5f,221.f,268.f+wag*.3f,244.f,252.f,255.f);
-    body.AddBezier(252,255,257,236,253,222,241,210);
-    body.AddBezier(241,210,239,189,242,166,230,152);
-    body.AddBezier(230,152,218,140,165,140,152,152);
+    static constexpr auto* asset=svg_asset::compiled::find("characters/seated-body");
+    static_assert(asset && asset->layers[0].count==15,"cat body SVG requires the ordered tail rig");
+    constexpr float sway[][3]={{0,.3f,.5f},{1,1,1},{1,1,.8f},{.5f,.3f,0}};
+    svg_asset::appendPath(body,asset->layers[0],[&](float x,float y,std::size_t command,std::size_t vertex){
+        if(command>=7 && command<=10){
+            x+=sway[command-7][vertex]*wag;
+            if(command==8 || (command==9 && vertex<2))y+=lift;
+        }
+        return PointF(x,y);
+    });
 }
 
 inline void cat(Graphics& g, bool orange, bool paused,
@@ -693,13 +636,12 @@ inline void cat(Graphics& g, bool orange, bool paused,
     const unsigned coat=orange ? 0xD79968 : fur;
     GraphicsPath body;
     seatedBody(body,head.pose);
-    shape(g,body,coat,furOutline,2.1f);
-    if (orange) {
-        GraphicsPath bib;
-        bib.AddBezier(151,154,151,171,166,184,173,199);
-        bib.AddBezier(173,199,182,217,199,217,209,199);
-        bib.AddBezier(209,199,216,184,231,168,231,154);
-        shape(g,bib,milk,ink,0);
+    SolidBrush bodyCoat(rgb(coat));g.FillPath(&bodyCoat,&body);
+    Pen bodyInk(rgb(furOutline),2.1f);bodyInk.SetLineJoin(LineJoinRound);g.DrawPath(&bodyInk,&body);
+    if(orange){
+        static constexpr auto* bib=svg_asset::compiled::find("characters/orange-bib");
+        static_assert(bib,"orange bib SVG missing");
+        svg_asset::render(g,*bib);
     }
     SolidBrush headCoat(rgb(coat));
     g.FillPath(&headCoat,&face);
@@ -715,22 +657,19 @@ inline void cat(Graphics& g, bool orange, bool paused,
     // The near ear reveals a slim inner plane as its cup turns towards us.
     const int nearSide=head.sy>0 ? -1 : 1;
     auto ear=[&](float u,float y){return head.rim(faceX+nearSide*u,y);};
+    static constexpr auto* earAsset=svg_asset::compiled::find("characters/ear-fold");
+    static_assert(earAsset,"ear fold SVG missing");
     GraphicsPath fold;
-    fold.AddBezier(ear(60,30),ear(66,39),ear(66,60),ear(66,76));
-    fold.AddBezier(ear(66,76),ear(62,67),ear(51,57),ear(47,55));
-    fold.AddBezier(ear(47,55),ear(51,47),ear(55,34),ear(60,30));
-    SolidBrush earShade(rgb(orange ? 0x956455 : 0x50444D,BYTE(145*std::abs(head.sy))));
+    svg_asset::appendPath(fold,earAsset->layers[0],ear);
+    SolidBrush earShade(rgb(orange ? 0x956455 : earAsset->layers[0].fill,BYTE(145*std::abs(head.sy))));
     g.FillPath(&earShade,&fold);
     for (int side : {-1,1}) {
         eye(g,head,side,paused);
-        // Three short white strokes fan across each cheek below the eye ring.
-        for (int i=0;i<3;++i) {
-            const float ax=side*(50.9f-i*.65f), bx=side*(65.8f-i*2.1f);
-            const float ay=140.8f+i*4.8f, by=137.f+i*7.1f;
-            curve(g,0xF5F4F3,2.1f,head.surface(ax,ay),
-                  head.surface((2*ax+bx)/3,(2*ay+by)/3),
-                  head.surface((ax+2*bx)/3,(ay+2*by)/3),head.surface(bx,by));
-        }
+        static constexpr auto* whiskers=svg_asset::compiled::find("characters/whiskers");
+        static_assert(whiskers,"whisker SVG missing");
+        svg_asset::renderProjected(g,*whiskers,[&](std::size_t,std::size_t,std::size_t,float x,float y){
+            return head.surface(side*x,y);
+        });
     }
     g.Restore(features);
 }
@@ -743,16 +682,15 @@ inline void pumpkin(Graphics& g,const HeadSurface& h){
         float r=std::cos(lat);
         return h.project(73*r*std::sin(a),73-48*std::sin(lat),49*r*std::cos(a));
     };
-    auto p=[&](float x,float y,float depth){
-        // Coordinates in the horizontal view plane, for the tangent outline.
-        return h.project(x*h.cy-depth*h.sy,y,x*h.sy+depth*h.cy);
-    };
+    static constexpr auto* asset=svg_asset::compiled::find("accessories/pumpkin-cap");
+    static_assert(asset && asset->count==3 && asset->layers[0].count==6,"pumpkin SVG rig mismatch");
+    constexpr float depth[][3]={{0,0,0},{3,0,0},{1,1,0},{0,2,0},{45,45,0}};
     GraphicsPath cap;
-    cap.AddBezier(p(-73,72,0),p(-76,52,3),p(-60,20,0),p(-22,24,0));
-    cap.AddBezier(p(-22,24,0),p(-9,17,1),p(10,18,1),p(22,24,0));
-    cap.AddBezier(p(22,24,0),p(56,21,0),p(75,47,2),p(73,72,0));
-    cap.AddBezier(p(73,72,0),p(55,85,45),p(-52,85,45),p(-73,72,0));
-    shape(g,cap,0xEBA05B,furOutline,0);
+    svg_asset::appendPath(cap,asset->layers[0],[&](float x,float y,std::size_t c,std::size_t v){
+        const float z=depth[c][v];
+        return h.project(x*h.cy-z*h.sy,y,x*h.sy+z*h.cy);
+    });
+    svg_asset::fillPath(g,cap,asset->layers[0]);
     auto clipped=g.Save();g.SetClip(&cap,CombineModeIntersect);
     for(int i=-1;i<=1;++i){
         float a=i*.83f;
@@ -763,69 +701,79 @@ inline void pumpkin(Graphics& g,const HeadSurface& h){
         Pen seam(rgb(0xC77B46,BYTE(255*facing)),2.6f);g.DrawLines(&seam,rib.data(),int(rib.size()));
     }
     g.Restore(clipped);
-    Pen outline(rgb(furOutline),2.6f);outline.SetLineJoin(LineJoinRound);g.DrawPath(&outline,&cap);
-    auto root=h.project(0,25,2),tip=h.project(7,13,-3);
-    line(g,0x344E3D,6,root.X,root.Y,tip.X,tip.Y);
-    line(g,0x759161,2,root.X-1,root.Y-1,tip.X-1,tip.Y);
+    svg_asset::strokePath(g,cap,asset->layers[0]);
+    for(std::size_t i=1;i<asset->count;++i){
+        GraphicsPath stem;
+        svg_asset::appendPath(stem,asset->layers[i],[&](float x,float y,std::size_t c,std::size_t){
+            auto p=h.project(x,y,c==0?2.f:-3.f);
+            return i==2?PointF(p.X-1,p.Y-(c==0?1.f:0.f)):p;
+        });
+        svg_asset::strokePath(g,stem,asset->layers[i]);
+    }
     g.Restore(seated);
 }
 
 inline void fishBack(Graphics& g,const HeadSurface& h){
-    auto p=[&](float x,float y,float z){return h.project(x,y,z);};
-    float sway=std::clamp(-h.pose.yaw.velocity*2.4f+h.pose.pitch.velocity,-9.f,9.f);
-    GraphicsPath tail;
-    tail.AddBezier(p(72,59,-13),p(91,62,-15),p(104,48+sway,-20),p(115,45+sway,-22));
-    tail.AddBezier(p(115,45+sway,-22),p(123,44+sway,-25),p(118,60+sway,-19),p(111,68+sway,-17));
-    tail.AddBezier(p(111,68+sway,-17),p(125,83+sway,-15),p(122,96+sway,-19),p(113,92+sway,-19));
-    tail.AddBezier(p(113,92+sway,-19),p(98,88+sway,-15),p(88,76,-10),p(73,77,-10));
-    shape(g,tail,0xE7A844,furOutline,2.4f);
-    curve(g,0xBF833F,1.8f,p(88,69,-9),p(99,67,-12),p(104,61+sway,-16),p(111,57+sway,-19));
-    GraphicsPath body;
-    body.AddBezier(p(-84,72,3),p(-89,48,6),p(-63,32,-5),p(-27,33,-7));
-    body.AddBezier(p(-27,33,-7),p(12,29,-12),p(61,36,-12),p(83,57,-10));
-    body.AddBezier(p(83,57,-10),p(94,66,-8),p(88,76,-5),p(76,81,-2));
-    body.AddBezier(p(76,81,-2),p(23,87,22),p(-36,85,21),p(-71,94,13));
-    body.AddBezier(p(-71,94,13),p(-81,94,14),p(-86,84,6),p(-84,72,3));
-    shape(g,body,0xF2C959,furOutline,2.5f);
+    static constexpr auto* asset=svg_asset::compiled::find("accessories/fish-hood-back");
+    static_assert(asset && asset->count==3 && asset->layers[0].count==6 &&
+        asset->layers[1].count==2 && asset->layers[2].count==7,"fish SVG rig mismatch");
+    constexpr float tail[][3]={{-13,0,0},{-15,-20,-22},{-25,-19,-17},{-15,-19,-19},{-15,-10,-10}};
+    constexpr float seam[][3]={{-9,0,0},{-12,-16,-19}};
+    constexpr float body[][3]={{3,0,0},{6,-5,-7},{-12,-12,-10},{-8,-5,-2},{22,21,13},{14,6,3}};
+    const float sway=std::clamp(-h.pose.yaw.velocity*2.4f+h.pose.pitch.velocity,-9.f,9.f);
+    svg_asset::renderProjected(g,*asset,[&](std::size_t layer,std::size_t c,std::size_t v,float x,float y){
+        if((layer==0 && ((c==1 && v>0) || c==2 || c==3 || (c==4 && v==0))) ||
+           (layer==1 && c==1 && v>0))y+=sway;
+        return h.project(x,y,layer==0?tail[c][v]:(layer==1?seam[c][v]:body[c][v]));
+    });
 }
 
 // Round stuffed snout. Its eye and gill sit on the curved surface, including
 // when the head turns far enough for the cat's nearer ear to hide the snout.
 inline void fishSnout(Graphics& g,const HeadSurface& h,bool front){
-    constexpr float radius=24;
-    auto center=h.project(-84,73,18);
+    static constexpr auto* asset=svg_asset::compiled::find("accessories/fish-snout");
+    static_assert(asset && asset->count==5,"fish snout SVG layer mismatch");
+    const auto* layers=asset->layers;
+    const float radius=layers[0].ellipse[2],ry=layers[0].ellipse[3];
+    const float cx=layers[0].ellipse[0],cy=layers[0].ellipse[1];
+    auto center=h.project(cx,cy,18);
     float depth=18*h.cy+84*h.sy;
     if(front && depth<=-radius)return;
     auto state=g.Save();
     if(front && depth<0){
         float visible=std::sqrt(std::max(0.f,1-depth*depth/(radius*radius)));
-        GraphicsPath nearCap;nearCap.AddArc(center.X-radius*visible,center.Y-19*visible,
-                                           2*radius*visible,38*visible,0,360);nearCap.CloseFigure();
+        GraphicsPath nearCap;nearCap.AddArc(center.X-radius*visible,center.Y-ry*visible,
+                                           2*radius*visible,2*ry*visible,0,360);nearCap.CloseFigure();
         g.SetClip(&nearCap,CombineModeIntersect);
     }
-    oval(g,0xF4CB60,center.X-radius,center.Y-19,2*radius,38);
+    oval(g,layers[0].fill,center.X-radius,center.Y-ry,2*radius,2*ry);
     // Carry the outer ink around the nose only; the cheek flows into the hood.
-    GraphicsPath nose;nose.AddArc(center.X-radius,center.Y-19,2*radius,38.f,83.f,192.f);
+    GraphicsPath nose;nose.AddArc(center.X-radius,center.Y-ry,2*radius,2*ry,83.f,192.f);
     Pen noseInk(rgb(furOutline),2.3f);g.DrawPath(&noseInk,&nose);
     auto patch=[&](float angle,float y,float offset){
-        float r=std::sqrt(std::max(0.f,1-y*y/(19*19)))*(radius+offset);
-        return h.project(-84+r*std::sin(angle),73+y,18+r*std::cos(angle));
+        float r=std::sqrt(std::max(0.f,1-y*y/(ry*ry)))*(radius+offset);
+        return h.project(cx+r*std::sin(angle),cy+y,18+r*std::cos(angle));
     };
     // A painted disk foreshortens with its local surface normal.
-    auto disk=[&](unsigned color,float arc,float ry,float inset){
+    auto disk=[&](const svg_asset::Layer& layer,float inset){
         std::array<PointF,36> ring{};
         for(size_t i=0;i<ring.size();++i){
             float t=i*6.2831853f/ring.size();
-            ring[i]=patch(-.53f+arc*std::cos(t),-2+ry*std::sin(t),inset);
+            ring[i]=patch(layer.ellipse[0]+layer.ellipse[2]*std::cos(t),layer.ellipse[1]+layer.ellipse[3]*std::sin(t),inset);
         }
-        SolidBrush fill(rgb(color));g.FillPolygon(&fill,ring.data(),int(ring.size()));
+        SolidBrush fill(rgb(layer.fill));g.FillPolygon(&fill,ring.data(),int(ring.size()));
     };
-    disk(0x805F36,.37f,8.4f,.3f);disk(0xFFF7D6,.32f,7.2f,.5f);disk(0x352B29,.13f,3.7f,.75f);
-    curve(g,0xCC9640,1.6f,patch(.46f,-7,0),patch(.66f,-2,0),patch(.63f,6,0),patch(.40f,10,0));
+    disk(layers[1],.3f);disk(layers[2],.5f);disk(layers[3],.75f);
+    svg_asset::renderProjected(g,{asset->name,layers+4,1},[&](std::size_t,std::size_t,std::size_t,float a,float y){
+        return patch(a,y,0);
+    });
     g.Restore(state);
 }
 
 inline void fishBand(Graphics& g,const HeadSurface& h,bool front){
+    static constexpr auto* asset=svg_asset::compiled::find("accessories/fish-band");
+    static_assert(asset && asset->count==4,"fish band SVG layer mismatch");
+    const auto* layers=asset->layers;
     // Sweep the padded brow around an elliptical cross-section. The tangent
     // longitudes move as the skull turns; stitched scales stay on the fabric.
     auto fabric=[&](float a,float height,float padding){
@@ -851,19 +799,22 @@ inline void fishBand(Graphics& g,const HeadSurface& h,bool front){
         outline[2*samples-1-i]=hem[i];
     }
     GraphicsPath band;band.AddPolygon(outline.data(),int(outline.size()));
-    shape(g,band,0xF4CB60,0x8F6C36,0);
-    Pen piping(rgb(0xA88240),1.7f);g.DrawLines(&piping,outline.data(),samples);
-    Pen hemThread(rgb(0xD4A343),2.4f);g.DrawLines(&hemThread,hem.data(),samples);
+    svg_asset::fillPath(g,band,layers[0]);
+    Pen piping(rgb(layers[1].stroke),layers[1].width);g.DrawLines(&piping,outline.data(),samples);
+    Pen hemThread(rgb(layers[2].stroke),layers[2].width);g.DrawLines(&hemThread,hem.data(),samples);
     auto state=g.Save();g.SetClip(&band,CombineModeIntersect);
     for(int i=-3;i<=3;++i){
         float a=i*.30f;
         if(a<first || a>last)continue;
-        curve(g,0xD6A643,1.6f,fabric(a-.055f,-2,3),fabric(a-.045f,4,3),
-              fabric(a+.045f,4,3),fabric(a+.055f,-2,3));
+        svg_asset::renderProjected(g,{asset->name,layers+3,1},[&](std::size_t,std::size_t,std::size_t,float u,float y){
+            return fabric(a+u,y,3);
+        });
     }
     g.Restore(state);
 }
 
+inline constexpr auto* coneAsset=svg_asset::compiled::find("accessories/recovery-cone");
+static_assert(coneAsset && coneAsset->count==7,"recovery cone SVG layer mismatch");
 struct ConeRings {
     static constexpr int count=64;
     std::array<PointF,count> lip{},neck{};
@@ -873,8 +824,9 @@ struct ConeRings {
         float jaw=22.f*std::max(0.f,h.sp);
         for(int i=0;i<count;++i){
             float a=i*6.2831853f/count,c=std::cos(a),s=std::sin(a);
-            lip[i]=h.place(114*width*c+5*h.sy,107-eyeY+67*s+jaw+4*h.sp*s-4*h.sy*c);
-            neck[i]=h.place(64*width*c-4*h.sy,148-eyeY+41*s+jaw-2*h.sy*c);
+            const auto& top=coneAsset->layers[0].ellipse;const auto& bottom=coneAsset->layers[1].ellipse;
+            lip[i]=h.place(top[2]*width*c+5*h.sy,top[1]-eyeY+top[3]*s+jaw+4*h.sp*s-4*h.sy*c);
+            neck[i]=h.place(bottom[2]*width*c-4*h.sy,bottom[1]-eyeY+bottom[3]*s+jaw-2*h.sy*c);
         }
     }
 };
@@ -901,23 +853,25 @@ inline void coneWall(Graphics& g,const ConeRings& rings,bool front){
         GraphicsPath opening;opening.AddPolygon(lip.data(),count);
         auto shell=g.Save();
         if(front)g.SetClip(&opening,CombineModeExclude);
-        SolidBrush plastic(rgb(front?0xEDE1C8:0xDBE2D6,front?186:153));
+        const auto& plastic=coneAsset->layers[front?1:0];
         if(!front && nearArc)g.SetClip(&opening,CombineModeIntersect);
-        g.FillPath(&plastic,&wall);
+        svg_asset::fillPath(g,wall,plastic);
         if(!front && nearArc){g.Restore(shell);continue;}
-        Pen binding(rgb(0x82796A),1.4f);g.DrawLines(&binding,inner.data(),n);
+        Pen binding(rgb(coneAsset->layers[4].stroke),coneAsset->layers[4].width);g.DrawLines(&binding,inner.data(),n);
         if(front){
             // Two pearl snaps on the overlapping strip of plastic.
             int k=n/3;
             auto a=outer[k],b=inner[n-1-k];
             for(float t:{.35f,.67f}){
                 float x=a.X+(b.X-a.X)*t,y=a.Y+(b.Y-a.Y)*t;
-                oval(g,0xAA9E88,x-1.8f,y-1.6f,3.6f,3.2f);
-                oval(g,0xFFF8E8,x-1.2f,y-1.3f,2.4f,2.1f);
+                auto snap=g.Save();g.TranslateTransform(x,y);
+                svg_asset::render(g,{coneAsset->name,coneAsset->layers+2,2});
+                g.Restore(snap);
             }
         }
         g.Restore(shell);
-        Pen trim(rgb(front?0x403B37:0x66635B),front?3.4f:2.7f);
+        const auto& trimStyle=coneAsset->layers[front?6:5];
+        Pen trim(rgb(trimStyle.stroke),trimStyle.width);
         trim.SetStartCap(LineCapRound);trim.SetEndCap(LineCapRound);
         g.DrawLines(&trim,outer.data(),n);
     }
@@ -925,21 +879,16 @@ inline void coneWall(Graphics& g,const ConeRings& rings,bool front){
 
 
 inline void regionalHood(Graphics& g,const HeadSurface& h,ItemMask item){
-    // Every landmark uses the skull projection; ears remain outside this small central crown.
-    auto p=[&](float x,float y,float depth=22.f){return h.project(x,y,depth);};
-    auto edge=[&](unsigned color,float w,PointF a,PointF b){line(g,color,w,a.X,a.Y,b.X,b.Y);};
-    if(item&scallionHood){
-        const auto a=p(0,58),b=p(-9,30),c=p(17,24);
-        edge(ink,10,a,b);edge(0xA7C86A,6,a,b);edge(ink,10,a,c);edge(0x88B65C,6,a,c);
-        auto leaf=p(-15,31);edge(0xC5D987,3,leaf,b);
-    }else if(item&chiliCrown){
-        GraphicsPath pepper;pepper.AddBezier(p(-22,57),p(23,58),p(29,27),p(4,31));pepper.AddBezier(p(4,31),p(20,43),p(-16,39),p(-22,57));
-        shape(g,pepper,0xD65340,ink,2.5f);edge(0xF5AC6C,2,p(-9,50,25),p(9,42,25));edge(ink,6,p(5,32),p(1,21));edge(0x69974E,3,p(5,32),p(1,21));
-    }else if(item&crabCrown){
-        GraphicsPath shell;shell.AddBezier(p(-27,61),p(-33,25),p(33,25),p(27,61));shell.CloseFigure();shape(g,shell,0xD88242,ink,2.7f);
-        for(int side:{-1,1}){edge(ink,5,p(side*21,49),p(side*34,39));edge(0xE89C55,3,p(side*21,49),p(side*34,39));edge(ink,5,p(side*34,39),p(side*39,28));edge(ink,5,p(side*34,39),p(side*27,29));}
-        edge(0xF5B66C,2,p(-15,44,27),p(11,40,27));
-    }
+    static constexpr auto* scallion=svg_asset::compiled::find("accessories/scallion-hood");
+    static constexpr auto* chili=svg_asset::compiled::find("accessories/chili-crown");
+    static constexpr auto* crab=svg_asset::compiled::find("accessories/crab-crown");
+    static_assert(scallion && chili && crab,"regional accessory SVG missing");
+    const auto* asset=item&scallionHood?scallion:(item&chiliCrown?chili:(item&crabCrown?crab:nullptr));
+    if(!asset)return;
+    svg_asset::renderProjected(g,*asset,[&](std::size_t layer,std::size_t,std::size_t,float x,float y){
+        const float depth=asset==chili && layer==1?25.f:asset==crab && layer+1==asset->count?27.f:22.f;
+        return h.project(x,y,depth);
+    });
 }
 inline void dressedCat(Graphics& g,bool orange,bool paused,const HeadSurface& h,GraphicsPath& face,ItemMask item){
     if(item&recoveryCone){
@@ -1071,10 +1020,9 @@ inline void draw(Graphics& g, const Game& game, const Motion& m,NoodleVisuals* n
             float x=at.X+side*(8+25*t),y=at.Y-17*t+11*t*t;
             auto droplet=g.Save();g.TranslateTransform(x,y);g.RotateTransform(side*(55.f+n*14));
             g.ScaleTransform(1.f-.6f*t,1.f-.6f*t);
-            GraphicsPath drop;
-            drop.AddBezier(0.f,6.f,-2.f,2.f,-5.f,-3.f,-3.f,-6.f);
-            drop.AddBezier(-3.f,-6.f,2.f,-11.f,7.f,-5.f,0.f,6.f);
-            shape(g,drop,0xA8E4EC,0x517883,1.3f);
+            static constexpr auto* drop=svg_asset::compiled::find("effects/sweat-drop");
+            static_assert(drop,"sweat drop SVG missing");
+            svg_asset::render(g,*drop);
             g.Restore(droplet);
         }
     }
@@ -1091,7 +1039,8 @@ inline void draw(Graphics& g, const Game& game, const Motion& m,NoodleVisuals* n
     face.Transform(&kitchenToScene);
     drawTrays(false);
 
-    const Bowl bowl(m);
+    const int wokAppearance=game.equipped&agedWok?2:(game.equipped&creamWok?1:0);
+    const Bowl bowl(m,wokAppearance);
     PointF handle=bowl.handlePoint(1.45f);
     const auto pose=m.wokPose();
     Matrix panPose;
@@ -1101,12 +1050,12 @@ inline void draw(Graphics& g, const Game& game, const Motion& m,NoodleVisuals* n
     panPose.TransformPoints(&handle,1);
     const auto pot=g.Save();
     g.MultiplyTransform(&panPose);
-    wokInterior(g,bowl,game.equipped&agedWok?2:(game.equipped&creamWok?1:0));
+    wokInterior(g,bowl,wokAppearance);
     g.Restore(pot);
     rice(g,m,game,FoodLayer::inWok,noodles);
     const auto front=g.Save();
     g.MultiplyTransform(&panPose);
-    wokFront(g,bowl,game.equipped&agedWok?2:(game.equipped&creamWok?1:0));
+    wokFront(g,bowl,wokAppearance);
     g.Restore(front);
     const float x=pose.center.x;
     const float y=pose.center.y+28;
@@ -1230,7 +1179,11 @@ inline void draw(Graphics& g, const Game& game, const Motion& m,NoodleVisuals* n
         if(paid.tier>0 && boxing<life){
             const int count=paid.tier==1?8:(paid.tier==2?14:22);const float t=boxing/life;
             for(int n=0;n<count;++n){float a=n*2.39996f,xx=std::cos(a)*(62+35*t),yy=-8-std::abs(std::sin(a))*27-36*t+14*t*t;float radius=(n%3+2.f)*(1-t*.7f);auto sparkle=g.Save();g.TranslateTransform(xx,yy);if(paid.tier==3)g.RotateTransform(t*140+n*17.f);
-                PointF points[]={{0,-radius},{radius*.27f,-radius*.27f},{radius,0},{radius*.27f,radius*.27f},{0,radius},{-radius*.27f,radius*.27f},{-radius,0},{-radius*.27f,-radius*.27f}};SolidBrush star(rgb(n%2?0xFFF3CB:0xEFC56B,BYTE(255*(1-t))));g.FillPolygon(&star,points,8);g.Restore(sparkle);
+                static constexpr auto* asset=svg_asset::compiled::find("effects/receipt-sparkle");
+                static_assert(asset,"sparkle SVG missing");
+                g.ScaleTransform(radius,radius);
+                svg_asset::renderPaint(g,*asset,BYTE(255*(1-t)),[&](std::size_t,unsigned c){return n%2?0xFFF3CBu:c;});
+                g.Restore(sparkle);
             }
         }
         g.Restore(receipt);

@@ -274,24 +274,34 @@ static void generateFonts(const fs::path& font,const fs::path& license,const fs:
     out.close();
 }
 static void generateSvg(const fs::path& source,const fs::path& output) {
-    if(fs::file_size(source)>64*1024)throw std::runtime_error("SVG prototype assets are limited to 64 KiB");
-    std::ifstream file(source,std::ios::binary);
-    if(!file)throw std::runtime_error("could not open SVG asset: "+source.u8string());
-    const std::string svg{std::istreambuf_iterator<char>(file),std::istreambuf_iterator<char>()};
-    try {
-        const auto image=svg_source::parse(svg);
-        std::ofstream out(output/"catswok_steel_spatula.inc",std::ios::binary);
-        out.exceptions(std::ios::badbit|std::ios::failbit);
-        svg_source::emit(out,image);
-        out.close();
-    } catch(const std::exception& e){throw std::runtime_error(source.u8string()+": "+e.what());}
+    std::map<std::string,svg_source::Image> images;
+    for(const auto& entry:fs::recursive_directory_iterator(source)){
+        if(entry.path().extension()!=".svg")continue;
+        if(entry.is_symlink() || !entry.is_regular_file())throw std::runtime_error("SVG inputs must be regular files");
+        const auto filePath=entry.path();
+        auto name=filePath.lexically_relative(source).replace_extension().generic_u8string();
+        if(name.empty() || !std::all_of(name.begin(),name.end(),[](char c){
+            return (c>='a' && c<='z') || (c>='0' && c<='9') || c=='-' || c=='/';
+        }))throw std::runtime_error("expected lowercase SVG asset path: "+name);
+        if(entry.file_size()>64*1024)throw std::runtime_error("SVG asset exceeds 64 KiB: "+name);
+        std::ifstream file(filePath,std::ios::binary);
+        if(!file)throw std::runtime_error("could not open SVG asset: "+name);
+        const std::string svg{std::istreambuf_iterator<char>(file),std::istreambuf_iterator<char>()};
+        try { images.emplace(name,svg_source::parse(svg)); }
+        catch(const std::exception& e){throw std::runtime_error(filePath.u8string()+": "+e.what());}
+    }
+    if(images.empty())throw std::runtime_error("no SVG assets found");
+    std::ofstream out(output/"catswok_svg_assets.inc",std::ios::binary);
+    out.exceptions(std::ios::badbit|std::ios::failbit);
+    svg_source::emit(out,images);
+    out.close();
 }
 #ifdef _WIN32
 int wmain(int argc,wchar_t** argv) {
 #else
 int main(int argc,char** argv) {
 #endif
-    if(argc!=3 && argc!=5 && argc!=6){std::cerr<<"Usage: compile_strings CATALOG_DIRECTORY OUTPUT_DIRECTORY [FONT_FILE OFL_FILE [STEEL_SPATULA_SVG]]\n";return 2;}
+    if(argc!=3 && argc!=5 && argc!=6){std::cerr<<"Usage: compile_strings CATALOG_DIRECTORY OUTPUT_DIRECTORY [FONT_FILE OFL_FILE [SVG_DIRECTORY]]\n";return 2;}
     try {generate(argv[1],argv[2]);if(argc>=5)generateFonts(argv[3],argv[4],argv[2]);if(argc==6)generateSvg(argv[5],argv[2]);}
     catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
     return 0;

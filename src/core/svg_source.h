@@ -19,7 +19,9 @@ using svg_asset::Op;
 struct Layer {
     std::vector<Command> commands;
     unsigned fill=svg_asset::none,stroke=svg_asset::none;
-    float width=0;
+    float width=0,fillOpacity=1,strokeOpacity=1;
+    bool fixedAlpha=false;
+    std::array<float,4> ellipse{};
 };
 struct Image { std::array<float,4> viewBox{}; std::vector<Layer> layers; };
 struct Cursor {
@@ -101,6 +103,14 @@ inline std::string attr(Cursor::Attrs& values,const char* key){
     values.erase(pos);
     return value;
 }
+inline float scalar(Cursor::Attrs& values,const char* key,float fallback){
+    if(!values.count(key))return fallback;
+    const auto raw=attr(values,key);
+    Cursor cursor{raw};
+    const auto n=cursor.number();cursor.ws();
+    if(!cursor.end())cursor.fail("expected one SVG number");
+    return n;
+}
 inline void noOtherAttributes(const Cursor::Attrs& values){
     if(!values.empty())throw std::runtime_error("unsupported SVG attribute "+values.begin()->first);
 }
@@ -131,11 +141,28 @@ inline Image parse(std::string_view input){
     for(;;){
         xml.ws();
         if(xml.take("</svg>"))break;
-        xml.require("<path");
+        const bool ellipse=xml.take("<ellipse");
+        if(!ellipse)xml.require("<path");
         auto values=xml.attributes("/>");
         Layer layer;
         layer.fill=color(attr(values,"fill"));
-        layer.stroke=color(attr(values,"stroke"));
+        layer.stroke=values.count("stroke")?color(attr(values,"stroke")):svg_asset::none;
+        layer.fillOpacity=scalar(values,"fill-opacity",1);
+        layer.strokeOpacity=scalar(values,"stroke-opacity",1);
+        if(layer.fillOpacity<0 || layer.strokeOpacity<0 || layer.fillOpacity>1 || layer.strokeOpacity>1)
+            xml.fail("opacity outside [0,1]");
+        if(values.count("data-catswok-alpha")){
+            if(attr(values,"data-catswok-alpha")!="fixed")xml.fail("unknown data-catswok-alpha");
+            layer.fixedAlpha=true;
+        }
+        if(ellipse){
+            if(layer.stroke!=svg_asset::none || layer.fill==svg_asset::none)xml.fail("only fill-only ellipses are supported");
+            layer.ellipse={scalar(values,"cx",0),scalar(values,"cy",0),scalar(values,"rx",0),scalar(values,"ry",0)};
+            if(layer.ellipse[2]<=0 || layer.ellipse[3]<=0)xml.fail("ellipse radii must be positive");
+            noOtherAttributes(values);
+            image.layers.push_back(layer);
+            continue;
+        }
         if(layer.stroke!=svg_asset::none){
             const auto raw=attr(values,"stroke-width");
             Cursor width{raw};
@@ -178,24 +205,41 @@ inline Image parse(std::string_view input){
     if(!xml.end() || image.layers.empty())xml.fail("expected painted paths and end of SVG");
     return image;
 }
-inline void emit(std::ostream& out,const Image& image){
+inline void emit(std::ostream& out,const std::map<std::string,Image>& images){
     out.imbue(std::locale::classic());
-    out<<"#pragma once\nnamespace svg_asset::steel_spatula {\n"<<std::setprecision(9)<<std::showpoint;
-    for(std::size_t i=0;i<image.layers.size();++i){
-        out<<"inline constexpr Command path"<<i<<"[]={\n";
-        for(const auto& c:image.layers[i].commands){
-            constexpr const char* ops[]={"move","line","cubic","close"};
-            out<<"    {Op::"<<ops[static_cast<int>(c.op)]<<",{";
-            for(auto n:c.p)out<<n<<"f,";
+    out<<"#pragma once\nnamespace svg_asset::compiled {\n"<<std::setprecision(9)<<std::showpoint;
+    std::size_t ordinal=0;
+    for(const auto& entry:images){
+        out<<"namespace image"<<ordinal++<<" {\n";
+        const auto& layers=entry.second.layers;
+        for(std::size_t i=0;i<layers.size();++i){
+            if(layers[i].commands.empty())continue;
+            out<<"inline constexpr Command path"<<i<<"[]={\n";
+            for(const auto& c:layers[i].commands){
+                constexpr const char* ops[]={"move","line","cubic","close"};
+                out<<"    {Op::"<<ops[static_cast<int>(c.op)]<<",{";
+                for(auto n:c.p)out<<n<<"f,";
+                out<<"}},\n";
+            }
+            out<<"};\n";
+        }
+        out<<"inline constexpr Layer layers[]={\n";
+        for(std::size_t i=0;i<layers.size();++i){
+            const auto& l=layers[i];
+            out<<"    {";
+            if(l.commands.empty())out<<"nullptr";
+            else out<<"path"<<i;
+            out<<","<<l.commands.size()<<","<<l.fill<<","<<l.stroke<<","<<l.width<<"f,"
+               <<l.fillOpacity<<"f,"<<l.strokeOpacity<<"f,"<<(l.fixedAlpha?"true":"false")<<",{";
+            for(auto n:l.ellipse)out<<n<<"f,";
             out<<"}},\n";
         }
-        out<<"};\n";
+        out<<"};\n}\n";
     }
-    out<<"inline constexpr Layer layers[]={\n";
-    for(std::size_t i=0;i<image.layers.size();++i){
-        const auto& l=image.layers[i];
-        out<<"    {path"<<i<<","<<l.commands.size()<<","<<l.fill<<","<<l.stroke<<","<<l.width<<"f},\n";
-    }
-    out<<"};\n}\n";
+    out<<"inline constexpr Asset assets[]={\n";ordinal=0;
+    for(const auto& [name,image]:images)
+        out<<"    {\""<<name<<"\",image"<<ordinal++<<"::layers,"<<image.layers.size()<<"},\n";
+    out<<"};\nconstexpr const Asset* find(std::string_view name){\n"
+       <<"    for(const auto& asset:assets)if(asset.name==name)return &asset;\n    return nullptr;\n}\n}\n";
 }
 }

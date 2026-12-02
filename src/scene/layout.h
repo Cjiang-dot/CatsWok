@@ -1,4 +1,6 @@
 #pragma once
+#include "core/svg_asset.h"
+#include "catswok_svg_assets.inc"
 #include "core/game.h"
 #include "core/head_projection.h"
 
@@ -64,7 +66,16 @@ inline SceneLayout sceneLayout(const Game& game,bool receiptVisible=false){
     return {int(std::ceil(right))+padding,int(std::ceil(bottom)),padding};
 }
 // Clockwise around the outside, starting at the left end of the rim.
-inline constexpr kitchen::Vec trayHull[]={{-27,-4},{-9,-14.4f},{27,6.4f},{25,17},{8,27},{-25,7}};
+inline constexpr auto* trayAsset=svg_asset::compiled::find("serving/ingredient-tray");
+static_assert(trayAsset && trayAsset->count==16 && trayAsset->layers[0].count==7,"ingredient tray SVG layer mismatch");
+inline constexpr auto trayHull=[]{
+    std::array<kitchen::Vec,6> hull{};
+    for(std::size_t i=0;i<hull.size();++i){
+        const auto& p=trayAsset->layers[0].commands[i].p;
+        hull[i]={p[0],p[1]};
+    }
+    return hull;
+}();
 
 inline int hitTray(const Game& game,float sceneX,float sceneY){
     const TrayLayout layout(game.equipped);

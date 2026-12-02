@@ -53,10 +53,24 @@
 !/arts/fonts/
 !/arts/fonts/SourceHanSansCN-Regular.otf
 
-# SVG pilot asset.
+# SVG art.
 !/arts/svg/
 !/arts/svg/utensils/
-!/arts/svg/utensils/steel-spatula.svg
+!/arts/svg/utensils/*.svg
+!/arts/svg/ingredients/
+!/arts/svg/ingredients/*.svg
+!/arts/svg/characters/
+!/arts/svg/characters/*.svg
+!/arts/svg/woks/
+!/arts/svg/woks/*.svg
+!/arts/svg/accessories/
+!/arts/svg/accessories/*.svg
+!/arts/svg/staples/
+!/arts/svg/staples/*.svg
+!/arts/svg/serving/
+!/arts/svg/serving/*.svg
+!/arts/svg/effects/
+!/arts/svg/effects/*.svg
 
 # License and legal documents.
 !/LICENSE

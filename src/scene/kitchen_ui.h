@@ -190,8 +190,11 @@ struct UI {
             const auto p=slotCenter(s,width,height);const float zoom=s>=5?.96f:(s==4?.76f:.69f);
             auto save=g.Save();g.TranslateTransform(p.X,p.Y);g.ScaleTransform(zoom,zoom);
             if(unlocked){const auto visual=taste::iconAmounts(id,game.regionFirst[id]);art::servedDish(g,&visual,nullptr,game.regionStaples[id],36);}
-            else{GraphicsPath silhouette;art::foamPanel(silhouette,-18,26,51,62);art::shape(g,silhouette,0xC4C1B7,0xA9A598,2);art::line(g,0xD9D6CD,2,-44,13,46,13);
-                art::curve(g,0x898679,2,{-6,-8},{-8,-24},{8,-24},{6,-8});art::roundBox(g,0x9D998B,-9,-10,18,15,3);}
+            else{
+                static constexpr auto* locked=svg_asset::compiled::find("serving/locked-dish");
+                static_assert(locked,"locked dish SVG missing");
+                svg_asset::render(g,*locked);
+            }
             g.Restore(save);
             const float cell=s>=5?width*.30f:(width-48.f)/5-7;
             const float labelY=p.Y+(s>=5?36:28);
@@ -237,8 +240,9 @@ struct UI {
             const ItemMask mask=entry.kind==Kind::base?0:catalog[entry.id].mask;
             g.TranslateTransform(cx,cy);
             if(shelf==Shelf::pans){
-                kitchen::Motion neutral;art::Bowl bowl(neutral);g.ScaleTransform(.52f,.52f);g.TranslateTransform(-190,-232);
-                art::wokInterior(g,bowl,mask==agedWok?2:(mask==creamWok?1:0));art::wokFront(g,bowl,mask==agedWok?2:(mask==creamWok?1:0));
+                const int appearance=mask==agedWok?2:(mask==creamWok?1:0);
+                kitchen::Motion neutral;art::Bowl bowl(neutral,appearance);g.ScaleTransform(.52f,.52f);g.TranslateTransform(-190,-232);
+                art::wokInterior(g,bowl,appearance);art::wokFront(g,bowl,appearance);
             }else if(shelf==Shelf::spatulas){
                 g.TranslateTransform(26,-20);art::spatula(g,mask==wideSpatula?2:(mask==woodSpatula?1:0));
             }else{
