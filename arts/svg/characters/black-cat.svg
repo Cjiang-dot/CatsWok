@@ -1,0 +1,168 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="54 0 258 302" width="774" height="906" version="1.1" xml:lang="zh-CN" data-catswok-rig="1">
+  <title>CatsWok 黑猫</title>
+  <desc>正面坐姿，画面左爪握锅，右爪持铲。耳内折面、闭眼、用力表情和橘猫胸斑各自成层。</desc>
+  <defs>
+    <style type="text/css">
+      .optional-layer { opacity: 0; }
+      g.optional-layer:not([display="none"]),
+      g.optional-layer[style*="display:inline"],
+      g.optional-layer[style*="display: inline"] { opacity: 1; }
+    </style>
+    <clipPath id="face-clip" clipPathUnits="userSpaceOnUse">
+      <use xlink:href="#head-coat" />
+    </clipPath>
+    <mask id="outside-body" maskUnits="userSpaceOnUse" x="0" y="0" width="384" height="422">
+      <rect width="384" height="422" fill="white" />
+      <use fill="black" stroke="none" xlink:href="#body-coat" />
+    </mask>
+    <pattern id="exposed-head-ink" patternUnits="userSpaceOnUse" x="54" y="0" width="258" height="302" viewBox="54 0 258 302">
+      <rect width="384" height="422" fill="#050405" mask="url(#outside-body)" />
+    </pattern>
+    <linearGradient id="shoulder-fade-left" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="7.037432791" y2="0">
+      <stop offset="0" stop-color="white" stop-opacity="0" />
+      <stop offset="1" stop-color="white" />
+    </linearGradient>
+    <mask id="shoulder-blend-left" maskUnits="userSpaceOnUse" x="-16" y="-20" width="100" height="40">
+      <rect x="-16" y="-20" width="100" height="40" fill="url(#shoulder-fade-left)" />
+    </mask>
+    <linearGradient id="shoulder-fade-right" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="14.370649976" y2="0">
+      <stop offset="0" stop-color="white" stop-opacity="0" />
+      <stop offset="1" stop-color="white" />
+    </linearGradient>
+    <mask id="shoulder-blend-right" maskUnits="userSpaceOnUse" x="-16" y="-20" width="100" height="40">
+      <rect x="-16" y="-20" width="100" height="40" fill="url(#shoulder-fade-right)" />
+    </mask>
+    <path id="joint-cross" d="M -3 0 H 3 M 0 -3 V 3" />
+  </defs>
+  <g id="artwork" inkscape:groupmode="layer" inkscape:label="黑猫">
+    <g id="body" inkscape:groupmode="layer" inkscape:label="躯干与尾巴">
+      <g fill="#1C181E" stroke="#050405" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" data-catswok-alt-fill="#D79968">
+        <path id="body-coat" d="M 152 152 C 141 163 141 188 138 210 C 119 226 114 258 132 274 C 130 285 142 286 151 283 C 155 290 180 291 188 281 C 195 291 220 290 225 283 C 235 286 244 283 246 275 C 270 271 290 249 290 228 C 292 210 287 192 271 191 C 261 190 255 201 262 210 C 272 221 268 244 252 255 C 257 236 253 222 241 210 C 239 189 242 166 230 152 C 218 140 165 140 152 152 Z" />
+      </g>
+      <g id="chest-patch" inkscape:groupmode="layer" inkscape:label="橘猫 · 胸斑" display="none" class="optional-layer">
+        <path d="M 151 154 C 151 171 166 184 173 199 C 182 217 199 217 209 199 C 216 184 231 168 231 154 Z" fill="#FFF9EC" id="bib-fur" />
+      </g>
+      <g id="bindings-body" inkscape:groupmode="layer" inkscape:label="绑定 · 坐姿与前肩" display="none" class="optional-layer">
+        <circle id="bind-seat" cx="191" cy="282" r="1.5" />
+        <circle id="bind-shoulder-left" cx="155.12" cy="175.6" r="1.5" />
+        <circle id="bind-shoulder-right" cx="226.88" cy="175.6" r="1.5" />
+      </g>
+      <g id="bindings-tail" inkscape:groupmode="layer" inkscape:label="绑定 · 尾巴" display="none" class="optional-layer">
+        <path id="bind-tail-spine" d="M 249 265 C 270 254 292 224 270 197" fill="none" stroke="#008888" />
+        <path id="bind-tail-zone" d="M 245 278 L 276 278 L 300 254 L 301 184 L 252 184 L 249 202 L 259 222 L 260 239 L 247 260 Z" fill="#008888" fill-opacity=".14" stroke="#008888" stroke-width=".5" />
+        <g id="tail-weights" fill="#BF315E">
+          <circle id="weight-outer-root" cx="246" cy="275" r="1.5" data-wag="0" data-lift="0" />
+          <circle id="weight-outer-base" cx="270" cy="271" r="1.5" data-wag="0" data-lift="0" />
+          <circle id="weight-outer-low" cx="290" cy="249" r="1.5" data-wag="0.3" data-lift="0" />
+          <circle id="weight-outer-middle" cx="290" cy="228" r="1.5" data-wag="0.5" data-lift="0" />
+          <circle id="weight-outer-high" cx="292" cy="210" r="1.5" data-wag="1" data-lift="1" />
+          <circle id="weight-outer-bend" cx="287" cy="192" r="1.5" data-wag="1" data-lift="1" />
+          <circle id="weight-tip" cx="271" cy="191" r="1.5" data-wag="1" data-lift="1" />
+          <circle id="weight-inner-tip" cx="261" cy="190" r="1.5" data-wag="1" data-lift="1" />
+          <circle id="weight-inner-bend" cx="255" cy="201" r="1.5" data-wag="1" data-lift="1" />
+          <circle id="weight-inner-high" cx="262" cy="210" r="1.5" data-wag="0.8" data-lift="0" />
+          <circle id="weight-inner-middle" cx="272" cy="221" r="1.5" data-wag="0.5" data-lift="0" />
+          <circle id="weight-inner-low" cx="268" cy="244" r="1.5" data-wag="0.3" data-lift="0" />
+          <circle id="weight-inner-root" cx="252" cy="255" r="1.5" data-wag="0" data-lift="0" />
+        </g>
+      </g>
+    </g>
+    <g id="foreleg-left" inkscape:groupmode="layer" inkscape:label="画面左前爪 · 握锅" transform="matrix(-1.038143361 0.553682695 -0.432944973 -0.811762681 155.12 175.6)" data-rig-space="arm">
+      <path d="M 0 -11.5 L 3 -11.22 L 6 -10.98 L 9 -10.78 L 12 -10.62 L 15 -10.5 L 18 -10.42 L 21 -10.38 L 24 -10.38 L 27 -10.42 L 30 -10.5 L 33 -10.62 L 36 -10.78 L 39 -10.98 L 42 -11.22 L 45 -11.5 L 48 -11.82 L 51 -12.18 L 54 -12.58 L 57 -13.02 L 60 -13.5 C 75 -13.5 75 13.5 60 13.5 L 57 13.02 L 54 12.58 L 51 12.18 L 48 11.82 L 45 11.5 L 42 11.22 L 39 10.98 L 36 10.78 L 33 10.62 L 30 10.5 L 27 10.42 L 24 10.38 L 21 10.38 L 18 10.42 L 15 10.5 L 12 10.62 L 9 10.78 L 6 10.98 L 3 11.22 L 0 11.5 C -9 11.5 -9 -11.5 0 -11.5 Z" fill="#1C181E" data-catswok-alt-fill="#F3E7D6" id="arm-fill-left" mask="url(#shoulder-blend-left)" />
+      <path d="M 9 -10.78 L 12 -10.62 L 15 -10.5 L 18 -10.42 L 21 -10.38 L 24 -10.38 L 27 -10.42 L 30 -10.5 L 33 -10.62 L 36 -10.78 L 39 -10.98 L 42 -11.22 L 45 -11.5 L 48 -11.82 L 51 -12.18 L 54 -12.58 L 57 -13.02 L 60 -13.5 C 75 -13.5 75 13.5 60 13.5 L 57 13.02 L 54 12.58 L 51 12.18 L 48 11.82 L 45 11.5 L 42 11.22 L 39 10.98 L 36 10.78 L 33 10.62 L 30 10.5 L 27 10.42 L 24 10.38 L 21 10.38 L 18 10.42 L 15 10.5 L 12 10.62 L 9 10.78" fill="none" stroke="#050405" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" id="arm-ink-left" />
+      <path d="M 12 -10.62 L 15 -10.5 L 18 -10.42 L 21 -10.38 L 24 -10.38 L 27 -10.42 L 30 -10.5 L 33 -10.62 L 36 -10.78 L 39 -10.98 L 42 -11.22 L 45 -11.5 L 48 -11.82 L 51 -12.18 L 54 -12.58 L 57 -13.02" fill="none" stroke="#605C5E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-catswok-alt-stroke="#B7A392" id="wrist-left" />
+    </g>
+    <g id="foreleg-right" inkscape:groupmode="layer" inkscape:label="画面右前爪 · 持铲" transform="matrix(0.245333333 0.521333333 -0.832433206 0.391733273 226.88 175.6)" data-rig-space="arm">
+      <path d="M 0 -11.5 L 3 -11.22 L 6 -10.98 L 9 -10.78 L 12 -10.62 L 15 -10.5 L 18 -10.42 L 21 -10.38 L 24 -10.38 L 27 -10.42 L 30 -10.5 L 33 -10.62 L 36 -10.78 L 39 -10.98 L 42 -11.22 L 45 -11.5 L 48 -11.82 L 51 -12.18 L 54 -12.58 L 57 -13.02 L 60 -13.5 C 75 -13.5 75 13.5 60 13.5 L 57 13.02 L 54 12.58 L 51 12.18 L 48 11.82 L 45 11.5 L 42 11.22 L 39 10.98 L 36 10.78 L 33 10.62 L 30 10.5 L 27 10.42 L 24 10.38 L 21 10.38 L 18 10.42 L 15 10.5 L 12 10.62 L 9 10.78 L 6 10.98 L 3 11.22 L 0 11.5 C -9 11.5 -9 -11.5 0 -11.5 Z" fill="#1C181E" data-catswok-alt-fill="#F3E7D6" id="arm-fill-right" mask="url(#shoulder-blend-right)" />
+      <path d="M 9 -10.78 L 12 -10.62 L 15 -10.5 L 18 -10.42 L 21 -10.38 L 24 -10.38 L 27 -10.42 L 30 -10.5 L 33 -10.62 L 36 -10.78 L 39 -10.98 L 42 -11.22 L 45 -11.5 L 48 -11.82 L 51 -12.18 L 54 -12.58 L 57 -13.02 L 60 -13.5 C 75 -13.5 75 13.5 60 13.5 L 57 13.02 L 54 12.58 L 51 12.18 L 48 11.82 L 45 11.5 L 42 11.22 L 39 10.98 L 36 10.78 L 33 10.62 L 30 10.5 L 27 10.42 L 24 10.38 L 21 10.38 L 18 10.42 L 15 10.5 L 12 10.62 L 9 10.78" fill="none" stroke="#050405" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" id="arm-ink-right" />
+      <path d="M 57 13.02 L 54 12.58 L 51 12.18 L 48 11.82 L 45 11.5 L 42 11.22 L 39 10.98 L 36 10.78 L 33 10.62 L 30 10.5 L 27 10.42 L 24 10.38 L 21 10.38 L 18 10.42 L 15 10.5 L 12 10.62" fill="none" stroke="#605C5E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-catswok-alt-stroke="#B7A392" id="wrist-right" />
+    </g>
+    <g id="head" inkscape:groupmode="layer" inkscape:label="头部与五官">
+      <path d="M 121 87 C 120 62 122 32 132 18.8 C 142 5.5 159 32.3 175.8 63.1 C 185.8 60.6 195.7 60.6 206.4 63.1 C 222.6 32.6 240 5.5 250.2 18.8 C 259.4 32 262.2 61.7 261 87 C 271 100 274.8 118.7 269.7 135.8 C 265.5 151.2 253.5 158.6 235 160 C 211 161.9 171 161.9 147.1 160 C 128.5 158.6 116.4 151.2 112.3 135.8 C 107.2 118.7 111 100 121 87 Z" fill="#1C181E" stroke="#050405" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" id="head-coat" data-catswok-alt-fill="#D79968" style="stroke:url(#exposed-head-ink) #050405" />
+      <g id="bindings-head" inkscape:groupmode="layer" inkscape:label="绑定 · 脸部与耳朵" display="none" class="optional-layer">
+        <ellipse id="bind-face" cx="191" cy="121" rx="82" ry="62" fill="none" stroke="#008888" />
+        <circle id="bind-ear-base-left" cx="145" cy="75" r="1.5" />
+        <circle id="bind-ear-tip-left" cx="132" cy="18.8" r="1.5" />
+        <circle id="bind-ear-base-right" cx="237" cy="75" r="1.5" />
+        <circle id="bind-ear-tip-right" cx="250.2" cy="18.8" r="1.5" />
+      </g>
+      <g id="face-features" clip-path="url(#face-clip)">
+        <g id="fold-left" inkscape:groupmode="layer" inkscape:label="画面左耳 · 转头高光" transform="translate(133 52) scale(-1 1)" display="none" class="optional-layer">
+          <path d="M 2 -22 C 8 -13 8 8 8 24 C 4 15 -7 5 -11 3 C -7 -5 -3 -18 2 -22 Z" fill="#50444D" id="left-ear-plane" data-catswok-alt-fill="#956455" />
+          <g id="bindings-highlight-left" inkscape:groupmode="layer" inkscape:label="绑定 · 左耳高光" display="none" class="optional-layer">
+            <circle id="bind-ear-highlight-left" cx="0" cy="0" r="1.5" />
+          </g>
+        </g>
+        <g id="eye-left" inkscape:groupmode="layer" inkscape:label="画面左眼" transform="translate(155 121)">
+          <g id="bindings-eye-left" inkscape:groupmode="layer" inkscape:label="绑定 · 眼球中心" display="none" class="optional-layer">
+            <circle id="bind-eye-left" cx="0" cy="0" r="1.5" />
+          </g>
+          <g id="open-left" inkscape:groupmode="layer" inkscape:label="睁眼">
+            <ellipse cx="0" cy="0" rx="24.7" ry="24.7" fill="#050405" id="rim-left" />
+            <ellipse cx="0" cy="0" rx="22.7" ry="22.7" fill="#FBC019" id="iris-left" />
+            <ellipse cx="0" cy="0" rx="17.7" ry="17.7" fill="#060407" id="pupil-left" />
+          </g>
+          <g id="closed-left" inkscape:groupmode="layer" inkscape:label="闭眼" display="none" class="optional-layer">
+            <path d="M -17 0 C -8 5 8 5 17 0" fill="none" stroke="#797478" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+          </g>
+          <g id="effort-left" inkscape:groupmode="layer" inkscape:label="用力" transform="scale(-1 1)" display="none" class="optional-layer">
+            <path d="M 12 -9 L -12 0" fill="none" stroke="#FFE1A5" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M -12 0 L 12 9" fill="none" stroke="#FFE1A5" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+          </g>
+        </g>
+        <g id="whiskers-left" inkscape:groupmode="layer" inkscape:label="画面左须" transform="translate(191 0) scale(-1 1)">
+          <path d="M 50.9 140.8 C 55.8666667 139.533333 60.8333333 138.266667 65.8 137" fill="none" stroke="#F5F4F3" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M 50.25 145.6 C 54.7333333 145.1 59.2166667 144.6 63.7 144.1" fill="none" stroke="#F5F4F3" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M 49.6 150.4 C 53.6 150.666667 57.6 150.933333 61.6 151.2" fill="none" stroke="#F5F4F3" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+        <g id="fold-right" inkscape:groupmode="layer" inkscape:label="画面右耳 · 转头高光" transform="translate(249 52)" display="none" class="optional-layer">
+          <path d="M 2 -22 C 8 -13 8 8 8 24 C 4 15 -7 5 -11 3 C -7 -5 -3 -18 2 -22 Z" fill="#50444D" id="right-ear-plane" data-catswok-alt-fill="#956455" />
+          <g id="bindings-highlight-right" inkscape:groupmode="layer" inkscape:label="绑定 · 右耳高光" display="none" class="optional-layer">
+            <circle id="bind-ear-highlight-right" cx="0" cy="0" r="1.5" />
+          </g>
+        </g>
+        <g id="eye-right" inkscape:groupmode="layer" inkscape:label="画面右眼" transform="translate(227 121)">
+          <g id="bindings-eye-right" inkscape:groupmode="layer" inkscape:label="绑定 · 眼球中心" display="none" class="optional-layer">
+            <circle id="bind-eye-right" cx="0" cy="0" r="1.5" />
+          </g>
+          <g id="open-right" inkscape:groupmode="layer" inkscape:label="睁眼">
+            <ellipse cx="0" cy="0" rx="24.7" ry="24.7" fill="#050405" id="rim-right" />
+            <ellipse cx="0" cy="0" rx="22.7" ry="22.7" fill="#FBC019" id="iris-right" />
+            <ellipse cx="0" cy="0" rx="17.7" ry="17.7" fill="#060407" id="pupil-right" />
+          </g>
+          <g id="closed-right" inkscape:groupmode="layer" inkscape:label="闭眼" display="none" class="optional-layer">
+            <path d="M -17 0 C -8 5 8 5 17 0" fill="none" stroke="#797478" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+          </g>
+          <g id="effort-right" inkscape:groupmode="layer" inkscape:label="用力" display="none" class="optional-layer">
+            <path d="M 12 -9 L -12 0" fill="none" stroke="#FFE1A5" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M -12 0 L 12 9" fill="none" stroke="#FFE1A5" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+          </g>
+        </g>
+        <g id="whiskers-right" inkscape:groupmode="layer" inkscape:label="画面右须" transform="translate(191 0)">
+          <path d="M 50.9 140.8 C 55.8666667 139.533333 60.8333333 138.266667 65.8 137" fill="none" stroke="#F5F4F3" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M 50.25 145.6 C 54.7333333 145.1 59.2166667 144.6 63.7 144.1" fill="none" stroke="#F5F4F3" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M 49.6 150.4 C 53.6 150.666667 57.6 150.933333 61.6 151.2" fill="none" stroke="#F5F4F3" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+      </g>
+    </g>
+  </g>
+  <g id="reference-controls" inkscape:groupmode="layer" inkscape:label="对位 · 中立握点与关节" display="none" class="optional-layer" fill="none" stroke="#FF00FF" stroke-width=".8" stroke-linecap="round">
+    <use id="ref-seat" x="191" y="282" xlink:href="#joint-cross" />
+    <use id="ref-face" x="191" y="121" xlink:href="#joint-cross" />
+    <use id="ref-eye-left" x="155" y="121" xlink:href="#joint-cross" />
+    <use id="ref-eye-right" x="227" y="121" xlink:href="#joint-cross" />
+    <use id="ref-ear-base-left" x="145" y="75" xlink:href="#joint-cross" />
+    <use id="ref-ear-tip-left" x="132" y="18.8" xlink:href="#joint-cross" />
+    <use id="ref-ear-base-right" x="237" y="75" xlink:href="#joint-cross" />
+    <use id="ref-ear-tip-right" x="250.2" y="18.8" xlink:href="#joint-cross" />
+    <use id="ref-ear-highlight-left" x="133" y="52" xlink:href="#joint-cross" />
+    <use id="ref-ear-highlight-right" x="249" y="52" xlink:href="#joint-cross" />
+    <use id="ref-shoulder-left" x="155.12" y="175.6" xlink:href="#joint-cross" />
+    <use id="ref-shoulder-right" x="226.88" y="175.6" xlink:href="#joint-cross" />
+    <use id="ref-palm-left" x="92.831398344" y="208.82096172" xlink:href="#joint-cross" />
+    <use id="ref-palm-right" x="241.6" y="206.88" xlink:href="#joint-cross" />
+    <use id="ref-tail-base" x="249" y="265" xlink:href="#joint-cross" />
+    <use id="ref-tail-tip" x="270" y="197" xlink:href="#joint-cross" />
+  </g>
+</svg>

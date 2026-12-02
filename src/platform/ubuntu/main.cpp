@@ -156,7 +156,13 @@ struct App {
         delta={};
         const double t=seconds();
         if(session.step(t,frame) && shopVisible()) refresh();
-        scene=art::sceneLayout(session.game,session.motion);
+        auto next=art::sceneLayout(session.game,session.motion);
+        if((scene.offsetX!=next.offsetX || scene.offsetY!=next.offsetY) && session.game.x!=INT_MIN){
+            const float scale=session.game.scale/100.f;
+            gtk_window_move(GTK_WINDOW(pet),session.game.x+int(std::lround((scene.offsetX-next.offsetX)*scale)),
+                session.game.y+int(std::lround((scene.offsetY-next.offsetY)*scale)));
+        }
+        scene=next;
         resizePet();
         gtk_widget_queue_draw(canvas);
     }

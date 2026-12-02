@@ -31,6 +31,9 @@ struct HeadProjection {
     }
 
     Point rim(float x,float y) const {
+        return rim(x,y,std::clamp((100.f-y)/61.f,0.f,1.f));
+    }
+    Point rim(float x,float y,float earWeight) const {
         const float u=x-faceX, v=y-eyeY;
         // Projected half-extent of an ellipsoid, including the side that
         // rolls into view. Orthographic rotation of a flat card loses this term.
@@ -39,7 +42,6 @@ struct HeadProjection {
         // Give the lower eye rings and whisker roots room above that tangent.
         float jaw=std::clamp((y-124.f)/36.f,0.f,1.f);
         const float cheekY=v*std::hypot(cp,58.f/62.f*sp)+22.f*std::max(0.f,sp)*jaw;
-        float earWeight=std::clamp((100.f-y)/61.f,0.f,1.f);
         earWeight=earWeight*earWeight*(3.f-2.f*earWeight);
         const float earX=u*cy-17.f*sy;
         const float earY=v*cp+(-17.f*cy-u*sy)*sp+u*sy*.10f

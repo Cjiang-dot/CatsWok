@@ -288,9 +288,9 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
     previous=p; sampled=true;
     const auto next=art::sceneLayout(game,session->motion);
     const NSSize size=NSMakeSize(next.width*scale,next.height*scale);
-    if(!NSEqualSizes(size,panel.frame.size) || next.offsetX!=scene.offsetX) {
+    if(!NSEqualSizes(size,panel.frame.size) || next.offsetX!=scene.offsetX || next.offsetY!=scene.offsetY) {
         auto f=panel.frame; f.origin.x+=(scene.offsetX-next.offsetX)*scale;
-        f.origin.y+=f.size.height-size.height; f.size=size; [panel setFrame:f display:NO];
+        f.origin.y+=f.size.height-size.height+(next.offsetY-scene.offsetY)*scale; f.size=size; [panel setFrame:f display:NO];
     }
     scene=next; pet.needsDisplay=YES;
 }

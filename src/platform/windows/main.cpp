@@ -353,9 +353,10 @@ struct App {
 
     void syncScene(){
         const auto next=art::sceneLayout(session.game,session.motion);
-        if(surface.bitmap && next.offsetX!=surface.scene.offsetX && session.game.x!=INT_MIN){
+        if(surface.bitmap && (next.offsetX!=surface.scene.offsetX || next.offsetY!=surface.scene.offsetY) && session.game.x!=INT_MIN){
             const int shift=int(std::lround((surface.scene.offsetX-next.offsetX)*session.game.scale/100.f));
-            session.setWindowPosition(session.game.x+shift,session.game.y);
+            const int dy=int(std::lround((surface.scene.offsetY-next.offsetY)*session.game.scale/100.f));
+            session.setWindowPosition(session.game.x+shift,session.game.y+dy);
         }
         surface.scene=next;
     }

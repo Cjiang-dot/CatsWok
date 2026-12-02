@@ -3,6 +3,7 @@
 #include "catswok_svg_assets.inc"
 #include "core/game.h"
 #include "core/head_projection.h"
+#include "character.h"
 
 namespace art {
 using kitchen::faceX;
@@ -52,10 +53,11 @@ struct TrayLayout {
     }
 };
 
-struct SceneLayout {int width=art::width,height=art::height,offsetX=0;};
-inline SceneLayout sceneLayout(const Game& game,bool receiptVisible=false){
+struct SceneLayout {int width=art::width,height=art::height,offsetX=0,offsetY=0;};
+inline SceneLayout sceneLayout(const Game& game,bool receiptVisible,character::Bounds window){
     const TrayLayout layout(game.equipped);
-    float left=0,right=float(width),bottom=receiptVisible?520.f:float(height);
+    float left=window.left,right=window.right,top=window.top;
+    float bottom=std::max(window.bottom,receiptVisible?520.f:float(height));
     for(int id=0;id<ingredientCount;++id)if(game.displayed(id)){
         const auto& p=layout.trays[id];
         left=std::min(left,faceX+(p.center.x-30*p.scale-faceX)*.92f-8);
@@ -63,7 +65,11 @@ inline SceneLayout sceneLayout(const Game& game,bool receiptVisible=false){
         bottom=std::max(bottom,240+(p.center.y+30*p.scale-218)*.92f+8);
     }
     const int padding=int(std::ceil(-left));
-    return {int(std::ceil(right))+padding,int(std::ceil(bottom)),padding};
+    const int above=int(std::ceil(-top));
+    return {int(std::ceil(right))+padding,int(std::ceil(bottom))+above,padding,above};
+}
+inline SceneLayout sceneLayout(const Game& game,bool receiptVisible=false,const character::Skin& skin=character::active()){
+    return sceneLayout(game,receiptVisible,skin.window);
 }
 // Clockwise around the outside, starting at the left end of the rim.
 inline constexpr auto* trayAsset=svg_asset::compiled::find("serving/ingredient-tray");

@@ -5,7 +5,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
-#include "svg_source.h"
+#include "character_guides.h"
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -275,6 +275,7 @@ static void generateFonts(const fs::path& font,const fs::path& license,const fs:
 }
 static void generateSvg(const fs::path& source,const fs::path& output) {
     std::map<std::string,svg_source::Image> images;
+    std::map<std::string,character_source::Model> characters;
     for(const auto& entry:fs::recursive_directory_iterator(source)){
         if(entry.path().extension()!=".svg")continue;
         if(entry.is_symlink() || !entry.is_regular_file())throw std::runtime_error("SVG inputs must be regular files");
@@ -283,17 +284,31 @@ static void generateSvg(const fs::path& source,const fs::path& output) {
         if(name.empty() || !std::all_of(name.begin(),name.end(),[](char c){
             return (c>='a' && c<='z') || (c>='0' && c<='9') || c=='-' || c=='/';
         }))throw std::runtime_error("expected lowercase SVG asset path: "+name);
-        if(entry.file_size()>64*1024)throw std::runtime_error("SVG asset exceeds 64 KiB: "+name);
+        const bool characterFile=name.rfind("characters/",0)==0;
+        if(entry.file_size()>(characterFile?1024:64)*1024u)throw std::runtime_error("SVG asset exceeds its size limit: "+name);
         std::ifstream file(filePath,std::ios::binary);
         if(!file)throw std::runtime_error("could not open SVG asset: "+name);
         const std::string svg{std::istreambuf_iterator<char>(file),std::istreambuf_iterator<char>()};
-        try { images.emplace(name,svg_source::parse(svg)); }
+        try {
+            if(characterFile){
+                const auto key=name.substr(11);
+                auto model=character_source::parse(svg,key);
+                for(int i=0;i<character::partCount;++i)if(!model.paint[i].layers.empty())
+                    images.emplace(name+"/"+std::string(character::parts[i]),model.paint[i]);
+                characters.emplace(key,std::move(model));
+            }else images.emplace(name,svg_source::parse(svg));
+        }
         catch(const std::exception& e){throw std::runtime_error(filePath.u8string()+": "+e.what());}
     }
     if(images.empty())throw std::runtime_error("no SVG assets found");
+    if(characters.empty())throw std::runtime_error("characters/: expected a single-file character master with data-catswok-rig version 1");
     std::ofstream out(output/"catswok_svg_assets.inc",std::ios::binary);
     out.exceptions(std::ios::badbit|std::ios::failbit);
     svg_source::emit(out,images);
+    std::vector<character_source::Model> ordered;
+    for(auto& item:characters)ordered.push_back(std::move(item.second));
+    std::ofstream rigs(output/"catswok_characters.inc",std::ios::binary);rigs.exceptions(std::ios::badbit|std::ios::failbit);
+    character_source::emit(rigs,ordered);rigs.close();
     out.close();
 }
 #ifdef _WIN32
@@ -301,6 +316,16 @@ int wmain(int argc,wchar_t** argv) {
 #else
 int main(int argc,char** argv) {
 #endif
+    if(argc==4 && fs::path(argv[1])=="--character-guides"){
+        try {
+            const fs::path input=argv[2],output=argv[3];
+            std::ifstream in(input,std::ios::binary);if(!in)throw std::runtime_error("cannot read "+input.u8string());
+            const std::string bytes{std::istreambuf_iterator<char>(in),std::istreambuf_iterator<char>()};
+            const auto result=character_source::withGuides(bytes);
+            std::ofstream out(output,std::ios::binary);out.exceptions(std::ios::badbit|std::ios::failbit);out<<result;out.close();
+            return 0;
+        }catch(const std::exception& e){std::cerr<<fs::path(argv[2]).u8string()<<": "<<e.what()<<'\n';return 1;}
+    }
     if(argc!=3 && argc!=5 && argc!=6){std::cerr<<"Usage: compile_strings CATALOG_DIRECTORY OUTPUT_DIRECTORY [FONT_FILE OFL_FILE [SVG_DIRECTORY]]\n";return 2;}
     try {generate(argv[1],argv[2]);if(argc>=5)generateFonts(argv[3],argv[4],argv[2]);if(argc==6)generateSvg(argv[5],argv[2]);}
     catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

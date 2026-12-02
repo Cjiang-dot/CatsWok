@@ -568,117 +568,133 @@ inline void spatula(Graphics& g,int appearance) {
     g.Restore(state);
 }
 
-// Project a rounded skull. Its visible outline is a tangent to the volume,
-// while eyes and whiskers are fixed landmarks on the front surface.
+// Per-character artwork is imported in scene coordinates. Accessories use the original
+// normalized head frame, and gameplay keeps its own eye line in core/head_projection.h.
 struct HeadSurface : kitchen::HeadProjection<PointF> {
-    using HeadProjection::HeadProjection;
+    using Projection=kitchen::HeadProjection<PointF>;
+    const character::Skin& skin;
+    float sx,syScale;
+    explicit HeadSurface(const Motion& m,const character::Skin& s=character::active())
+        :Projection(m),skin(s),sx(s.faceRadius.x/82.f),syScale(s.faceRadius.y/62.f){}
+    PointF fit(PointF p)const{
+        const auto o=skin.points[character::face];
+        return {p.X+(o.x-faceX)+(p.X-faceX)*(sx-1),p.Y+(o.y-eyeY)+(p.Y-eyeY)*(syScale-1)};
+    }
+    float restY(float y)const{
+        const float o=skin.points[character::face].y;
+        return y+(eyeY-o)+(y-o)*(1.f/syScale-1);
+    }
+    PointF place(float x,float y)const{return fit(Projection::place(x,y));}
+    PointF project(float x,float y,float z)const{return fit(Projection::project(x,y,z));}
+    PointF surface(float x,float y)const{return fit(Projection::surface(x,y));}
+    PointF artSurface(float x,float y)const{return surface((x-skin.points[character::face].x)/sx,restY(y));}
+    PointF earRim(float x,float y,bool left)const{
+        const float center=skin.points[character::face].x;
+        const auto root=skin.points[left?character::earBaseL:character::earBaseR];
+        const auto end=skin.points[left?character::earTipL:character::earTipR];
+        const float base=restY(root.y),tip=restY(end.y);
+        const float span=61.f*std::max(.15f,(base-tip)/(75.f-18.8f));
+        // Measure sideways ear tilt in the local rest frame. The face roundness
+        // stays independent of where an artist places either ear.
+        const float sideways=(end.x-root.x)/sx-(left?132.f-145.f:250.2f-237.f);
+        const float fromRoot=x-(faceX+(root.x-center)/sx);
+        const float axis=sideways*fromRoot/std::max(16.f,std::abs(base-tip));
+        return fit(Projection::rim(x,y,std::clamp((base+25.f-y+axis)/span,0.f,1.f)));
+    }
+    PointF rim(float x,float y)const{
+        const float center=skin.points[character::face].x;
+        const float divider=.5f*(skin.points[character::earBaseL].x+skin.points[character::earBaseR].x);
+        return earRim(x,y,x<faceX+(divider-center)/sx);
+    }
+    float restX(float x)const{
+        const float o=skin.points[character::face].x;
+        return x+(faceX-o)+(x-o)*(1.f/sx-1);
+    }
+    PointF artRim(float x,float y)const{
+        return rim(restX(x),restY(y));
+    }
     void outline(GraphicsPath& path) const {
-        static constexpr auto* head=svg_asset::compiled::find("characters/head-outline");
-        static_assert(head,"cat head SVG missing");
-        svg_asset::appendPath(path,head->layers[0],[this](float x,float y){return rim(x,y);});
+        svg_asset::appendPath(path,skin.paints[character::head]->layers[0],[this](float x,float y){return artRim(x,y);});
     }
 };
-
-inline void eye(Graphics& g, const HeadSurface& head, int side, bool paused) {
-    const auto& p=head.pose;
-    const float hunt=std::clamp(p.hunt.value,0.f,1.f);
-    const float lid=paused ? 1.f : p.closure;
-    const float x=side*36.f;
-    static constexpr auto* asset=svg_asset::compiled::find("characters/eyes");
-    static_assert(asset && asset->count==6,"eye SVG layer mismatch");
-    const auto* layers=asset->layers;
-    if(head.straining && !paused){
-        svg_asset::renderProjected(g,{asset->name,layers+4,2},[&](std::size_t,std::size_t,std::size_t,float u,float y){
-            return head.surface(x+side*u,eyeY+y);
-        });
-        return;
-    }
-    if(lid>.94f){
-        svg_asset::renderProjected(g,{asset->name,layers+3,1},[&](std::size_t,std::size_t,std::size_t,float u,float y){
-            return head.surface(x+u,eyeY+y);
-        });
-    } else {
-        static const auto circle=[] {
-            std::array<PointF,64> points;
-            for (size_t i=0;i<points.size();++i) {
-                float angle=float(i)*6.2831853f/points.size();
-                points[i]={std::cos(angle),std::sin(angle)};
-            }
-            return points;
-        }();
-        auto disk=[&](unsigned color,float px,float py,float radius) {
-            std::array<PointF,circle.size()> points;
-            for (size_t i=0;i<points.size();++i)
-                points[i]=head.surface(x+px+radius*circle[i].X,
-                    eyeY+(py+radius*circle[i].Y)*(1.f-lid*.94f));
-            SolidBrush brush(rgb(color));
-            g.FillPolygon(&brush,points.data(),int(points.size()));
-        };
-        disk(layers[0].fill,layers[0].ellipse[0],layers[0].ellipse[1],layers[0].ellipse[2]);
-        disk(layers[1].fill,layers[1].ellipse[0],layers[1].ellipse[1],layers[1].ellipse[2]);
-        const float radius=layers[2].ellipse[2]+hunt*1.7f;
-        const float px=p.eyesX.value*(3.4f-hunt), py=p.eyesY.value*(2.6f-hunt);
-        disk(layers[2].fill,px+layers[2].ellipse[0],py+layers[2].ellipse[1],radius);
-    }
-}
-
-inline void seatedBody(GraphicsPath& body, const kitchen::CatPose& p) {
-    const float wag=std::sin(p.tailPhase)*(7.f+p.hunt.value*3.f);
-    const float lift=std::sin(p.tailPhase*1.3f)*(4.f+p.hunt.value*2.f);
-    static constexpr auto* asset=svg_asset::compiled::find("characters/seated-body");
-    static_assert(asset && asset->layers[0].count==15,"cat body SVG requires the ordered tail rig");
-    constexpr float sway[][3]={{0,.3f,.5f},{1,1,1},{1,1,.8f},{.5f,.3f,0}};
-    svg_asset::appendPath(body,asset->layers[0],[&](float x,float y,std::size_t command,std::size_t vertex){
-        if(command>=7 && command<=10){
-            x+=sway[command-7][vertex]*wag;
-            if(command==8 || (command==9 && vertex<2))y+=lift;
+template<class Map>
+inline void skinPaint(Graphics& g,const svg_asset::Asset* art,Map map,bool alternate=false,float opacity=1){
+    if(!art)return;
+    for(std::size_t i=0;i<art->count;++i){
+        auto layer=art->layers[i];layer.fill=layer.fillFor(alternate);layer.stroke=layer.strokeFor(alternate);
+        layer.fillOpacity*=opacity;layer.strokeOpacity*=opacity;
+        if(layer.ellipse[2]>0){
+            const auto& e=layer.ellipse;std::array<PointF,64> pts{};
+            for(std::size_t j=0;j<pts.size();++j){float a=float(j)*6.2831853f/pts.size();pts[j]=map(e[0]+e[2]*std::cos(a),e[1]+e[3]*std::sin(a));}
+            GraphicsPath path;path.AddPolygon(pts.data(),int(pts.size()));svg_asset::fillPath(g,path,layer);svg_asset::strokePath(g,path,layer);
+        }else{
+            GraphicsPath path;svg_asset::appendPath(path,layer,map);svg_asset::fillPath(g,path,layer);svg_asset::strokePath(g,path,layer);
         }
-        return PointF(x,y);
-    });
-}
-
-inline void cat(Graphics& g, bool orange, bool paused,
-                const HeadSurface& head, GraphicsPath& face) {
-    const unsigned coat=orange ? 0xD79968 : fur;
-    GraphicsPath body;
-    seatedBody(body,head.pose);
-    SolidBrush bodyCoat(rgb(coat));g.FillPath(&bodyCoat,&body);
-    Pen bodyInk(rgb(furOutline),2.1f);bodyInk.SetLineJoin(LineJoinRound);g.DrawPath(&bodyInk,&body);
-    if(orange){
-        static constexpr auto* bib=svg_asset::compiled::find("characters/orange-bib");
-        static_assert(bib,"orange bib SVG missing");
-        svg_asset::render(g,*bib);
     }
-    SolidBrush headCoat(rgb(coat));
-    g.FillPath(&headCoat,&face);
-    // Only ink the exposed silhouette as the chin moves across the shoulders.
-    const auto silhouette=g.Save();
-    g.SetClip(&body,CombineModeExclude);
-    Pen contour(rgb(furOutline),2.1f);
-    contour.SetLineJoin(LineJoinRound);
-    g.DrawPath(&contour,&face);
-    g.Restore(silhouette);
-    const auto features=g.Save();
-    g.SetClip(&face,CombineModeIntersect);
-    // The near ear reveals a slim inner plane as its cup turns towards us.
-    const int nearSide=head.sy>0 ? -1 : 1;
-    auto ear=[&](float u,float y){return head.rim(faceX+nearSide*u,y);};
-    static constexpr auto* earAsset=svg_asset::compiled::find("characters/ear-fold");
-    static_assert(earAsset,"ear fold SVG missing");
-    GraphicsPath fold;
-    svg_asset::appendPath(fold,earAsset->layers[0],ear);
-    SolidBrush earShade(rgb(orange ? 0x956455 : earAsset->layers[0].fill,BYTE(145*std::abs(head.sy))));
-    g.FillPath(&earShade,&fold);
-    for (int side : {-1,1}) {
+}
+inline void eye(Graphics& g,const HeadSurface& head,int side,bool paused){
+    using namespace character;
+    const auto& skin=head.skin;const auto& p=head.pose;const bool left=side<0;
+    const auto center=skin.points[left?eyeL:eyeR];const auto at=[&](float x,float y){return head.artSurface(x,y);};
+    const float lid=paused?1.f:p.closure,hunt=std::clamp(p.hunt.value,0.f,1.f);
+    if(head.straining && !paused){skinPaint(g,skin.paints[left?effortL:effortR],at);return;}
+    if(lid>.94f){skinPaint(g,skin.paints[left?closedL:closedR],at);return;}
+    static const auto circle=[]{
+        std::array<PointF,64> result{};
+        for(std::size_t i=0;i<result.size();++i){const float a=float(i)*6.2831853f/result.size();result[i]={std::cos(a),std::sin(a)};}
+        return result;
+    }();
+    const float localX=(center.x-skin.points[face].x)/head.sx,localY=head.restY(center.y);
+    for(Part slot:{left?rimL:rimR,left?irisL:irisR,left?pupilL:pupilR}){
+        const auto& l=skin.paints[slot]->layers[0];const auto& e=l.ellipse;
+        const bool pupil=slot==pupilL||slot==pupilR;
+        float px=(e[0]-center.x)/head.sx,py=(e[1]-center.y)/head.syScale;
+        float rx=e[2]/head.sx,ry=e[3]/head.syScale;
+        if(pupil){px+=p.eyesX.value*(3.4f-hunt);py+=p.eyesY.value*(2.6f-hunt);rx+=hunt*1.7f;ry+=hunt*1.7f;}
+        std::array<PointF,64> points;
+        for(std::size_t i=0;i<points.size();++i)points[i]=head.surface(localX+px+rx*circle[i].X,localY+(py+ry*circle[i].Y)*(1.f-lid*.94f));
+        if(l.fill!=svg_asset::none){
+            SolidBrush brush(rgb(l.fill,BYTE(255*l.fillOpacity)));g.FillPolygon(&brush,points.data(),int(points.size()));
+        }
+        if(l.stroke!=svg_asset::none){
+            GraphicsPath outline;outline.AddPolygon(points.data(),int(points.size()));svg_asset::strokePath(g,outline,l);
+        }
+    }
+}
+inline PointF tailPoint(const character::Skin& skin,const kitchen::CatPose& p,float x,float y,bool all){
+    const auto w=character::tailWeight(skin,{x,y},all);
+    return {x+w.x*(std::sin(p.tailPhase)*(7.f+p.hunt.value*3.f)),y+w.y*(std::sin(p.tailPhase*1.3f)*(4.f+p.hunt.value*2.f))};
+}
+inline void seatedBody(GraphicsPath& path,const kitchen::CatPose& p,const character::Skin& skin=character::active()){
+    svg_asset::appendPath(path,skin.paints[character::body]->layers[0],[&](float x,float y){return tailPoint(skin,p,x,y,false);});
+}
+inline void cat(Graphics& g,bool orange,bool paused,const HeadSurface& head,GraphicsPath& facePath){
+    const auto& skin=head.skin;const auto& bodyLayer=skin.paints[character::body]->layers[0];
+    const auto& headLayer=skin.paints[character::head]->layers[0];
+    GraphicsPath bodyPath;seatedBody(bodyPath,head.pose,skin);
+    auto coat=[&](GraphicsPath& path,const svg_asset::Layer& l){auto p=l;p.fill=l.fillFor(orange);svg_asset::fillPath(g,path,p);};
+    coat(bodyPath,bodyLayer);svg_asset::strokePath(g,bodyPath,bodyLayer,orange);
+    skinPaint(g,skin.paints[character::tailDetail],[&](float x,float y){return tailPoint(skin,head.pose,x,y,true);},orange);
+    skinPaint(g,skin.paints[character::bodyDetail],svg_asset::LocalPoint{},orange);
+    if(orange)skinPaint(g,skin.paints[character::bib],svg_asset::LocalPoint{},true);
+    coat(facePath,headLayer);
+    const auto silhouette=g.Save();g.SetClip(&bodyPath,CombineModeExclude);
+    svg_asset::strokePath(g,facePath,headLayer,orange);g.Restore(silhouette);
+    const auto features=g.Save();g.SetClip(&facePath,CombineModeIntersect);
+    const auto rim=[&](float x,float y){return head.artRim(x,y);};
+    skinPaint(g,skin.paints[character::headDetail],rim,orange);
+    const bool leftEar=head.sy>0;
+    const auto attachment=skin.earHighlights[leftEar?0:1].position(head.pose.yaw.value);
+    skinPaint(g,skin.paints[leftEar?character::foldL:character::foldR],[&](float x,float y){
+        return head.earRim(head.restX(attachment.x+x),head.restY(attachment.y+y),leftEar);
+    },orange,(145.f/255)*std::abs(head.sy));
+    for(int side:{-1,1}){
         eye(g,head,side,paused);
-        static constexpr auto* whiskers=svg_asset::compiled::find("characters/whiskers");
-        static_assert(whiskers,"whisker SVG missing");
-        svg_asset::renderProjected(g,*whiskers,[&](std::size_t,std::size_t,std::size_t,float x,float y){
-            return head.surface(side*x,y);
-        });
+        skinPaint(g,skin.paints[side<0?character::whiskersL:character::whiskersR],[&](float x,float y){return head.artSurface(x,y);},orange);
     }
     g.Restore(features);
 }
+
 
 inline void pumpkin(Graphics& g,const HeadSurface& h){
     const auto seated=g.Save();
@@ -743,18 +759,20 @@ inline void fishSnout(Graphics& g,const HeadSurface& h,bool front){
     const float radius=layers[0].ellipse[2],ry=layers[0].ellipse[3];
     const float cx=layers[0].ellipse[0],cy=layers[0].ellipse[1];
     auto center=h.project(cx,cy,18);
+    const float noseX=radius*h.sx,noseY=ry*h.syScale,inkY=radius*h.syScale;
     float depth=18*h.cy+84*h.sy;
     if(front && depth<=-radius)return;
     auto state=g.Save();
     if(front && depth<0){
         float visible=std::sqrt(std::max(0.f,1-depth*depth/(radius*radius)));
-        GraphicsPath nearCap;nearCap.AddArc(center.X-radius*visible,center.Y-ry*visible,
-                                           2*radius*visible,2*ry*visible,0,360);nearCap.CloseFigure();
+        GraphicsPath nearCap;nearCap.AddArc(center.X-noseX*visible,center.Y-inkY*visible,
+                                           2*noseX*visible,2*inkY*visible,0,360);nearCap.CloseFigure();
         g.SetClip(&nearCap,CombineModeIntersect);
     }
-    oval(g,layers[0].fill,center.X-radius,center.Y-ry,2*radius,2*ry);
+    oval(g,layers[0].fill,center.X-noseX,center.Y-noseY,2*noseX,2*noseY);
     // Carry the outer ink around the nose only; the cheek flows into the hood.
-    GraphicsPath nose;nose.AddArc(center.X-radius,center.Y-ry,2*radius,2*ry,83.f,192.f);
+    // The round piping follows the stuffed muzzle radius around the shorter oval face patch.
+    GraphicsPath nose;nose.AddArc(center.X-noseX,center.Y-inkY,2*noseX,2*inkY,83.f,192.f);
     Pen noseInk(rgb(furOutline),2.3f);g.DrawPath(&noseInk,&nose);
     auto patch=[&](float angle,float y,float offset){
         float r=std::sqrt(std::max(0.f,1-y*y/(ry*ry)))*(radius+offset);
@@ -909,74 +927,50 @@ inline void dressedCat(Graphics& g,bool orange,bool paused,const HeadSurface& h,
     regionalHood(g,h,item);
 }
 
-inline void paw(Graphics& g, PointF grip, PointF shoulder, int side, bool orange) {
-    // A tucked elbow hangs below and outside the shoulder. As the grip moves
-    // away, smoothly take up the slack while keeping the paw on its target.
-    const float dx=grip.X-shoulder.X, dy=grip.Y-shoulder.Y;
+inline void paw(Graphics& g, PointF grip, PointF shoulder, int side, bool orange,const character::Skin& skin=character::active()) {
+    const auto& material=skin.paints[side<0?character::armFillL:character::armFillR]->layers[0];
+    const auto* outlineArt=skin.paints[side<0?character::armInkL:character::armInkR];
+    const auto* wristArt=skin.paints[side<0?character::wristL:character::wristR];
+    const float dx=grip.X-shoulder.X,dy=grip.Y-shoulder.Y;
     const float distance=std::hypot(dx,dy);
     float slack=std::clamp((82.f-distance)/50.f,0.f,1.f);
     slack=slack*slack*(3.f-2.f*slack);
-    // The handle arm bows underneath its reach; the near-vertical spatula
-    // arm folds out at the elbow. Limit curvature to keep the inner wrist smooth.
     const float bend=slack*std::min(24.f,distance*.42f)/std::max(1.f,distance);
-    PointF elbow{shoulder.X+dx*.53f+dy*bend,
-                 shoulder.Y+dy*.53f-dx*bend+3.f};
-    constexpr int steps=20;
-    std::array<PointF,steps+1> outer,inner;
-    PointF tangent{},normal{},shoulderTangent{};
-    for (int i=0;i<=steps;++i) {
-        float t=float(i)/steps, u=1-t;
-        PointF center{u*u*shoulder.X+2*u*t*elbow.X+t*t*grip.X,
-                      u*u*shoulder.Y+2*u*t*elbow.Y+t*t*grip.Y};
-        float tx=u*(elbow.X-shoulder.X)+t*(grip.X-elbow.X);
-        float ty=u*(elbow.Y-shoulder.Y)+t*(grip.Y-elbow.Y);
-        float length=std::max(.01f,std::hypot(tx,ty));
-        tangent={tx/length,ty/length};
-        if (i==0) shoulderTangent=tangent;
-        normal={tangent.Y,-tangent.X};
-        float half=11.5f+2.f*t-8.f*t*u;
-        outer[i]={center.X+normal.X*half,center.Y+normal.Y*half};
-        inner[steps-i]={center.X-normal.X*half,center.Y-normal.Y*half};
-    }
-    // Start the ink outside the buried shoulder cap.
-    constexpr int inset=3;
-    GraphicsPath exposed;
-    exposed.AddLines(outer.data()+inset,steps+1-inset);
-    exposed.AddBezier(outer.back(),outer.back()+PointF(tangent.X*15,tangent.Y*15),
-                      inner.front()+PointF(tangent.X*15,tangent.Y*15),inner.front());
-    exposed.AddLines(inner.data(),steps+1-inset);
-    // Round the upper arm into the shoulder.
-    PointF cap{shoulderTangent.X*9,shoulderTangent.Y*9};
-    GraphicsPath filledArm;
-    filledArm.AddLines(outer.data(),inset+1);
-    filledArm.AddPath(&exposed,true);
-    filledArm.AddLines(inner.data()+steps-inset,inset+1);
-    filledArm.AddBezier(inner.back(),inner.back()-cap,outer.front()-cap,outer.front());
-    // Fade the buried cap into the torso; only the visible foreleg
-    // needs its solid coat colour, especially on the contrasting orange skin.
+    const PointF elbow{shoulder.X+dx*.53f+dy*bend,shoulder.Y+dy*.53f-dx*bend+3.f};
+
+    // Bind the SVG's x=0 shoulder and x=60 grip to the moving arm.
+    // Control handles beyond either joint follow its tangent to round the caps.
+    auto pose=[&](float x,float y){
+        const float t=std::clamp(x/60.f,0.f,1.f),u=1.f-t;
+        const PointF center{u*u*shoulder.X+2*u*t*elbow.X+t*t*grip.X,
+                            u*u*shoulder.Y+2*u*t*elbow.Y+t*t*grip.Y};
+        const float tx=u*(elbow.X-shoulder.X)+t*(grip.X-elbow.X);
+        const float ty=u*(elbow.Y-shoulder.Y)+t*(grip.Y-elbow.Y);
+        const float norm=std::max(.01f,std::hypot(tx,ty));
+        const PointF tangent{tx/norm,ty/norm};
+        const float beyond=x-std::clamp(x,0.f,60.f);
+        const PointF surface{center.X-tangent.Y*y,center.Y+tangent.X*y};
+        return surface+PointF(tangent.X*beyond,tangent.Y*beyond);
+    };
+    GraphicsPath coat;
+    svg_asset::appendPath(coat,material,pose);
+
+    // Blend the moving shoulder into its body over nine drawing units.
     const float invLength=1.f/std::max(1.f,distance);
     PointF padding{20.f*dx*invLength,20.f*dy*invLength};
-    const unsigned color=orange ? 0xF3E7D6 : fur;
-    LinearGradientBrush fill(shoulder-padding,grip+padding,rgb(color,0),rgb(color));
-    Color colors[]={rgb(color,0),rgb(color,0),rgb(color),rgb(color)};
+    const unsigned color=material.fillFor(orange);
+    const Color clear=rgb(color,0),solid=rgb(color,BYTE(255*material.fillOpacity));
+    LinearGradientBrush fill(shoulder-padding,grip+padding,clear,solid);
+    Color colors[]={clear,clear,solid,solid};
     const float span=distance+40.f;
     REAL stops[]={0,20.f/span,29.f/span,1};
     fill.SetInterpolationColors(colors,stops,4);
-    g.FillPath(&fill,&filledArm);
-    Pen pen(rgb(furOutline),2.1f);
-    pen.SetStartCap(LineCapRound);
-    pen.SetEndCap(LineCapRound);
-    pen.SetLineJoin(LineJoinRound);
-    g.DrawPath(&pen,&exposed);
-    const auto& inside=side<0 ? outer : inner;
-    Pen crease(rgb(orange ? 0xB7A392 : 0x605C5E),2.f);
-    crease.SetStartCap(LineCapRound);
-    crease.SetEndCap(LineCapRound);
-    crease.SetLineJoin(LineJoinRound);
-    g.DrawLines(&crease,inside.data()+(side<0 ? 4 : 1),steps-4);
+    g.FillPath(&fill,&coat);
+    skinPaint(g,outlineArt,pose,orange);
+    skinPaint(g,wristArt,pose,orange);
 }
 
-inline void draw(Graphics& g, const Game& game, const Motion& m,NoodleVisuals* noodles=nullptr) {
+inline void draw(Graphics& g, const Game& game, const Motion& m,NoodleVisuals* noodles=nullptr,const character::Skin& skin=character::active()) {
     if(noodles && !game.paused)noodles->update(m,game.potStaples);
     const TrayLayout layout(game.equipped);
     g.SetSmoothingMode(SmoothingModeAntiAlias);
@@ -1004,15 +998,15 @@ inline void draw(Graphics& g, const Game& game, const Motion& m,NoodleVisuals* n
     const auto backTrays=g.Save();
     g.TranslateTransform(faceX,240);g.ScaleTransform(.92f,.92f);g.TranslateTransform(-faceX,-218);
     drawTrays(true);g.Restore(backTrays);
-    const HeadSurface head(m);
+    const HeadSurface head(m,skin);
     GraphicsPath face;
     head.outline(face);
     const auto bracing=g.Save();
     const float brace=m.bracePulse();
     Matrix bodyPose;
-    bodyPose.Translate(faceX,282);
+    bodyPose.Translate(skin.points[character::seat].x,skin.points[character::seat].y);
     bodyPose.Scale(1.f+.022f*brace,1.f-.033f*brace);
-    bodyPose.Translate(-faceX,-282);
+    bodyPose.Translate(-skin.points[character::seat].x,-skin.points[character::seat].y);
     g.MultiplyTransform(&bodyPose);
     dressedCat(g,game.equipped & orangeCat,game.paused,head,face,game.equipped);
     g.Restore(bracing);
@@ -1067,7 +1061,11 @@ inline void draw(Graphics& g, const Game& game, const Motion& m,NoodleVisuals* n
     const float y=pose.center.y+28;
 
     const float shoulderShift=m.cat.lean.value*.25f;
-    PointF leftRoot{152+shoulderShift,148}, rightRoot{230+shoulderShift,148};
+    auto shoulder=[&](character::Anchor a){
+        const auto at=skin.points[a];
+        return PointF{faceX+(at.x-faceX)/.92f+shoulderShift,218.f+(at.y-240.f)/.92f};
+    };
+    PointF leftRoot=shoulder(character::shoulderL),rightRoot=shoulder(character::shoulderR);
     leftRoot.Y+=4.4f*brace;rightRoot.Y+=4.4f*brace;
     const float left=m.cat.leftReach.value, right=m.cat.rightReach.value;
     PointF rightGrip{246,182};
@@ -1104,8 +1102,8 @@ inline void draw(Graphics& g, const Game& game, const Motion& m,NoodleVisuals* n
     }
     auto arms=g.Save();
     g.SetClip(&face,CombineModeExclude);
-    paw(g,handle,leftRoot,-1,game.equipped & 8);
-    paw(g,rightGrip,rightRoot,1,game.equipped & 8);
+    paw(g,handle,leftRoot,-1,game.equipped & 8,skin);
+    paw(g,rightGrip,rightRoot,1,game.equipped & 8,skin);
     g.Restore(arms);
 
     rice(g,m,game,FoodLayer::exposed,noodles);

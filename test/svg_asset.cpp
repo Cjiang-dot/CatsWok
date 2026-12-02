@@ -1,5 +1,5 @@
 #include "core/svg_source.h"
-#include "catswok_svg_assets.inc"
+#include "catswok_characters.inc"
 #include <cstdio>
 #include <iterator>
 
@@ -16,7 +16,7 @@ int main(){
         if(a.name.substr(0,12)=="ingredients/")++ingredients;
         if(!a.count)return 2;
     }
-    if(ingredients!=33 || !compiled::find("characters/seated-body") ||
+    if(ingredients!=33 || !character::compiled::find("black-cat") ||
        !compiled::find("accessories/recovery-cone") || !compiled::find("woks/aged") ||
        !compiled::find("serving/foam-box") || !compiled::find("staples/wide-noodle") ||
        !compiled::find("effects/receipt-sparkle"))return 2;
@@ -32,11 +32,14 @@ int main(){
        parsed.layers[0].stroke!=0x123ABC || parsed.viewBox[2]!=8)return 2;
     const auto ellipse=svg_source::parse(sample("<ellipse cx='-1' cy='2' rx='3' ry='4' fill='#224466' fill-opacity='.85'/>"));
     if(ellipse.layers.size()!=1 || ellipse.layers[0].ellipse[2]!=3 || ellipse.layers[0].fillOpacity!=.85f)return 2;
+    const auto* black=character::compiled::find("black-cat");
+    const auto* coat=black->paints[character::armFillL];
     const auto* grain=compiled::find("staples/wok-rice");
     const auto* handle=compiled::find("woks/handle");
     const auto* aged=compiled::find("woks/aged");
-    if(!grain || grain->count!=2 || !handle || handle->count!=7 || !aged || aged->count!=7)return 2;
-    if(!aged->layers[5].miterJoin || grain->layers[1].strokeFor(true)!=0xFFF2D4 ||
+    if(!coat || coat->count!=1 || !grain || grain->count!=2 || !handle || handle->count!=7 || !aged || aged->count!=7)return 2;
+    if(!aged->layers[5].miterJoin || coat->layers[0].fillFor(false)!=0x1C181E ||
+       coat->layers[0].fillFor(true)!=0xF3E7D6 || grain->layers[1].strokeFor(true)!=0xFFF2D4 ||
        handle->layers[5].strokeFor(true)!=0xAC9C89 || handle->layers[6].ellipse[2]<=0 ||
        handle->layers[6].fillFor(true)!=handle->layers[6].fill)return 2;
     auto rejects=[](const std::string& svg){

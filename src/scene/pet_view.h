@@ -4,9 +4,32 @@
 
 namespace art {
 
-inline SceneLayout sceneLayout(const Game& game, const Motion& motion) {
+inline character::Bounds posedHeadBounds(const Motion& motion,const character::Skin& skin){
+    character::Bounds bounds;
+    const HeadSurface head(motion,skin);
+    const auto& ink=skin.paints[character::head]->layers[0];
+    const float brace=motion.bracePulse();
+    const auto seat=skin.points[character::seat];
+    character::includePath(bounds,ink,[&](float x,float y){
+        const auto p=head.artRim(x,y);
+        return character::Point{p.X+(p.X-seat.x)*.022f*brace,p.Y-(p.Y-seat.y)*.033f*brace};
+    },1.f+(ink.stroke==svg_asset::none?0.f:ink.width*.511f));
+    return bounds;
+}
+inline SceneLayout sceneLayout(const Game& game,const Motion& motion,const character::Skin& skin=character::active()){
     const double age = motion.now - motion.lastBox;
-    return sceneLayout(game, age >= 0 && age < receiptDuration);
+    const bool receipt=age>=0 && age<receiptDuration;
+    // The standard stage has a four-point top bleed for an ear flick at full tilt.
+    // Preserve that framing for every master. Beyond it, keep the complete posed
+    // outline and retain the extra space when the character returns to rest.
+    static const character::Skin* previous=nullptr;
+    static character::Bounds envelope;
+    if(previous!=&skin){previous=&skin;envelope=skin.window;}
+    const auto posed=posedHeadBounds(motion,skin);
+    envelope.left=std::min(envelope.left,posed.left);envelope.right=std::max(envelope.right,posed.right);
+    envelope.bottom=std::max(envelope.bottom,posed.bottom);
+    if(posed.top<(envelope.top==0?-4.f:envelope.top))envelope.top=posed.top;
+    return sceneLayout(game,receipt,envelope);
 }
 
 // The host supplies its drawing area and pointer in the same pixel or point units.
@@ -16,7 +39,7 @@ struct PetViewport {
 
     kitchen::Vec scenePoint(float x, float y) const {
         return {x * scene.width / std::max(1.f, width) - scene.offsetX,
-                y * scene.height / std::max(1.f, height)};
+                y * scene.height / std::max(1.f, height) - scene.offsetY};
     }
 
     kitchen::Vec gaze(float x, float y) const {
@@ -35,14 +58,14 @@ struct PetViewport {
         const float sx = width / scene.width, sy = height / scene.height;
         const auto state = g.Save();
         g.ScaleTransform(sx, sy);
-        g.TranslateTransform(float(scene.offsetX), 0);
+        g.TranslateTransform(float(scene.offsetX),float(scene.offsetY));
         art::draw(g, game, motion, &noodles);
         g.Restore(state);
         if (!game.displayed(hovered)) return;
 
         const auto tray = TrayLayout(game.equipped).trays[hovered];
         const float center = (scene.offsetX + faceX + (tray.center.x - faceX) * .92f) * sx;
-        const float top = (240 + (tray.center.y - 15 * tray.scale - 218) * .92f) * sy;
+        const float top = (scene.offsetY + 240 + (tray.center.y - 15 * tray.scale - 218) * .92f) * sy;
         std::wstring caption = catalog[hovered].name.wide();
         if (game.biasedIngredient(hovered)) {
             caption = game.preferredSlot >= 0 || game.focusedRegion >= 0
