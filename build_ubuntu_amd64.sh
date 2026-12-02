@@ -30,7 +30,7 @@ flags=(-std=c++17 -O2 -Isrc)
 flags+=("-I$work/generated")
 "$compiler" "${flags[@]}" -c "$work/generated/catswok_fonts.cpp" -o "$work/embedded_fonts.o"
 objects=("$work/embedded_fonts.o")
-for unit in core/i18n core/save core/save_location core/session platform/posix/save_file; do
+for unit in core/game core/i18n core/save core/save_location core/session platform/posix/save_file; do
     obj="$work/${unit##*/}.o"
     "$compiler" "${flags[@]}" -c "src/$unit.cpp" -o "$obj"
     objects+=("$obj")

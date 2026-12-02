@@ -78,12 +78,7 @@ bool Session::step(double now, const FrameInput& input) {
         }
         const int worked = int(std::lround(motion.heavyWorked * 1000));
         const int target = int(std::lround(motion.heavyTarget * 1000));
-        if (worked != game.heavyWorked || target != game.heavyTarget || game.heavyQualified != motion.heavyQualified()) {
-            game.heavyWorked = worked;
-            game.heavyTarget = target;
-            game.heavyQualified = motion.heavyQualified();
-            game.dirty = true;
-        }
+        game.setHeavyProgress(worked, target, motion.heavyQualified());
     }
     if (game.dirty && (served || now >= nextSave)) {
         game.save();

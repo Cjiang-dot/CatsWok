@@ -47,19 +47,7 @@ struct Game {
         return pool;
     }
     bool biasedIngredient(int id) const{return id>=0 && id<ingredientCount && biasPool()[id];}
-    int drawIngredient(){
-        const auto target=biasPool();int inside=0,outside=0;
-        for(int i=0;i<ingredientCount;++i)if(displayed(i)){if(target[i])++inside;else ++outside;}
-        const bool pickTarget=inside>0 && (outside==0 || std::bernoulli_distribution(biasChance/100.0)(random));
-        std::array<int,ingredientCount> weights{};int alternatives=0;
-        for(int i=0;i<ingredientCount;++i)if(displayed(i) && i!=batchKind)++alternatives;
-        for(int i=0;i<ingredientCount;++i)if(displayed(i)){
-            if(inside){if(target[i]==pickTarget)weights[i]=ingredientWeight(i);}
-            else if(i!=batchKind || !alternatives)weights[i]=ingredientWeight(i);
-        }
-        if(std::accumulate(weights.begin(),weights.end(),0)==0)return -1;
-        return std::discrete_distribution<int>(weights.begin(),weights.end())(random);
-    }
+    int drawIngredient();
     bool placeRegion(int r){
         bool any=false;for(int i=0;i<ingredientCount;++i)if(taste::regionFor(i)==r && (owned&ingredientBit(i))){equipped|=ingredientBit(i);any=true;}
         dirty|=any;return any;
@@ -117,46 +105,14 @@ struct Game {
         return stapleBit(std::discrete_distribution<int>(weights.begin(),weights.end())(random));
     }
     bool hasSauce() const {for(int k=0;k<ingredientCount;++k)if(isWet(k) && portions[k])return true;return false;}
-    int season(){
-        if(paused)return -1;
-        if(full())return -1;
-        if(hasSauce())stir(2);
-        if(remaining<=0 || !displayed(batchKind)){
-            batchKind=drawIngredient();
-            if(batchKind<0){remaining=0;return -1;}
-            remaining=std::uniform_int_distribution<int>(2,4)(random);
-        }
-        --remaining;if(portions[batchKind]==INT_MAX)return -1;
-        ++portions[batchKind];dirty=true;return batchKind;
-    }
+    int season();
     void stir(int amount){if(hasSauce()){blend=std::min(90,blend+amount);dirty=true;}}
     int requiredTosses() const {
         const auto amounts=std::accumulate(portions.begin(),portions.end(),0LL);
         return minimumTosses+int(std::min(5LL,amounts/48));
     }
-    bool advance(Action action,int completedHeavyMs=0){
-        if(paused)return false;dirty=true;
-        const bool finishedHeavy=action==Action::heavyToss,caught=action!=Action::key;
-        if(caught){if(tosses<INT_MAX)++tosses;stir(30);}
-        const int needed=requiredTosses(),tossProgress=(batchSize+needed-1)/needed;
-        if(progress<batchSize)progress+=caught?tossProgress:1;
-        if(!finishedHeavy && (progress<batchSize || !caught || tosses<needed)){progress=std::min(progress,batchSize);return false;}
-        const int duration=finishedHeavy?(completedHeavyMs>0?completedHeavyMs:heavyTarget):0;
-        lastSlot=taste::choose(portions,potStaples,finishedHeavy,focusedRegion,regionServings,preferredSlot);
-        progress=finishedHeavy?0:progress-batchSize;tosses=0;heavyWorked=heavyTarget=0;heavyQualified=false;
-        lastPortions=portions;lastStaples=potStaples;lastDish=dishFor(portions,potStaples);
-        discovery=regionServings[lastSlot]==0;
-        lastReward={};lastReward.base=taste::base(lastSlot);lastReward.region=lastSlot/7;lastReward.slot=lastSlot%7;
-        const auto fee=addOnFee(portions);lastReward.extras=fee.total();lastReward.amountTier=fee.tier;
-        lastReward.tier=std::min(heavyRewardTier(duration),panTier());lastReward.heavy=heavyRewardCoins[lastReward.tier];
-        lastReward.aroma=aromaBank;aromaBank=0;
-        if(discovery){lastReward.bonus=taste::bonus(lastSlot);regionFirst[lastSlot]=portions;regionStaples[lastSlot]=potStaples;}
-        if(regionServings[lastSlot]<INT_MAX)++regionServings[lastSlot];
-        if(discovery && regionDone(lastSlot/7)==7)lastReward.completedRegions=1u<<(lastSlot/7);
-        portions={};blend=0;potStaples=nextStaples();
-        coins=std::min(coins,std::numeric_limits<std::int64_t>::max()-lastReward.total())+lastReward.total();
-        return true;
-    }
+    bool advance(Action action, int completedHeavyMs = 0);
+    void setHeavyProgress(int workedMs, int targetMs, bool qualified);
     bool select(const Decoration& item){
         const bool remove=(equipped&item.mask)!=0;
         if(taste::giftRegion(item.mask)>=0 && !(owned&item.mask))return false;
@@ -197,4 +153,7 @@ struct Game {
     ItemMask owned=0,equipped=0;
     int progress=0,scale=100,x=INT_MIN,y=INT_MIN;
     bool paused=false,dirty=false;
+
+private:
+    void serve(Action action, int heavyDurationMs);
 };

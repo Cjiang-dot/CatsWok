@@ -23,7 +23,7 @@ cxx=(xcrun --sdk macosx clang++ -std=c++17 -O2 -arch arm64 -mmacosx-version-min=
 cxx+=("-I$work/generated")
 "$cxx[@]" -c "$work/generated/catswok_fonts.cpp" -o "$work/embedded_fonts.o"
 objects=("$work/embedded_fonts.o")
-for unit in core/i18n core/save core/save_location core/session platform/posix/save_file; do
+for unit in core/game core/i18n core/save core/save_location core/session platform/posix/save_file; do
     "$cxx[@]" -c "src/$unit.cpp" -o "$work/${unit:t}.o"
     objects+=("$work/${unit:t}.o")
 done
