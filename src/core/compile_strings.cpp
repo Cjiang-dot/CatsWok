@@ -5,6 +5,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include "svg_source.h"
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -272,13 +273,26 @@ static void generateFonts(const fs::path& font,const fs::path& license,const fs:
     out<<";\nconst Bytes sourceHanSans{data,sizeof(data)-1};\nconst wchar_t ofl[]=L"<<quoted(ofl)<<";\n}\n";
     out.close();
 }
+static void generateSvg(const fs::path& source,const fs::path& output) {
+    if(fs::file_size(source)>64*1024)throw std::runtime_error("SVG prototype assets are limited to 64 KiB");
+    std::ifstream file(source,std::ios::binary);
+    if(!file)throw std::runtime_error("could not open SVG asset: "+source.u8string());
+    const std::string svg{std::istreambuf_iterator<char>(file),std::istreambuf_iterator<char>()};
+    try {
+        const auto image=svg_source::parse(svg);
+        std::ofstream out(output/"catswok_steel_spatula.inc",std::ios::binary);
+        out.exceptions(std::ios::badbit|std::ios::failbit);
+        svg_source::emit(out,image);
+        out.close();
+    } catch(const std::exception& e){throw std::runtime_error(source.u8string()+": "+e.what());}
+}
 #ifdef _WIN32
 int wmain(int argc,wchar_t** argv) {
 #else
 int main(int argc,char** argv) {
 #endif
-    if(argc!=3 && argc!=5){std::cerr<<"Usage: compile_strings CATALOG_DIRECTORY OUTPUT_DIRECTORY [FONT_FILE OFL_FILE]\n";return 2;}
-    try {generate(argv[1],argv[2]);if(argc==5)generateFonts(argv[3],argv[4],argv[2]);}
+    if(argc!=3 && argc!=5 && argc!=6){std::cerr<<"Usage: compile_strings CATALOG_DIRECTORY OUTPUT_DIRECTORY [FONT_FILE OFL_FILE [STEEL_SPATULA_SVG]]\n";return 2;}
+    try {generate(argv[1],argv[2]);if(argc>=5)generateFonts(argv[3],argv[4],argv[2]);if(argc==6)generateSvg(argv[5],argv[2]);}
     catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
     return 0;
 }

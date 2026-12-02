@@ -49,8 +49,8 @@ try {
         & c++ -std=c++17 $source -o $generator
         if ($LASTEXITCODE -ne 0) { throw 'Could not build the host catalog compiler.' }
     }
-    & $generator (Join-Path $root 'strings') $generated (Join-Path $root 'arts/fonts/SourceHanSansCN-Regular.otf') (Join-Path $root 'licenses/SourceHanSans-OFL.txt')
-    if ($LASTEXITCODE -ne 0) { throw 'Could not compile the language catalogs.' }
+    & $generator (Join-Path $root 'strings') $generated (Join-Path $root 'arts/fonts/SourceHanSansCN-Regular.otf') (Join-Path $root 'licenses/SourceHanSans-OFL.txt') (Join-Path $root 'arts/svg/utensils/steel-spatula.svg')
+    if ($LASTEXITCODE -ne 0) { throw 'Could not compile the language catalogs and embedded assets.' }
     $flags = @('-std=c++17', '-O2', '-I', (Join-Path $root 'src'), '-I', $generated)
     $libs = @('-static', '-lgdiplus', '-lgdi32', '-lshell32', '-lole32', '-luuid')
     $objects = foreach ($unit in @('core/i18n', 'core/save', 'core/save_location', 'core/session', 'platform/windows/save_file')) {

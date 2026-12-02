@@ -2,6 +2,7 @@
 #include "core/messages.h"
 
 #include "drawing.h"
+#include "svg_asset.h"
 #include "core/head_projection.h"
 #include "layout.h"
 #include "noodle_shape.h"
@@ -579,6 +580,11 @@ inline void rice(Graphics& g,const Motion& m,const Game& game,FoodLayer layer,co
 }
 
 inline void spatula(Graphics& g,int appearance) {
+    if(appearance!=1 && appearance!=2){
+        constexpr auto& layers=svg_asset::steel_spatula::layers;
+        svg_asset::render(g,layers,std::size(layers));
+        return;
+    }
     const bool wood=appearance==1,wide=appearance==2;
     const auto state=g.Save();if(wide)g.ScaleTransform(1.18f,1.f);
     // A bent steel shank opens into the shoulders of a Chinese wok spatula.
@@ -594,7 +600,7 @@ inline void spatula(Graphics& g,int appearance) {
     blade.AddBezier(-25,49,-23,50,-22,49,-21,47);
     blade.AddLine(-21,47,-15,32);
     blade.AddBezier(-15,32,-13,26,-20,24,-25,23);
-    shape(g,blade,wide?0x8D9996:(wood?0xCF985E:0xC8D2D0),ink,3);
+    shape(g,blade,wide?0x8D9996:0xCF985E,ink,3);
     if(wood)curve(g,0xA67244,1.5f,{-43,29},{-37,27},{-34,35},{-28,33});
     line(g,wood?0xEBD5A0:0xF2F3E8,2.1f,-54,36,-25,44);
     curve(g,0x91A0A3,2,{-39,24},{-37,25},{-31,26},{-27,26});

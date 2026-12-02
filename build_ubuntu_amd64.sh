@@ -26,7 +26,7 @@ trap 'rm -rf "$work"' EXIT
 compiler=${CXX:-g++}
 flags=(-std=c++17 -O2 -Isrc)
 "$compiler" "${flags[@]}" src/core/compile_strings.cpp -o "$work/compile_strings"
-"$work/compile_strings" strings "$work/generated" arts/fonts/SourceHanSansCN-Regular.otf licenses/SourceHanSans-OFL.txt
+"$work/compile_strings" strings "$work/generated" arts/fonts/SourceHanSansCN-Regular.otf licenses/SourceHanSans-OFL.txt arts/svg/utensils/steel-spatula.svg
 flags+=("-I$work/generated")
 "$compiler" "${flags[@]}" -c "$work/generated/catswok_fonts.cpp" -o "$work/embedded_fonts.o"
 objects=("$work/embedded_fonts.o")
