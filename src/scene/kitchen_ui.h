@@ -122,12 +122,12 @@ struct UI {
         button(g,{width-145.f,614,115,26},msg::resetTo80.wide());
     }
     void paintSettings(Graphics& g,const Game& game,int width,int height){
-        const float fit=regionFit(height);const auto saved=g.Save();
+        const float fit=regionFit(height);const art::ScopedGraphicsState state(g);
         if(fit<1){g.TranslateTransform(width*(1-fit)/2,122*(1-fit));g.ScaleTransform(fit,fit);}
         const auto& input=game.controls;
         button(g,{25,130,135,30},msg::controls.wide(),settingsPage==0);
         button(g,{172,130,135,30},msg::favoriteOdds.wide(),settingsPage==1);
-        if(settingsPage==1){paintBiasSettings(g,game,width);g.Restore(saved);return;}
+        if(settingsPage==1){paintBiasSettings(g,game,width);return;}
         art::roundBox(g,0xFFFCF2,22,170,width-44.f,143,11);
         text(g,msg::howToToss.wide(),38,181,190,15,0x51443A,true,25);
         button(g,{40,215,190,33},msg::mouse.wide(),input.toss==TossControl::mouse);
@@ -153,12 +153,11 @@ struct UI {
         art::roundBox(g,0xEEE6D4,16,611,width-32.f,32,8);
         text(g,note.empty()?msg::testTossInstructions.wide():note,26,618,width-190.f,11.5f,0x7F705A,false,23);
         button(g,{width-145.f,614,115,26},msg::useDefaults.wide());
-        g.Restore(saved);
     }
     void paintRegions(Graphics& g,const Game& game,int width,int height){
-        const float fit=regionFit(height);const auto saved=g.Save();
+        const float fit=regionFit(height);const art::ScopedGraphicsState state(g);
         if(fit<1){g.TranslateTransform(width*(1-fit)/2,122*(1-fit));g.ScaleTransform(fit,fit);}
-        paintRegionCanvas(g,game,width,fit<1?650:height);g.Restore(saved);
+        paintRegionCanvas(g,game,width,fit<1?650:height);
     }
     void paintRegionCanvas(Graphics& g,const Game& game,int width,int height){
         const int r=game.regionPage,n=game.regionDone(r);const float nav=(width-40.f)/5;
@@ -188,14 +187,16 @@ struct UI {
             art::roundBox(g,unlocked?(preferred?0xF1E7C9:0xFFFCF2):0xDAD8D0,box.X,box.Y,box.Width,box.Height,9);
             if(preferred){Pen border(art::rgb(biasColor(game.biasChance)),1.8f);g.DrawRectangle(&border,box.X+2,box.Y+2,box.Width-4,box.Height-4);}
             const auto p=slotCenter(s,width,height);const float zoom=s>=5?.96f:(s==4?.76f:.69f);
-            auto save=g.Save();g.TranslateTransform(p.X,p.Y);g.ScaleTransform(zoom,zoom);
-            if(unlocked){const auto visual=taste::iconAmounts(id,game.regionFirst[id]);art::servedDish(g,&visual,nullptr,game.regionStaples[id],36);}
-            else{
-                static constexpr auto* locked=svg_asset::compiled::find("serving/locked-dish");
-                static_assert(locked,"locked dish SVG missing");
-                svg_asset::render(g,*locked);
+            {
+                const art::ScopedGraphicsState iconState(g);
+                g.TranslateTransform(p.X,p.Y);g.ScaleTransform(zoom,zoom);
+                if(unlocked){const auto visual=taste::iconAmounts(id,game.regionFirst[id]);art::servedDish(g,&visual,nullptr,game.regionStaples[id],36);}
+                else{
+                    static constexpr auto* locked=svg_asset::compiled::find("serving/locked-dish");
+                    static_assert(locked,"locked dish SVG missing");
+                    svg_asset::render(g,*locked);
+                }
             }
-            g.Restore(save);
             const float cell=s>=5?width*.30f:(width-48.f)/5-7;
             const float labelY=p.Y+(s>=5?36:28);
             text(g,unlocked?taste::dishes[id]:msg::locked.wide(),box.X+8,labelY,cell-16,unlocked?12.5f:12.f,unlocked?0x574735:0x807D72,true,20);
@@ -213,7 +214,8 @@ struct UI {
         button(g,{width-66.f,height-35.f,34,25},msg::nextPage.wide());
     }
     void icon(Graphics& g,const Game& game,const art::TrayLayout& layout,Entry entry,RectF bounds) const{
-        auto state=g.Save();g.SetClip(bounds,CombineModeIntersect);
+        const art::ScopedGraphicsState clip(g);
+        g.SetClip(bounds,CombineModeIntersect);
         const float cx=bounds.X+bounds.Width/2,cy=bounds.Y+bounds.Height/2;
         if(entry.kind==Kind::staple){
             Portions plain{};
@@ -252,11 +254,26 @@ struct UI {
                 art::dressedCat(g,(outfit&orangeCat)!=0,false,head,face,outfit);
             }
         }
-        g.Restore(state);
     }
-    void paint(Graphics& g,const Game& game,int width,int height){
-        const art::TrayLayout layout(game.equipped);
-        constrain(game,height);
+    void paint(Graphics& g, const Game& game, int width, int height) {
+        constrain(game, height);
+        paintHeader(g, game, width);
+        if (game.kitchenTab == 4) {
+            paintRegions(g, game, width, height);
+            return;
+        }
+        if (game.kitchenTab == 5) {
+            paintSettings(g, game, width, height);
+            return;
+        }
+        paintFilters(g, game, width);
+        const auto items = entries(game);
+        paintCards(g, game, width, height, items);
+        paintFooter(g, game, width, height, items.size());
+    }
+
+private:
+    void paintHeader(Graphics& g, const Game& game, int width) const {
         g.Clear(art::rgb(0xF7F1E3));g.SetSmoothingMode(SmoothingModeAntiAlias);
         g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
         text(g,msg::kitchenTitle.wide(),22,15,200,28,0x42382F,true,42);
@@ -272,8 +289,9 @@ struct UI {
             }
             button(g,{20+i*tabWidth,80,tabWidth-6,36},label,i==game.kitchenTab);
         }
-        if(game.kitchenTab==4){paintRegions(g,game,width,height);return;}
-        if(game.kitchenTab==5){paintSettings(g,game,width,height);return;}
+    }
+
+    void paintFilters(Graphics& g, const Game& game, int width) const {
         if(game.kitchenTab==0){
             constexpr i18n::Message labels[]={msg::oneAtATimeInOrder,msg::oneAtATimeAtRandom,msg::mixTogether};
             const float w=(width-40.f)/3;
@@ -296,8 +314,12 @@ struct UI {
             const float w=(width-40.f)/8;
             for(int i=0;i<8;++i)button(g,{20+i*w,130,w-5,36},labels[i],recipeFilter==(i==0?-1:(i==7?-2:i-1)));
         }
-        auto items=entries(game);
-        auto content=g.Save();g.SetClip(RectF(16,top(game)-1,width-32.f,height-48-top(game)+1));
+    }
+
+    void paintCards(Graphics& g, const Game& game, int width, int height, const std::vector<Entry>& items) const {
+        const art::TrayLayout layout(game.equipped);
+        const art::ScopedGraphicsState content(g);
+        g.SetClip(RectF(16,top(game)-1,width-32.f,height-48-top(game)+1));
         if(game.kitchenTab==2 && items.empty())text(g,msg::ingredientSearchEmpty.wide(),30,top(game)+35,width-60.f,15,0x8C7A64,false,35);
         for(int i=0;i<int(items.size());++i){
             auto r=card(game,i,width);if(r.Y+r.Height<top(game) || r.Y>height-48)continue;
@@ -342,12 +364,14 @@ struct UI {
                 }
             }else text(g,e.kind==Kind::staple?(on?msg::baseSelected.wide():msg::unselected.wide()):(on?msg::inUse.wide():msg::availableByDefault.wide()),r.X+123,r.Y+r.Height-30,170,12,on?0x728154:0xA2957F);
         }
-        g.Restore(content);
+    }
+
+    void paintFooter(Graphics& g, const Game& game, int width, int height, std::size_t itemCount) const {
         art::roundBox(g,0xEEE6D4,16,height-39.f,width-32.f,32,8);
         std::wstring footer=note;
         if(footer.empty()){
             if(game.kitchenTab==0)footer=msg::currentAndSelectedStaples.format(stapleText(game.potStaples), stapleText(game.selectedStaples));
-            else if(game.kitchenTab==2)footer=msg::searchResultCount.format(items.size());
+            else if(game.kitchenTab==2)footer=msg::searchResultCount.format(itemCount);
             else if(game.kitchenTab==4)footer=msg::activePreferenceHint.wide();
             else if(game.kitchenTab==3 && wardrobe==2)footer=msg::permanentWokStats.format(game.panTier(),capacityText(game),heavyRewardCoins[game.panTier()]);
             else if(game.kitchenTab==3 && wardrobe==3)footer=msg::permanentSpatulaStats.format(game.spatulaTier(), game.spatulaTier()==3?35:(game.spatulaTier()==2?20:0), (game.spatulaTier()-1)*15);
@@ -355,6 +379,8 @@ struct UI {
         }
         text(g,footer,26,height-32.f,width-52.f,11.5f,0x7F705A,false,24);
     }
+
+public:
     bool activate(Game& game,Entry e,bool star=false){
         note.clear();
         if(e.kind==Kind::staple){

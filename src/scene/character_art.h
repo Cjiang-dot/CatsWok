@@ -1,0 +1,412 @@
+#pragma once
+#include "art_primitives.h"
+#include "layout.h"
+#include "svg_asset.h"
+
+namespace art {
+// Per-character artwork is imported in scene coordinates. Accessories use the original
+// normalized head frame, and gameplay keeps its own eye line in core/head_projection.h.
+struct HeadSurface : kitchen::HeadProjection<PointF> {
+    using Projection=kitchen::HeadProjection<PointF>;
+    const character::Skin& skin;
+    float sx,syScale;
+    explicit HeadSurface(const Motion& m,const character::Skin& s=character::active())
+        :Projection(m),skin(s),sx(s.faceRadius.x/82.f),syScale(s.faceRadius.y/62.f){}
+    PointF fit(PointF p)const{
+        const auto o=skin.points[character::face];
+        return {p.X+(o.x-faceX)+(p.X-faceX)*(sx-1),p.Y+(o.y-eyeY)+(p.Y-eyeY)*(syScale-1)};
+    }
+    float restY(float y)const{
+        const float o=skin.points[character::face].y;
+        return y+(eyeY-o)+(y-o)*(1.f/syScale-1);
+    }
+    PointF place(float x,float y)const{return fit(Projection::place(x,y));}
+    PointF project(float x,float y,float z)const{return fit(Projection::project(x,y,z));}
+    PointF surface(float x,float y)const{return fit(Projection::surface(x,y));}
+    PointF artSurface(float x,float y)const{return surface((x-skin.points[character::face].x)/sx,restY(y));}
+    PointF earRim(float x,float y,bool left)const{
+        const float center=skin.points[character::face].x;
+        const auto root=skin.points[left?character::earBaseL:character::earBaseR];
+        const auto end=skin.points[left?character::earTipL:character::earTipR];
+        const float base=restY(root.y),tip=restY(end.y);
+        const float span=61.f*std::max(.15f,(base-tip)/(75.f-18.8f));
+        // Measure sideways ear tilt in the local rest frame. The face roundness
+        // stays independent of where an artist places either ear.
+        const float sideways=(end.x-root.x)/sx-(left?132.f-145.f:250.2f-237.f);
+        const float fromRoot=x-(faceX+(root.x-center)/sx);
+        const float axis=sideways*fromRoot/std::max(16.f,std::abs(base-tip));
+        return fit(Projection::rim(x,y,std::clamp((base+25.f-y+axis)/span,0.f,1.f)));
+    }
+    PointF rim(float x,float y)const{
+        const float center=skin.points[character::face].x;
+        const float divider=.5f*(skin.points[character::earBaseL].x+skin.points[character::earBaseR].x);
+        return earRim(x,y,x<faceX+(divider-center)/sx);
+    }
+    float restX(float x)const{
+        const float o=skin.points[character::face].x;
+        return x+(faceX-o)+(x-o)*(1.f/sx-1);
+    }
+    PointF artRim(float x,float y)const{
+        return rim(restX(x),restY(y));
+    }
+    void outline(GraphicsPath& path) const {
+        svg_asset::appendPath(path,skin.paints[character::head]->layers[0],[this](float x,float y){return artRim(x,y);});
+    }
+};
+template<class Map>
+inline void skinPaint(Graphics& g,const svg_asset::Asset* art,Map map,bool alternate=false,float opacity=1){
+    if(!art)return;
+    for(std::size_t i=0;i<art->count;++i){
+        auto layer=art->layers[i];layer.fill=layer.fillFor(alternate);layer.stroke=layer.strokeFor(alternate);
+        layer.fillOpacity*=opacity;layer.strokeOpacity*=opacity;
+        if(layer.ellipse[2]>0){
+            const auto& e=layer.ellipse;std::array<PointF,64> pts{};
+            for(std::size_t j=0;j<pts.size();++j){float a=float(j)*6.2831853f/pts.size();pts[j]=map(e[0]+e[2]*std::cos(a),e[1]+e[3]*std::sin(a));}
+            GraphicsPath path;path.AddPolygon(pts.data(),int(pts.size()));svg_asset::fillPath(g,path,layer);svg_asset::strokePath(g,path,layer);
+        }else{
+            GraphicsPath path;svg_asset::appendPath(path,layer,map);svg_asset::fillPath(g,path,layer);svg_asset::strokePath(g,path,layer);
+        }
+    }
+}
+inline void eye(Graphics& g,const HeadSurface& head,int side,bool paused){
+    using namespace character;
+    const auto& skin=head.skin;const auto& p=head.pose;const bool left=side<0;
+    const auto center=skin.points[left?eyeL:eyeR];const auto at=[&](float x,float y){return head.artSurface(x,y);};
+    const float lid=paused?1.f:p.closure,hunt=std::clamp(p.hunt.value,0.f,1.f);
+    if(head.straining && !paused){skinPaint(g,skin.paints[left?effortL:effortR],at);return;}
+    if(lid>.94f){skinPaint(g,skin.paints[left?closedL:closedR],at);return;}
+    static const auto circle=[]{
+        std::array<PointF,64> result{};
+        for(std::size_t i=0;i<result.size();++i){const float a=float(i)*6.2831853f/result.size();result[i]={std::cos(a),std::sin(a)};}
+        return result;
+    }();
+    const float localX=(center.x-skin.points[face].x)/head.sx,localY=head.restY(center.y);
+    for(Part slot:{left?rimL:rimR,left?irisL:irisR,left?pupilL:pupilR}){
+        const auto& l=skin.paints[slot]->layers[0];const auto& e=l.ellipse;
+        const bool pupil=slot==pupilL||slot==pupilR;
+        float px=(e[0]-center.x)/head.sx,py=(e[1]-center.y)/head.syScale;
+        float rx=e[2]/head.sx,ry=e[3]/head.syScale;
+        if(pupil){px+=p.eyesX.value*(3.4f-hunt);py+=p.eyesY.value*(2.6f-hunt);rx+=hunt*1.7f;ry+=hunt*1.7f;}
+        std::array<PointF,64> points;
+        for(std::size_t i=0;i<points.size();++i)points[i]=head.surface(localX+px+rx*circle[i].X,localY+(py+ry*circle[i].Y)*(1.f-lid*.94f));
+        if(l.fill!=svg_asset::none){
+            SolidBrush brush(rgb(l.fill,BYTE(255*l.fillOpacity)));g.FillPolygon(&brush,points.data(),int(points.size()));
+        }
+        if(l.stroke!=svg_asset::none){
+            GraphicsPath outline;outline.AddPolygon(points.data(),int(points.size()));svg_asset::strokePath(g,outline,l);
+        }
+    }
+}
+inline PointF tailPoint(const character::Skin& skin,const kitchen::CatPose& p,float x,float y,bool all){
+    const auto w=character::tailWeight(skin,{x,y},all);
+    return {x+w.x*(std::sin(p.tailPhase)*(7.f+p.hunt.value*3.f)),y+w.y*(std::sin(p.tailPhase*1.3f)*(4.f+p.hunt.value*2.f))};
+}
+inline void seatedBody(GraphicsPath& path,const kitchen::CatPose& p,const character::Skin& skin=character::active()){
+    svg_asset::appendPath(path,skin.paints[character::body]->layers[0],[&](float x,float y){return tailPoint(skin,p,x,y,false);});
+}
+inline void cat(Graphics& g,bool orange,bool paused,const HeadSurface& head,GraphicsPath& facePath){
+    const auto& skin=head.skin;const auto& bodyLayer=skin.paints[character::body]->layers[0];
+    const auto& headLayer=skin.paints[character::head]->layers[0];
+    GraphicsPath bodyPath;seatedBody(bodyPath,head.pose,skin);
+    auto coat=[&](GraphicsPath& path,const svg_asset::Layer& l){auto p=l;p.fill=l.fillFor(orange);svg_asset::fillPath(g,path,p);};
+    coat(bodyPath,bodyLayer);svg_asset::strokePath(g,bodyPath,bodyLayer,orange);
+    skinPaint(g,skin.paints[character::tailDetail],[&](float x,float y){return tailPoint(skin,head.pose,x,y,true);},orange);
+    skinPaint(g,skin.paints[character::bodyDetail],svg_asset::LocalPoint{},orange);
+    if(orange)skinPaint(g,skin.paints[character::bib],svg_asset::LocalPoint{},true);
+    coat(facePath,headLayer);
+    {
+        ScopedGraphicsState silhouette(g);
+        g.SetClip(&bodyPath,CombineModeExclude);
+        svg_asset::strokePath(g,facePath,headLayer,orange);
+    }
+    ScopedGraphicsState features(g);
+    g.SetClip(&facePath,CombineModeIntersect);
+    const auto rim=[&](float x,float y){return head.artRim(x,y);};
+    skinPaint(g,skin.paints[character::headDetail],rim,orange);
+    const bool leftEar=head.sy>0;
+    const auto attachment=skin.earHighlights[leftEar?0:1].position(head.pose.yaw.value);
+    skinPaint(g,skin.paints[leftEar?character::foldL:character::foldR],[&](float x,float y){
+        return head.earRim(head.restX(attachment.x+x),head.restY(attachment.y+y),leftEar);
+    },orange,(145.f/255)*std::abs(head.sy));
+    for(int side:{-1,1}){
+        eye(g,head,side,paused);
+        skinPaint(g,skin.paints[side<0?character::whiskersL:character::whiskersR],[&](float x,float y){return head.artSurface(x,y);},orange);
+    }
+}
+
+
+inline void pumpkin(Graphics& g,const HeadSurface& h){
+    ScopedGraphicsState seated(g);
+    g.TranslateTransform(-8*h.sr,8*h.cr);
+    // The silhouette is round in plan; its sewn ribs turn with the head.
+    auto dome=[&](float a,float lat){
+        float r=std::cos(lat);
+        return h.project(73*r*std::sin(a),73-48*std::sin(lat),49*r*std::cos(a));
+    };
+    static constexpr auto* asset=svg_asset::compiled::find("accessories/pumpkin-cap");
+    static_assert(asset && asset->count==3 && asset->layers[0].count==6,"pumpkin SVG rig mismatch");
+    constexpr float depth[][3]={{0,0,0},{3,0,0},{1,1,0},{0,2,0},{45,45,0}};
+    GraphicsPath cap;
+    svg_asset::appendPath(cap,asset->layers[0],[&](float x,float y,std::size_t c,std::size_t v){
+        const float z=depth[c][v];
+        return h.project(x*h.cy-z*h.sy,y,x*h.sy+z*h.cy);
+    });
+    svg_asset::fillPath(g,cap,asset->layers[0]);
+    {
+        ScopedGraphicsState clipped(g);
+        g.SetClip(&cap,CombineModeIntersect);
+        for(int i=-1;i<=1;++i){
+            float a=i*.83f;
+            float facing=std::clamp(std::cos(a+h.yaw)*3.f,0.f,1.f);
+            std::array<PointF,23> rib{};
+            for(size_t j=0;j<rib.size();++j)
+                rib[j]=dome(a,1.39f-1.58f*j/(rib.size()-1));
+            Pen seam(rgb(0xC77B46,BYTE(255*facing)),2.6f);g.DrawLines(&seam,rib.data(),int(rib.size()));
+        }
+    }
+    svg_asset::strokePath(g,cap,asset->layers[0]);
+    for(std::size_t i=1;i<asset->count;++i){
+        GraphicsPath stem;
+        svg_asset::appendPath(stem,asset->layers[i],[&](float x,float y,std::size_t c,std::size_t){
+            auto p=h.project(x,y,c==0?2.f:-3.f);
+            return i==2?PointF(p.X-1,p.Y-(c==0?1.f:0.f)):p;
+        });
+        svg_asset::strokePath(g,stem,asset->layers[i]);
+    }
+}
+
+inline void fishBack(Graphics& g,const HeadSurface& h){
+    static constexpr auto* asset=svg_asset::compiled::find("accessories/fish-hood-back");
+    static_assert(asset && asset->count==3 && asset->layers[0].count==6 &&
+        asset->layers[1].count==2 && asset->layers[2].count==7,"fish SVG rig mismatch");
+    constexpr float tail[][3]={{-13,0,0},{-15,-20,-22},{-25,-19,-17},{-15,-19,-19},{-15,-10,-10}};
+    constexpr float seam[][3]={{-9,0,0},{-12,-16,-19}};
+    constexpr float body[][3]={{3,0,0},{6,-5,-7},{-12,-12,-10},{-8,-5,-2},{22,21,13},{14,6,3}};
+    const float sway=std::clamp(-h.pose.yaw.velocity*2.4f+h.pose.pitch.velocity,-9.f,9.f);
+    svg_asset::renderProjected(g,*asset,[&](std::size_t layer,std::size_t c,std::size_t v,float x,float y){
+        if((layer==0 && ((c==1 && v>0) || c==2 || c==3 || (c==4 && v==0))) ||
+           (layer==1 && c==1 && v>0))y+=sway;
+        return h.project(x,y,layer==0?tail[c][v]:(layer==1?seam[c][v]:body[c][v]));
+    });
+}
+
+// Round stuffed snout. Its eye and gill sit on the curved surface, including
+// when the head turns far enough for the cat's nearer ear to hide the snout.
+inline void fishSnout(Graphics& g,const HeadSurface& h,bool front){
+    static constexpr auto* asset=svg_asset::compiled::find("accessories/fish-snout");
+    static_assert(asset && asset->count==5,"fish snout SVG layer mismatch");
+    const auto* layers=asset->layers;
+    const float radius=layers[0].ellipse[2],ry=layers[0].ellipse[3];
+    const float cx=layers[0].ellipse[0],cy=layers[0].ellipse[1];
+    auto center=h.project(cx,cy,18);
+    const float noseX=radius*h.sx,noseY=ry*h.syScale,inkY=radius*h.syScale;
+    float depth=18*h.cy+84*h.sy;
+    if(front && depth<=-radius)return;
+    ScopedGraphicsState state(g);
+    if(front && depth<0){
+        float visible=std::sqrt(std::max(0.f,1-depth*depth/(radius*radius)));
+        GraphicsPath nearCap;nearCap.AddArc(center.X-noseX*visible,center.Y-inkY*visible,
+                                           2*noseX*visible,2*inkY*visible,0,360);nearCap.CloseFigure();
+        g.SetClip(&nearCap,CombineModeIntersect);
+    }
+    oval(g,layers[0].fill,center.X-noseX,center.Y-noseY,2*noseX,2*noseY);
+    // Carry the outer ink around the nose only; the cheek flows into the hood.
+    // The round piping follows the stuffed muzzle radius around the shorter oval face patch.
+    GraphicsPath nose;nose.AddArc(center.X-noseX,center.Y-inkY,2*noseX,2*inkY,83.f,192.f);
+    Pen noseInk(rgb(furOutline),2.3f);g.DrawPath(&noseInk,&nose);
+    auto patch=[&](float angle,float y,float offset){
+        float r=std::sqrt(std::max(0.f,1-y*y/(ry*ry)))*(radius+offset);
+        return h.project(cx+r*std::sin(angle),cy+y,18+r*std::cos(angle));
+    };
+    // A painted disk foreshortens with its local surface normal.
+    auto disk=[&](const svg_asset::Layer& layer,float inset){
+        std::array<PointF,36> ring{};
+        for(size_t i=0;i<ring.size();++i){
+            float t=i*6.2831853f/ring.size();
+            ring[i]=patch(layer.ellipse[0]+layer.ellipse[2]*std::cos(t),layer.ellipse[1]+layer.ellipse[3]*std::sin(t),inset);
+        }
+        SolidBrush fill(rgb(layer.fill));g.FillPolygon(&fill,ring.data(),int(ring.size()));
+    };
+    disk(layers[1],.3f);disk(layers[2],.5f);disk(layers[3],.75f);
+    svg_asset::renderProjected(g,{asset->name,layers+4,1},[&](std::size_t,std::size_t,std::size_t,float a,float y){
+        return patch(a,y,0);
+    });
+}
+
+inline void fishBand(Graphics& g,const HeadSurface& h,bool front){
+    static constexpr auto* asset=svg_asset::compiled::find("accessories/fish-band");
+    static_assert(asset && asset->count==4,"fish band SVG layer mismatch");
+    const auto* layers=asset->layers;
+    // Sweep the padded brow around an elliptical cross-section. The tangent
+    // longitudes move as the skull turns; stitched scales stay on the fabric.
+    auto fabric=[&](float a,float height,float padding){
+        float c=std::cos(a);
+        return h.project((85+padding)*std::sin(a),73-20*c+height,(64+padding)*c);
+    };
+    // On the far side, the ear covers the end of the band as it goes behind the skull.
+    float tangent=std::atan2(85*h.cy,64*h.sy);
+    float first=std::max(-1.93f,tangent-3.14159265f),last=std::min(1.86f,tangent);
+    if(front){
+        float phase=std::atan2(85*h.sy,64*h.cy);
+        float limit=std::acos(12.f/std::hypot(85*h.sy,64*h.cy));
+        first=std::max(first,-limit-phase);last=std::min(last,limit-phase);
+    }
+    constexpr int samples=47;
+    std::array<PointF,2*samples> outline{};
+    std::array<PointF,samples> hem{};
+    for(int i=0;i<samples;++i){
+        float a=first+(last-first)*i/(samples-1);
+        float c=std::cos(a),taper=1-.56f*std::clamp((a-1.12f)/.66f,0.f,1.f);
+        outline[i]=fabric(a,(-10-3*c)*taper,-4*taper);
+        hem[i]=fabric(a,(9+3*c)*taper,5*taper);
+        outline[2*samples-1-i]=hem[i];
+    }
+    GraphicsPath band;band.AddPolygon(outline.data(),int(outline.size()));
+    svg_asset::fillPath(g,band,layers[0]);
+    Pen piping(rgb(layers[1].stroke),layers[1].width);g.DrawLines(&piping,outline.data(),samples);
+    Pen hemThread(rgb(layers[2].stroke),layers[2].width);g.DrawLines(&hemThread,hem.data(),samples);
+    ScopedGraphicsState state(g);
+    g.SetClip(&band,CombineModeIntersect);
+    for(int i=-3;i<=3;++i){
+        float a=i*.30f;
+        if(a<first || a>last)continue;
+        svg_asset::renderProjected(g,{asset->name,layers+3,1},[&](std::size_t,std::size_t,std::size_t,float u,float y){
+            return fabric(a+u,y,3);
+        });
+    }
+}
+
+inline constexpr auto* coneAsset=svg_asset::compiled::find("accessories/recovery-cone");
+static_assert(coneAsset && coneAsset->count==7,"recovery cone SVG layer mismatch");
+struct ConeRings {
+    static constexpr int count=64;
+    std::array<PointF,count> lip{},neck{};
+    explicit ConeRings(const HeadSurface& h){
+        // Use the same cheek tangent, jaw extension, and head roll as the face.
+        float width=std::hypot(h.cy,72.f/82.f*h.sy);
+        float jaw=22.f*std::max(0.f,h.sp);
+        for(int i=0;i<count;++i){
+            float a=i*6.2831853f/count,c=std::cos(a),s=std::sin(a);
+            const auto& top=coneAsset->layers[0].ellipse;const auto& bottom=coneAsset->layers[1].ellipse;
+            lip[i]=h.place(top[2]*width*c+5*h.sy,top[1]-eyeY+top[3]*s+jaw+4*h.sp*s-4*h.sy*c);
+            neck[i]=h.place(bottom[2]*width*c-4*h.sy,bottom[1]-eyeY+bottom[3]*s+jaw-2*h.sy*c);
+        }
+    }
+};
+
+inline void coneWall(Graphics& g,const ConeRings& rings,bool front){
+    constexpr int count=ConeRings::count;
+    const auto& lip=rings.lip;const auto& neck=rings.neck;
+    std::array<bool,count> isFront{};
+    for(int i=0;i<count;++i){
+        isFront[i]=lip[(i+1)%count].X<lip[i].X;
+    }
+    // Fill a whole continuous arc in one pass so the translucent shell has no seams.
+    for(int i=0;i<count;++i){
+        bool nearArc=isFront[i];
+        if(isFront[(i+count-1)%count]==nearArc || (front && !nearArc))continue;
+        std::array<PointF,count+1> outer{},inner{};
+        int n=0,j=i;
+        do{
+            outer[n]=lip[j];inner[n]=neck[j];++n;j=(j+1)%count;
+        }while(j!=i && isFront[j]==nearArc);
+        outer[n]=lip[j];inner[n]=neck[j];++n;
+        GraphicsPath wall;wall.AddLines(outer.data(),n);
+        std::reverse(inner.begin(),inner.begin()+n);wall.AddLines(inner.data(),n);wall.CloseFigure();
+        GraphicsPath opening;opening.AddPolygon(lip.data(),count);
+        {
+            ScopedGraphicsState shell(g);
+            if(front)g.SetClip(&opening,CombineModeExclude);
+            const auto& plastic=coneAsset->layers[front?1:0];
+            if(!front && nearArc)g.SetClip(&opening,CombineModeIntersect);
+            svg_asset::fillPath(g,wall,plastic);
+            if(!front && nearArc)continue;
+            Pen binding(rgb(coneAsset->layers[4].stroke),coneAsset->layers[4].width);g.DrawLines(&binding,inner.data(),n);
+            if(front){
+                // Two pearl snaps on the overlapping strip of plastic.
+                int k=n/3;
+                auto a=outer[k],b=inner[n-1-k];
+                for(float t:{.35f,.67f}){
+                    float x=a.X+(b.X-a.X)*t,y=a.Y+(b.Y-a.Y)*t;
+                    ScopedGraphicsState snap(g);
+                    g.TranslateTransform(x,y);
+                    svg_asset::render(g,{coneAsset->name,coneAsset->layers+2,2});
+                }
+            }
+        }
+        const auto& trimStyle=coneAsset->layers[front?6:5];
+        Pen trim(rgb(trimStyle.stroke),trimStyle.width);
+        trim.SetStartCap(LineCapRound);trim.SetEndCap(LineCapRound);
+        g.DrawLines(&trim,outer.data(),n);
+    }
+}
+
+
+inline void regionalHood(Graphics& g,const HeadSurface& h,ItemMask item){
+    static constexpr auto* scallion=svg_asset::compiled::find("accessories/scallion-hood");
+    static constexpr auto* chili=svg_asset::compiled::find("accessories/chili-crown");
+    static constexpr auto* crab=svg_asset::compiled::find("accessories/crab-crown");
+    static_assert(scallion && chili && crab,"regional accessory SVG missing");
+    const auto* asset=item&scallionHood?scallion:(item&chiliCrown?chili:(item&crabCrown?crab:nullptr));
+    if(!asset)return;
+    svg_asset::renderProjected(g,*asset,[&](std::size_t layer,std::size_t,std::size_t,float x,float y){
+        const float depth=asset==chili && layer==1?25.f:asset==crab && layer+1==asset->count?27.f:22.f;
+        return h.project(x,y,depth);
+    });
+}
+inline void dressedCat(Graphics& g,bool orange,bool paused,const HeadSurface& h,GraphicsPath& face,ItemMask item){
+    if(item&recoveryCone){
+        const ConeRings rings(h);
+        coneWall(g,rings,false);cat(g,orange,paused,h,face);coneWall(g,rings,true);
+        return;
+    }
+    if(item&fishHood){fishBack(g,h);fishBand(g,h,false);fishSnout(g,h,false);}
+    cat(g,orange,paused,h,face);
+    if(item&fishHood){fishBand(g,h,true);fishSnout(g,h,true);}
+    else if(item&pumpkinHat)pumpkin(g,h);
+    regionalHood(g,h,item);
+}
+
+inline void paw(Graphics& g, PointF grip, PointF shoulder, int side, bool orange,const character::Skin& skin=character::active()) {
+    const auto& material=skin.paints[side<0?character::armFillL:character::armFillR]->layers[0];
+    const auto* outlineArt=skin.paints[side<0?character::armInkL:character::armInkR];
+    const auto* wristArt=skin.paints[side<0?character::wristL:character::wristR];
+    const float dx=grip.X-shoulder.X,dy=grip.Y-shoulder.Y;
+    const float distance=std::hypot(dx,dy);
+    float slack=std::clamp((82.f-distance)/50.f,0.f,1.f);
+    slack=slack*slack*(3.f-2.f*slack);
+    const float bend=slack*std::min(24.f,distance*.42f)/std::max(1.f,distance);
+    const PointF elbow{shoulder.X+dx*.53f+dy*bend,shoulder.Y+dy*.53f-dx*bend+3.f};
+
+    // Bind the SVG's x=0 shoulder and x=60 grip to the moving arm.
+    // Control handles beyond either joint follow its tangent to round the caps.
+    auto pose=[&](float x,float y){
+        const float t=std::clamp(x/60.f,0.f,1.f),u=1.f-t;
+        const PointF center{u*u*shoulder.X+2*u*t*elbow.X+t*t*grip.X,
+                            u*u*shoulder.Y+2*u*t*elbow.Y+t*t*grip.Y};
+        const float tx=u*(elbow.X-shoulder.X)+t*(grip.X-elbow.X);
+        const float ty=u*(elbow.Y-shoulder.Y)+t*(grip.Y-elbow.Y);
+        const float norm=std::max(.01f,std::hypot(tx,ty));
+        const PointF tangent{tx/norm,ty/norm};
+        const float beyond=x-std::clamp(x,0.f,60.f);
+        const PointF surface{center.X-tangent.Y*y,center.Y+tangent.X*y};
+        return surface+PointF(tangent.X*beyond,tangent.Y*beyond);
+    };
+    GraphicsPath coat;
+    svg_asset::appendPath(coat,material,pose);
+
+    // Blend the moving shoulder into its body over nine drawing units.
+    const float invLength=1.f/std::max(1.f,distance);
+    PointF padding{20.f*dx*invLength,20.f*dy*invLength};
+    const unsigned color=material.fillFor(orange);
+    const Color clear=rgb(color,0),solid=rgb(color,BYTE(255*material.fillOpacity));
+    LinearGradientBrush fill(shoulder-padding,grip+padding,clear,solid);
+    Color colors[]={clear,clear,solid,solid};
+    const float span=distance+40.f;
+    REAL stops[]={0,20.f/span,29.f/span,1};
+    fill.SetInterpolationColors(colors,stops,4);
+    g.FillPath(&fill,&coat);
+    skinPaint(g,outlineArt,pose,orange);
+    skinPaint(g,wristArt,pose,orange);
+}
+}

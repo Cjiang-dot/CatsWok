@@ -1,5 +1,18 @@
 #pragma once
-inline unsigned riceTint(unsigned,unsigned,float);
+#include "art_primitives.h"
+#include "noodle_shape.h"
+#include "svg_asset.h"
+
+namespace art {
+inline unsigned riceTint(unsigned a,unsigned b,float t){
+    unsigned result=0;
+    for(unsigned shift:{0u,8u,16u}){
+        float x=float((a>>shift)&255),y=float((b>>shift)&255);
+        result|=unsigned(x+(y-x)*t)<<shift;
+    }
+    return result;
+}
+
 inline unsigned foodTint(unsigned base,const Portions& p,float blend){
     const float brown=std::min(.63f,float(std::log1p(double(p[darkSoy])))*.20f+
         float(std::log1p(double(p[soybeanPaste])))*.12f+float(std::log1p(double(p[oyster])))*.10f);
@@ -66,7 +79,8 @@ inline void softNoodle(Graphics& g,int kind,unsigned seed,const Portions& p,floa
     }
 }
 inline void stapleMorsel(Graphics& g,int kind,float x,float y,float size,float angle,const Portions& p,float blend,BYTE alpha=255,unsigned seed=0,NoodleFlex flex={}){
-    auto state=g.Save();g.TranslateTransform(x,y);g.RotateTransform(angle);g.ScaleTransform(size,size);
+    ScopedGraphicsState state(g);
+    g.TranslateTransform(x,y);g.RotateTransform(angle);g.ScaleTransform(size,size);
     const float soyStain=p[soy]?std::min(.4f,float(std::log1p(double(p[soy])))*.11f):0;
     const unsigned ivory=riceTint(0xFFF0C9,0xD2A16A,soyStain);
     using svg_asset::compiled::find;
@@ -83,5 +97,5 @@ inline void stapleMorsel(Graphics& g,int kind,float x,float y,float size,float a
             return foodTint(c,p,blend);
         });
     }
-    g.Restore(state);
+}
 }
