@@ -15,38 +15,54 @@ inline void noodlePath(GraphicsPath& path,const NoodleCurve& points){
         path.AddBezier(a.x,a.y,c.x,c.y,d.x,d.y,b.x,b.y);
     }
 }
-inline void softNoodle(Graphics& g,int kind,unsigned seed,const Portions& p,float blend,unsigned ivory,BYTE alpha,NoodleFlex flex){
-    using svg_asset::compiled::find;
-    static constexpr auto* thin=find("staples/rice-noodle");
-    static constexpr auto* wide=find("staples/wide-noodle");
-    static_assert(thin && wide && thin->count==2 && wide->count==2,"noodle style SVG missing");
+inline void softNoodle(Graphics& g,int kind,unsigned seed,const Portions& p,float blend,float soyStain,BYTE alpha,NoodleFlex flex){
+    constexpr int last=int(NoodleCurve{}.size())-1;
+    const float span=noodleRestLength(kind);
+    auto station=[&](int i){return (i-last/2)*span/last;};
+    auto stained=[&](unsigned color){return riceTint(color,0xD2A16A,soyStain);};
     if(kind==riceNoodles){
         for(unsigned n=0;n<3;++n){
-            auto points=noodleCurve(kind,seed*3+n,flex);
-            for(auto& point:points){point.y+=(float(n)-1)*1.3f;point.x+=(float(n)-1)*.7f;}
-            GraphicsPath path;noodlePath(path,points);
-            Pen shadow(rgb(foodTint(thin->layers[0].stroke,p,blend),alpha),thin->layers[0].width),
-                light(rgb(foodTint(ivory,p,blend),alpha),thin->layers[1].width);
-            shadow.SetStartCap(LineCapRound);shadow.SetEndCap(LineCapRound);
-            light.SetStartCap(LineCapRound);light.SetEndCap(LineCapRound);
-            g.DrawPath(&shadow,&path);g.DrawPath(&light,&path);
+            const auto spine=noodleCurve(kind,seed*3+n,flex);
+            for(int pass=0;pass<2;++pass){
+                const auto& rail=thinNoodleArt->layers[2*n+pass];
+                const float strandX=rail.commands[last/2].p[0];
+                NoodleCurve points;
+                for(int i=0;i<=last;++i){
+                    const auto& vertex=rail.commands[i].p;
+                    // Keep the strand's subpixel spacing separate from edits along its length.
+                    const float offset=vertex[0]-(station(i)+strandX);
+                    points[i]=spine[i]+kitchen::Vec{strandX+offset,vertex[1]};
+                }
+                GraphicsPath path;noodlePath(path,points);
+                const auto color=pass?stained(rail.stroke):rail.stroke;
+                Pen pen(rgb(foodTint(color,p,blend),BYTE(alpha*rail.strokeOpacity)),rail.width);
+                pen.SetStartCap(LineCapRound);pen.SetEndCap(LineCapRound);
+                g.DrawPath(&pen,&path);
+            }
         }
     }else{
+        const auto& band=wideNoodleArt->layers[0];
+        const auto& gloss=wideNoodleArt->layers[1];
         const auto points=noodleCurve(kind,seed,flex);NoodleCurve left{},right{},shine{};
-        for(int i=0;i<13;++i){
-            const auto tangent=points[std::min(12,i+1)]-points[std::max(0,i-1)];
-            const auto normal=kitchen::Vec{-tangent.y,tangent.x}*(1.f/std::max(.01f,tangent.length()));
-            const float width=2.45f*(.84f+.16f*std::sin(i*.5f+seed*.7f));
-            left[i]=points[i]+normal*width;right[12-i]=points[i]-normal*width;
-            shine[i]=points[i]+normal*(width*.45f);
+        for(int i=0;i<=last;++i){
+            const auto tangent=points[std::min(last,i+1)]-points[std::max(0,i-1)];
+            const auto along=tangent*(1.f/std::max(.01f,tangent.length()));
+            const kitchen::Vec normal{-along.y,along.x};
+            const float ripple=.84f+.16f*std::sin(i*.5f+seed*.7f);
+            auto warp=[&](const svg_asset::Command& vertex){
+                return points[i]+along*(vertex.p[0]-station(i))+normal*(vertex.p[1]*ripple);
+            };
+            left[i]=warp(band.commands[i]);
+            right[last-i]=warp(band.commands[2*last+1-i]);
+            shine[i]=warp(gloss.commands[i]);
         }
         GraphicsPath ribbon;noodlePath(ribbon,left);
-        ribbon.AddLine(left[12].x,left[12].y,right[0].x,right[0].y);noodlePath(ribbon,right);
-        ribbon.CloseFigure();SolidBrush fill(rgb(foodTint(ivory,p,blend),alpha));
-        Pen edge(rgb(foodTint(wide->layers[0].stroke,p,blend),alpha),wide->layers[0].width);edge.SetLineJoin(LineJoinRound);
+        ribbon.AddLine(left.back().x,left.back().y,right.front().x,right.front().y);noodlePath(ribbon,right);
+        ribbon.CloseFigure();SolidBrush fill(rgb(foodTint(stained(band.fill),p,blend),BYTE(alpha*band.fillOpacity)));
+        Pen edge(rgb(foodTint(band.stroke,p,blend),BYTE(alpha*band.strokeOpacity)),band.width);edge.SetLineJoin(LineJoinRound);
         g.FillPath(&fill,&ribbon);g.DrawPath(&edge,&ribbon);
         GraphicsPath highlight;noodlePath(highlight,shine);
-        Pen light(rgb(foodTint(wide->layers[1].stroke,p,blend),alpha),wide->layers[1].width);g.DrawPath(&light,&highlight);
+        Pen light(rgb(foodTint(gloss.stroke,p,blend),BYTE(alpha*gloss.strokeOpacity)),gloss.width);g.DrawPath(&light,&highlight);
     }
 }
 inline void stapleMorsel(Graphics& g,int kind,float x,float y,float size,float angle,const Portions& p,float blend,BYTE alpha=255,unsigned seed=0,NoodleFlex flex={}){
@@ -59,7 +75,7 @@ inline void stapleMorsel(Graphics& g,int kind,float x,float y,float size,float a
     static constexpr auto* cakes=find("staples/rice-cake");
     static constexpr auto* cakesFlat=find("staples/pancake");
     static_assert(grain && instant && cakes && cakesFlat,"staple SVG missing");
-    if(kind==riceNoodles || kind==wideNoodles)softNoodle(g,kind,seed,p,blend,ivory,alpha,flex);
+    if(kind==riceNoodles || kind==wideNoodles)softNoodle(g,kind,seed,p,blend,soyStain,alpha,flex);
     else if(const auto* base=kind==rice?grain:kind==instantNoodles?instant:kind==riceCake?cakes:kind==pancake?cakesFlat:nullptr){
         svg_asset::renderPaint(g,*base,alpha,[&](std::size_t i,unsigned c){
             if(kind==pancake && i>=2)return c; // toasted spots have a fixed palette

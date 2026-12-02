@@ -1,7 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="104 180 172 112">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="104 180 188 112">
   <path d="M 109 218 C 109 200.3264 145.25 186 190 186 C 234.75 186 271 200.3264 271 218 C 271 235.6736 234.75 250 190 250 C 145.25 250 109 235.6736 109 218 Z" fill="#41484A"/>
   <path d="M 271 218 C 271 235.6736 234.75 250 190 250 C 145.25 250 109 235.6736 109 218 C 118 198.8 160 197.52 190 197.52 C 230 197.52 264 206.8 271 218 Z" fill="#2C3537"/>
   <path d="M 271 218 C 271 235.6736 234.75 250 190 250 C 145.25 250 109 235.6736 109 218 C 123 226 164 214.48 190 214.48 C 228 214.48 258 223.76 271 218 Z" fill="#20292B"/>
   <path d="M 271 218 C 271 235.6736 234.75 250 190 250 C 145.25 250 109 235.6736 109 218 C 111 251 146 285 190 285 C 234 285 269 251 271 218 Z" fill="#353C3D" stroke="#181719" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M 271 218 C 271 235.6736 234.75 250 190 250 C 145.25 250 109 235.6736 109 218" fill="none" stroke="#BBC5C5" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 265 207 C 284 191 286 220 268 229" fill="none" stroke="#181719" stroke-width="7" stroke-linecap="round" stroke-linejoin="miter"/>
+  <path d="M 269 207 C 280 199 282 216 272 223" fill="none" stroke="#777566" stroke-width="2" stroke-linecap="round" stroke-linejoin="miter"/>
 </svg>

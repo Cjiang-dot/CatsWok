@@ -342,7 +342,7 @@ inline const svg_asset::Asset& wokStyle(int appearance){
     static constexpr auto* iron=svg_asset::compiled::find("woks/iron");
     static constexpr auto* cream=svg_asset::compiled::find("woks/cream");
     static constexpr auto* aged=svg_asset::compiled::find("woks/aged");
-    static_assert(iron && cream && aged && iron->count==5 && cream->count==5 && aged->count==5,"wok SVG layer mismatch");
+    static_assert(iron && cream && aged && iron->count==5 && cream->count==5 && aged->count==7,"wok SVG layer mismatch");
     return *(appearance==1?cream:(appearance==2?aged:iron));
 }
 struct Bowl {
@@ -382,11 +382,18 @@ inline void projectWokPath(GraphicsPath& path,const Bowl& bowl,const svg_asset::
 inline void wokInterior(Graphics& g,const Bowl& bowl,int appearance) {
     const bool cream=appearance==1,aged=appearance==2;
     const auto& skin=wokStyle(appearance);
-    const auto end=bowl.handlePoint(1.70f), collar=bowl.handlePoint(1.18f), socket=bowl.handlePoint(1.f);
-    line(g,ink,12,collar.X,collar.Y,socket.X,socket.Y);
-    line(g,0x8A9699,6,collar.X,collar.Y,socket.X,socket.Y);
-    line(g,ink,16,end.X,end.Y,collar.X,collar.Y);
-    line(g,0xCE9764,10,end.X,end.Y,collar.X,collar.Y);
+    static constexpr auto* handle=svg_asset::compiled::find("woks/handle");
+    static_assert(handle && handle->count==7,"wok handle SVG needs the grip, collar, and rivet");
+    // The drawing's origin sits on the rim. Its longitudinal units are
+    // hundredths of the bowl radius, so the grip follows the same pitch as the paw.
+    auto drawHandle=[&](std::size_t first,std::size_t count){
+        svg_asset::render(g,{handle->name,handle->layers+first,count},255,[&](float x,float y){
+            auto point=bowl.handlePoint((100.f-x)/100.f);
+            point.Y+=y;
+            return point;
+        },cream);
+    };
+    drawHandle(0,4);
     GraphicsPath rim;projectWokPath(rim,bowl,skin.layers[0]);
     const float back=218-bowl.rimHeight;
     svg_asset::fillPath(g,rim,skin.layers[0]);
@@ -401,11 +408,8 @@ inline void wokInterior(Graphics& g,const Bowl& bowl,int appearance) {
 
     Pen border(rgb(ink),4);g.DrawPath(&border,&rim);
     // Lap the metal fitting over the rim so the joint remains visible at every pitch.
-    const auto neck=bowl.handlePoint(1.06f), tab=bowl.handlePoint(.94f), pin=bowl.handlePoint(.965f);
-    line(g,ink,9,neck.X,neck.Y,tab.X,tab.Y);
-    line(g,cream?0xAC9C89:0x869499,5.5f,neck.X,neck.Y,tab.X,tab.Y);
-    oval(g,0xE0E2D7,pin.X-1.4f,pin.Y-1.4f,2.8f,2.8f);
-    if(aged){curve(g,ink,7,{265,207},{284,191},{286,220},{268,229});curve(g,0x777566,2,{269,207},{280,199},{282,216},{272,223});}
+    drawHandle(4,3);
+    if(aged)svg_asset::render(g,{skin.name,skin.layers+5,2});
 }
 
 inline void wokFront(Graphics& g,const Bowl& bowl,int appearance) {
@@ -473,12 +477,14 @@ inline void rice(Graphics& g,const Motion& m,const Game& game,FoodLayer layer,co
             const auto flex=noodles?noodles->local(i,grain.angle):NoodleFlex{};
             stapleMorsel(g,part.kind,p.X,p.Y,1,grain.angle*57.3f,m.visible,game.blend,BYTE(255*opacity),i,flex);return;
         }
-        float dx=std::cos(grain.angle)*(1.7f+grain.variation),dy=std::sin(grain.angle)*1.65f;
-        unsigned base=i%3?0xFFE6B7:0xFFF2D4;
-        float stain=m.visible[soy]?std::max(blend*.88f,(1-blend)*std::max(0.f,1-(grain.home-kitchen::Vec{5,0}).length()/18.f)):0;
-        unsigned color=foodTint(riceTint(base,i%3?0xD7AB78:0xEDD0A1,stain),m.visible,game.blend);
-        line(g,0xC39764,3.3f,p.X-dx,p.Y-dy+.6f,p.X+dx,p.Y+dy+.6f,BYTE(255*opacity));
-        line(g,color,2.6f,p.X-dx,p.Y-dy,p.X+dx,p.Y+dy,BYTE(255*opacity));
+        static constexpr auto* sprite=svg_asset::compiled::find("staples/wok-rice");
+        static_assert(sprite && sprite->count==2,"wok rice SVG needs shadow and grain");
+        const float dx=std::cos(grain.angle)*(1.7f+grain.variation),dy=std::sin(grain.angle)*1.65f;
+        const float stain=m.visible[soy]?std::max(blend*.88f,(1-blend)*std::max(0.f,1-(grain.home-kitchen::Vec{5,0}).length()/18.f)):0;
+        svg_asset::renderPaint(g,*sprite,BYTE(255*opacity),[&](std::size_t layer,unsigned color){
+            if(layer==0)return color;
+            return foodTint(riceTint(color,i%3?0xD7AB78:0xEDD0A1,stain),m.visible,game.blend);
+        },[&](float x,float y){return PointF(p.X+x*.5f*dx,p.Y+x*.5f*dy+y);},i%3==0);
     };
     struct Item {const kitchen::Grain* grain;int kind,index;PointF at;};
     std::array<Item,kitchen::grainCount+ToppingPile::capacity> items{};

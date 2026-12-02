@@ -15,6 +15,10 @@ struct Layer {
     float fillOpacity=1,strokeOpacity=1;
     bool fixedAlpha=false;
     std::array<float,4> ellipse{}; // cx, cy, rx, ry; nonzero radii identify an ellipse.
+    unsigned alternateFill=none,alternateStroke=none;
+    bool miterJoin=false;
+    constexpr unsigned fillFor(bool alternate) const {return alternate && alternateFill!=none?alternateFill:fill;}
+    constexpr unsigned strokeFor(bool alternate) const {return alternate && alternateStroke!=none?alternateStroke:stroke;}
 };
 struct Asset {
     std::string_view name;

@@ -51,7 +51,7 @@ inline const EmbeddedFaces& embeddedFaces(){static const EmbeddedFaces faces;ret
 using BYTE = unsigned char;
 using REAL = float;
 constexpr double radians = 3.14159265358979323846 / 180.;
-constexpr int LineCapRound=1, LineJoinRound=1, SmoothingModeAntiAlias=1, PixelOffsetModeHighQuality=1,
+constexpr int LineCapRound=1, LineJoinRound=1, LineJoinMiter=0, SmoothingModeAntiAlias=1, PixelOffsetModeHighQuality=1,
               TextRenderingHintAntiAliasGridFit=1, CombineModeIntersect=1, CombineModeExclude=2,
               FontStyleBold=1, UnitPixel=1, StringTrimmingEllipsisCharacter=1;
 
@@ -176,7 +176,9 @@ struct LinearGradientBrush {
 };
 struct Pen {
     Color color;float width;Pen(Color c,float w):color(c),width(w){}
-    void SetStartCap(int){} void SetEndCap(int){} void SetLineJoin(int){}
+    cairo_line_join_t join=CAIRO_LINE_JOIN_ROUND;
+    void SetStartCap(int){} void SetEndCap(int){}
+    void SetLineJoin(int value){join=value==LineJoinMiter?CAIRO_LINE_JOIN_MITER:CAIRO_LINE_JOIN_ROUND;}
 };
 struct FontFamily {explicit FontFamily(const wchar_t*){}};
 struct Font {
@@ -225,7 +227,7 @@ struct Graphics {
     }
     void stroke(const Pen* p){
         source(p->color);cairo_set_line_width(cr,p->width);
-        cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);cairo_set_line_join(cr,CAIRO_LINE_JOIN_ROUND);cairo_stroke(cr);
+        cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);cairo_set_line_join(cr,p->join);cairo_stroke(cr);
     }
     void DrawPath(const Pen* p,const GraphicsPath* path){cairo_new_path(cr);path->append(cr);stroke(p);}
     void DrawRectangle(const Pen* p,float x,float y,float w,float h){cairo_new_path(cr);cairo_rectangle(cr,x,y,w,h);stroke(p);}

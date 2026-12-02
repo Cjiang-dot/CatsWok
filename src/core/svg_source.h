@@ -22,6 +22,8 @@ struct Layer {
     float width=0,fillOpacity=1,strokeOpacity=1;
     bool fixedAlpha=false;
     std::array<float,4> ellipse{};
+    unsigned alternateFill=svg_asset::none,alternateStroke=svg_asset::none;
+    bool miterJoin=false;
 };
 struct Image { std::array<float,4> viewBox{}; std::vector<Layer> layers; };
 struct Cursor {
@@ -147,6 +149,14 @@ inline Image parse(std::string_view input){
         Layer layer;
         layer.fill=color(attr(values,"fill"));
         layer.stroke=values.count("stroke")?color(attr(values,"stroke")):svg_asset::none;
+        auto alternate=[&](const char* key,unsigned base){
+            if(!values.count(key))return svg_asset::none;
+            const unsigned variant=color(attr(values,key));
+            if(base==svg_asset::none || variant==svg_asset::none)xml.fail("alternate paint needs two colors");
+            return variant;
+        };
+        layer.alternateFill=alternate("data-catswok-alt-fill",layer.fill);
+        layer.alternateStroke=alternate("data-catswok-alt-stroke",layer.stroke);
         layer.fillOpacity=scalar(values,"fill-opacity",1);
         layer.strokeOpacity=scalar(values,"stroke-opacity",1);
         if(layer.fillOpacity<0 || layer.strokeOpacity<0 || layer.fillOpacity>1 || layer.strokeOpacity>1)
@@ -168,8 +178,10 @@ inline Image parse(std::string_view input){
             Cursor width{raw};
             layer.width=width.number();width.ws();
             if(!width.end() || layer.width<=0)width.fail("invalid stroke width");
-            if(attr(values,"stroke-linecap")!="round" || attr(values,"stroke-linejoin")!="round")
-                xml.fail("only round stroke caps and joins are supported");
+            if(attr(values,"stroke-linecap")!="round")xml.fail("expected a round stroke cap");
+            const auto join=attr(values,"stroke-linejoin");
+            if(join!="round" && join!="miter")xml.fail("expected a round or miter stroke join");
+            layer.miterJoin=join=="miter";
         }
         if(layer.fill==svg_asset::none && layer.stroke==svg_asset::none)xml.fail("path has no paint");
         const auto data=attr(values,"d");
@@ -232,7 +244,7 @@ inline void emit(std::ostream& out,const std::map<std::string,Image>& images){
             out<<","<<l.commands.size()<<","<<l.fill<<","<<l.stroke<<","<<l.width<<"f,"
                <<l.fillOpacity<<"f,"<<l.strokeOpacity<<"f,"<<(l.fixedAlpha?"true":"false")<<",{";
             for(auto n:l.ellipse)out<<n<<"f,";
-            out<<"}},\n";
+            out<<"},"<<l.alternateFill<<","<<l.alternateStroke<<","<<(l.miterJoin?"true":"false")<<"},\n";
         }
         out<<"};\n}\n";
     }

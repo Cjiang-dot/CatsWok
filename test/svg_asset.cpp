@@ -32,11 +32,21 @@ int main(){
        parsed.layers[0].stroke!=0x123ABC || parsed.viewBox[2]!=8)return 2;
     const auto ellipse=svg_source::parse(sample("<ellipse cx='-1' cy='2' rx='3' ry='4' fill='#224466' fill-opacity='.85'/>"));
     if(ellipse.layers.size()!=1 || ellipse.layers[0].ellipse[2]!=3 || ellipse.layers[0].fillOpacity!=.85f)return 2;
+    const auto* grain=compiled::find("staples/wok-rice");
+    const auto* handle=compiled::find("woks/handle");
+    const auto* aged=compiled::find("woks/aged");
+    if(!grain || grain->count!=2 || !handle || handle->count!=7 || !aged || aged->count!=7)return 2;
+    if(!aged->layers[5].miterJoin || grain->layers[1].strokeFor(true)!=0xFFF2D4 ||
+       handle->layers[5].strokeFor(true)!=0xAC9C89 || handle->layers[6].ellipse[2]<=0 ||
+       handle->layers[6].fillFor(true)!=handle->layers[6].fill)return 2;
     auto rejects=[](const std::string& svg){
         try{(void)svg_source::parse(svg);return false;}
         catch(const std::runtime_error&){return true;}
     };
     if(!rejects(path("M 0 0 A 1 1 0 0 0 5 5")) ||
+       !rejects(path("M 0 0 L 2 2","data-catswok-alt-fill='#123456'")) ||
+       !rejects(path("M 0 0 L 2 2","data-catswok-alt-stroke='blue'")) ||
+       !rejects(path("M 0 0 L 2 2","data-catswok-alt-stroke='none'")) ||
        !rejects(path("M 0 0 L 2 2"," transform='rotate(3)'")) ||
        !rejects(path("M 0 0 L 1e99 1")) ||
        !rejects(path("M 0 0 L 2 2 Z L 3 3")) ||

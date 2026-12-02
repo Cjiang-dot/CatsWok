@@ -27,7 +27,7 @@ struct Color {
     Color(BYTE alpha,BYTE red,BYTE green,BYTE blue)
         :r(red/255.),g(green/255.),b(blue/255.),a(alpha/255.){}
 };
-constexpr int LineCapRound=1,LineJoinRound=1,SmoothingModeAntiAlias=1,
+constexpr int LineCapRound=1,LineJoinRound=1,LineJoinMiter=0,SmoothingModeAntiAlias=1,
     PixelOffsetModeHighQuality=1,TextRenderingHintAntiAliasGridFit=1,
     CombineModeIntersect=1,CombineModeExclude=2,FontStyleBold=1,UnitPixel=1;
 
@@ -99,7 +99,9 @@ struct LinearGradientBrush {
     }
 };
 struct Pen {Color color;float width;Pen(Color c,float w):color(c),width(w){}
-    void SetStartCap(int){} void SetEndCap(int){} void SetLineJoin(int){}
+    CGLineJoin join=kCGLineJoinRound;
+    void SetStartCap(int){} void SetEndCap(int){}
+    void SetLineJoin(int value){join=value==LineJoinMiter?kCGLineJoinMiter:kCGLineJoinRound;}
 };
 struct FontFamily {explicit FontFamily(const wchar_t*){}};
 struct EmbeddedFace {
@@ -155,7 +157,7 @@ struct Graphics {
     void SetPixelOffsetMode(int){} void SetTextRenderingHint(int){}
     void fill(Color c){CGContextSetRGBFillColor(ctx,c.r,c.g,c.b,c.a);}
     void stroke(Pen* p){auto c=p->color;CGContextSetRGBStrokeColor(ctx,c.r,c.g,c.b,c.a);
-        CGContextSetLineWidth(ctx,p->width);CGContextSetLineCap(ctx,kCGLineCapRound);CGContextSetLineJoin(ctx,kCGLineJoinRound);}
+        CGContextSetLineWidth(ctx,p->width);CGContextSetLineCap(ctx,kCGLineCapRound);CGContextSetLineJoin(ctx,p->join);}
     void SetClip(GraphicsPath* p,int mode){
         CGContextBeginPath(ctx);
         if(mode==CombineModeExclude)CGContextAddRect(ctx,CGContextGetClipBoundingBox(ctx));

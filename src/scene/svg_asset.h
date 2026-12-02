@@ -42,12 +42,18 @@ inline void fillPath(drawing::Graphics& g,drawing::GraphicsPath& path,const Laye
     SolidBrush b(Color(BYTE(255*layer.fillOpacity),BYTE(rgb>>16),BYTE(rgb>>8),BYTE(rgb)));
     g.FillPath(&b,&path);
 }
-inline void strokePath(drawing::Graphics& g,drawing::GraphicsPath& path,const Layer& layer){
+inline void strokeStyle(drawing::Pen& pen,const Layer& layer){
+    using namespace drawing;
+    pen.SetStartCap(LineCapRound);
+    pen.SetEndCap(LineCapRound);
+    pen.SetLineJoin(layer.miterJoin?LineJoinMiter:LineJoinRound);
+}
+inline void strokePath(drawing::Graphics& g,drawing::GraphicsPath& path,const Layer& layer,bool alternate=false){
     using namespace drawing;
     if(layer.stroke==none)return;
-    const unsigned rgb=layer.stroke;
+    const unsigned rgb=layer.strokeFor(alternate);
     Pen p(Color(BYTE(255*layer.strokeOpacity),BYTE(rgb>>16),BYTE(rgb>>8),BYTE(rgb)),layer.width);
-    p.SetStartCap(LineCapRound);p.SetEndCap(LineCapRound);p.SetLineJoin(LineJoinRound);
+    strokeStyle(p,layer);
     g.DrawPath(&p,&path);
 }
 template<class Map>
@@ -60,25 +66,26 @@ inline void renderProjected(drawing::Graphics& g,const Asset& asset,Map map){
         fillPath(g,path,layer);strokePath(g,path,layer);
     }
 }
-template<class Palette>
-inline void renderPaint(drawing::Graphics& g,const Asset& asset,unsigned char alpha,Palette palette){
+struct LocalPoint {
+    drawing::PointF operator()(float x,float y) const {return {x,y};}
+};
+// A pose maps path vertices and ellipse centers. Line weights and rivet sizes
+// stay in drawing units; a graphics transform still scales the whole object.
+template<class Palette,class Map=LocalPoint>
+inline void renderPaint(drawing::Graphics& g,const Asset& asset,unsigned char alpha,Palette palette,Map at={},bool alternate=false){
     using namespace drawing;
     auto paint=[&](unsigned rgb,float opacity,bool fixed){
         return Color(BYTE((fixed?255:alpha)*opacity),BYTE(rgb>>16),BYTE(rgb>>8),BYTE(rgb));
     };
-    auto round=[](Pen& pen){
-        pen.SetStartCap(LineCapRound);
-        pen.SetEndCap(LineCapRound);
-        pen.SetLineJoin(LineJoinRound);
-    };
     for(std::size_t i=0;i<asset.count;++i){
         const auto& layer=asset.layers[i];
-        auto fill=[&]{return paint(palette(i,layer.fill),layer.fillOpacity,layer.fixedAlpha);};
-        auto stroke=[&]{return paint(palette(i,layer.stroke),layer.strokeOpacity,layer.fixedAlpha);};
+        auto fill=[&]{return paint(palette(i,layer.fillFor(alternate)),layer.fillOpacity,layer.fixedAlpha);};
+        auto stroke=[&]{return paint(palette(i,layer.strokeFor(alternate)),layer.strokeOpacity,layer.fixedAlpha);};
         if(layer.ellipse[2]>0){
             const auto& p=layer.ellipse;
             SolidBrush brush(fill());
-            g.FillEllipse(&brush,p[0]-p[2],p[1]-p[3],2*p[2],2*p[3]);
+            const auto center=at(p[0],p[1]);
+            g.FillEllipse(&brush,center.X-p[2],center.Y-p[3],2*p[2],2*p[3]);
             continue;
         }
         // A single open segment can use the backend's native primitive.
@@ -88,22 +95,24 @@ inline void renderPaint(drawing::Graphics& g,const Asset& asset,unsigned char al
             const auto& segment=layer.commands[1];
             const auto& p=segment.p;
             Pen pen(stroke(),layer.width);
-            round(pen);
-            if(segment.op==Op::line)g.DrawLine(&pen,from[0],from[1],p[0],p[1]);
-            else g.DrawBezier(&pen,PointF(from[0],from[1]),PointF(p[0],p[1]),PointF(p[2],p[3]),PointF(p[4],p[5]));
+            strokeStyle(pen,layer);
+            const auto start=at(from[0],from[1]),endOrControl=at(p[0],p[1]);
+            if(segment.op==Op::line)g.DrawLine(&pen,start.X,start.Y,endOrControl.X,endOrControl.Y);
+            else g.DrawBezier(&pen,start,endOrControl,at(p[2],p[3]),at(p[4],p[5]));
             continue;
         }
         GraphicsPath path;
-        appendPath(path,layer,[](float x,float y){return PointF(x,y);});
+        appendPath(path,layer,at);
         if(layer.fill!=none){SolidBrush brush(fill());g.FillPath(&brush,&path);}
         if(layer.stroke!=none){
             Pen pen(stroke(),layer.width);
-            round(pen);
+            strokeStyle(pen,layer);
             g.DrawPath(&pen,&path);
         }
     }
 }
-inline void render(drawing::Graphics& g,const Asset& asset,unsigned char alpha=255){
-    renderPaint(g,asset,alpha,[](std::size_t,unsigned color){return color;});
+template<class Map=LocalPoint>
+inline void render(drawing::Graphics& g,const Asset& asset,unsigned char alpha=255,Map at={},bool alternate=false){
+    renderPaint(g,asset,alpha,[](std::size_t,unsigned color){return color;},at,alternate);
 }
 }

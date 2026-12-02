@@ -1,13 +1,38 @@
 #pragma once
 #include "core/wok_motion.h"
+#include "core/svg_asset.h"
+#include "catswok_svg_assets.inc"
 
 namespace art {
 struct NoodleFlex {kitchen::Vec bend{};};
 using NoodleCurve=std::array<kitchen::Vec,13>;
+inline constexpr auto* thinNoodleArt=svg_asset::compiled::find("staples/rice-noodle");
+inline constexpr auto* wideNoodleArt=svg_asset::compiled::find("staples/wide-noodle");
+// Each SVG rail binds one vertex to each spring sample. The second edge of
+// the closed ribbon runs back toward its first vertex, in outline order.
+constexpr bool noodleRailsFit(){
+    constexpr auto knots=NoodleCurve{}.size();
+    if(!thinNoodleArt || thinNoodleArt->count!=6 || !wideNoodleArt || wideNoodleArt->count!=2)return false;
+    for(auto asset:{thinNoodleArt,wideNoodleArt})for(std::size_t l=0;l<asset->count;++l){
+        const auto& layer=asset->layers[l];
+        const bool closed=asset==wideNoodleArt && l==0;
+        if(layer.count!=(closed?2*knots+1:knots) || layer.commands[0].op!=svg_asset::Op::move)return false;
+        for(std::size_t i=1;i<layer.count;++i){
+            const auto expected=closed && i==2*knots?svg_asset::Op::close:svg_asset::Op::line;
+            if(layer.commands[i].op!=expected)return false;
+        }
+    }
+    return true;
+}
+static_assert(noodleRailsFit(),"A noodle SVG needs one vertex per bend sample on each rail");
+inline constexpr float noodleRestLength(int kind){
+    const auto* center=kind==riceNoodles?thinNoodleArt->layers[2].commands:wideNoodleArt->layers[0].commands;
+    return center[NoodleCurve{}.size()-1].p[0]-center[0].p[0];
+}
 inline NoodleCurve noodleCurve(int kind,unsigned seed,NoodleFlex flex={}){
     NoodleCurve points{};
     const float phase=float((seed*37+11)%101)*.06221f;
-    const float length=(kind==riceNoodles?36.f:34.f)+float(seed%5)-2;
+    const float length=noodleRestLength(kind)+float(seed%5)-2;
     const float curl=(kind==riceNoodles?1.10f:1.25f)+float(seed%4)*.08f;
     for(int i=1;i<int(points.size());++i){
         const float t=(i-.5f)/12;
