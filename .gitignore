@@ -72,6 +72,10 @@
 !/arts/svg/effects/
 !/arts/svg/effects/*.svg
 
+# Editable SVG templates for artists.
+!/templates/
+!/templates/*.svg
+
 # License and legal documents.
 !/LICENSE
 !/licenses/
