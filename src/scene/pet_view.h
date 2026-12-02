@@ -16,20 +16,35 @@ inline character::Bounds posedHeadBounds(const Motion& motion,const character::S
     },1.f+(ink.stroke==svg_asset::none?0.f:ink.width*.511f));
     return bounds;
 }
-inline SceneLayout sceneLayout(const Game& game,const Motion& motion,const character::Skin& skin=character::active()){
-    const double age = motion.now - motion.lastBox;
-    const bool receipt=age>=0 && age<receiptDuration;
-    // The standard stage has a four-point top bleed for an ear flick at full tilt.
-    // Preserve that framing for every master. Beyond it, keep the complete posed
-    // outline and retain the extra space when the character returns to rest.
-    static const character::Skin* previous=nullptr;
-    static character::Bounds envelope;
-    if(previous!=&skin){previous=&skin;envelope=skin.window;}
-    const auto posed=posedHeadBounds(motion,skin);
-    envelope.left=std::min(envelope.left,posed.left);envelope.right=std::max(envelope.right,posed.right);
-    envelope.bottom=std::max(envelope.bottom,posed.bottom);
-    if(posed.top<(envelope.top==0?-4.f:envelope.top))envelope.top=posed.top;
-    return sceneLayout(game,receipt,envelope);
+// Each desktop window retains its own maximum posed extent until it changes character.
+class PetWindowLayout {
+public:
+    SceneLayout update(const Game& game, const Motion& motion, const character::Skin& skin = character::active()) {
+        if (previous_ != &skin) {
+            previous_ = &skin;
+            envelope_ = skin.window;
+        }
+        const auto head = posedHeadBounds(motion, skin);
+        envelope_.left = std::min(envelope_.left, head.left);
+        envelope_.right = std::max(envelope_.right, head.right);
+        envelope_.bottom = std::max(envelope_.bottom, head.bottom);
+        // The standard frame allows a four-point ear flick above its top edge.
+        const float top = envelope_.top == 0 ? -4.f : envelope_.top;
+        if (head.top < top) envelope_.top = head.top;
+
+        const double age = motion.now - motion.lastBox;
+        return sceneLayout(game, age >= 0 && age < receiptDuration, envelope_);
+    }
+
+private:
+    const character::Skin* previous_ = nullptr;
+    character::Bounds envelope_;
+};
+
+// Standalone renderers frame one animation sequence on the calling thread.
+inline SceneLayout sceneLayout(const Game& game, const Motion& motion, const character::Skin& skin = character::active()) {
+    thread_local PetWindowLayout framing;
+    return framing.update(game, motion, skin);
 }
 
 // The host supplies its drawing area and pointer in the same pixel or point units.
@@ -56,11 +71,12 @@ struct PetViewport {
     void draw(Graphics& g, const Game& game, const Motion& motion, NoodleVisuals& noodles, int hovered) const {
         if (width <= 0 || height <= 0) return;
         const float sx = width / scene.width, sy = height / scene.height;
-        const auto state = g.Save();
-        g.ScaleTransform(sx, sy);
-        g.TranslateTransform(float(scene.offsetX),float(scene.offsetY));
-        art::draw(g, game, motion, &noodles);
-        g.Restore(state);
+        {
+            ScopedGraphicsState transform(g);
+            g.ScaleTransform(sx, sy);
+            g.TranslateTransform(float(scene.offsetX),float(scene.offsetY));
+            art::draw(g, game, motion, &noodles);
+        }
         if (!game.displayed(hovered)) return;
 
         const auto tray = TrayLayout(game.equipped).trays[hovered];

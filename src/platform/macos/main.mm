@@ -72,6 +72,7 @@ static unsigned binding(CGKeyCode key) {
     std::unique_ptr<kitchen::Session> session;
     std::unique_ptr<desktop::Controls> controls;
     art::NoodleVisuals noodles;
+    art::PetWindowLayout windowLayout;
     art::SceneLayout scene;
     PetPanel* panel;
     PetView* pet;
@@ -286,7 +287,7 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
     input.tossKeyHeld=controls->holdingToss(focus);
     if(session->step(t,input)) [self refreshShop];
     previous=p; sampled=true;
-    const auto next=art::sceneLayout(game,session->motion);
+    const auto next=windowLayout.update(game,session->motion);
     const NSSize size=NSMakeSize(next.width*scale,next.height*scale);
     if(!NSEqualSizes(size,panel.frame.size) || next.offsetX!=scene.offsetX || next.offsetY!=scene.offsetY) {
         auto f=panel.frame; f.origin.x+=(scene.offsetX-next.offsetX)*scale;

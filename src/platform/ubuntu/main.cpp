@@ -68,6 +68,7 @@ struct App {
     desktop::Controls controls{session};
     X11Input input{gdk_display_get_default()};
     art::NoodleVisuals noodles;
+    art::PetWindowLayout windowLayout;
     art::SceneLayout scene=art::sceneLayout(session.game);
     GtkWidget *pet=nullptr, *canvas=nullptr, *shop=nullptr, *page=nullptr, *search=nullptr, *menu=nullptr;
     GtkWidget *toolsWindow=nullptr, *toolsDescription=nullptr;
@@ -156,7 +157,7 @@ struct App {
         delta={};
         const double t=seconds();
         if(session.step(t,frame) && shopVisible()) refresh();
-        auto next=art::sceneLayout(session.game,session.motion);
+        auto next=windowLayout.update(session.game,session.motion);
         if((scene.offsetX!=next.offsetX || scene.offsetY!=next.offsetY) && session.game.x!=INT_MIN){
             const float scale=session.game.scale/100.f;
             gtk_window_move(GTK_WINDOW(pet),session.game.x+int(std::lround((scene.offsetX-next.offsetX)*scale)),

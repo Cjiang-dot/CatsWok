@@ -50,6 +50,23 @@ int main(){
     Gdiplus::GdiplusStartupInput input;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&input,nullptr);
     {
         Game game(std::filesystem::temp_directory_path()/(L"CatKitchen-idle-layout-never-save-"+std::to_wstring(GetCurrentProcessId())+L".txt"));
+        art::PetWindowLayout firstWindow, secondWindow;
+        kitchen::Motion rest(42), extended(42);
+        extended.cat.lean.value = -200;
+        extended.cat.nod.value = -100;
+        const auto expanded = firstWindow.update(game, extended);
+        const auto retained = firstWindow.update(game, rest);
+        const auto separate = secondWindow.update(game, rest);
+        require(expanded.offsetX > 0 && expanded.offsetY > 0 &&
+                retained.offsetX == expanded.offsetX && retained.offsetY == expanded.offsetY,
+                "A window lost its extended character framing between poses");
+        require(separate.offsetX == 0 && separate.offsetY == 0,
+                "A second window inherited the first window's character framing");
+        const auto otherSkin = character::active();
+        const auto switched = firstWindow.update(game, rest, otherSkin);
+        require(switched.width == separate.width && switched.height == separate.height,
+                "Switching character retained the previous character's bounds");
+
         for(int id=0;id<ingredientCount;++id)game.equipped|=ingredientBit(id);
         const auto scene=art::sceneLayout(game);
         const art::PetViewport viewport{scene, float(scene.width)*.8f, float(scene.height)*1.2f};

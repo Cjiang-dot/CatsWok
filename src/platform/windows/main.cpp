@@ -59,6 +59,7 @@ struct Surface {
     void* pixels = nullptr;
     SIZE size{};
     art::NoodleVisuals noodles;
+    art::PetWindowLayout windowLayout;
 
     ~Surface() {
         clear();
@@ -352,7 +353,7 @@ struct App {
     }
 
     void syncScene(){
-        const auto next=art::sceneLayout(session.game,session.motion);
+        const auto next=surface.windowLayout.update(session.game,session.motion);
         if(surface.bitmap && (next.offsetX!=surface.scene.offsetX || next.offsetY!=surface.scene.offsetY) && session.game.x!=INT_MIN){
             const int shift=int(std::lround((surface.scene.offsetX-next.offsetX)*session.game.scale/100.f));
             const int dy=int(std::lround((surface.scene.offsetY-next.offsetY)*session.game.scale/100.f));
