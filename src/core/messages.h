@@ -72,7 +72,8 @@ inline constexpr auto heavyLocalWokOrExtraSeasoning = CATSWOK_MESSAGE("e2cc4f91-
 inline constexpr auto saveUnreadable = CATSWOK_MESSAGE("816406ff-cb23-5667-805c-be9689a8b5e6");
 inline constexpr auto saveReadIncomplete = CATSWOK_MESSAGE("96811ae8-4f34-5a7a-8619-37b3694457b1");
 
-// Third-party license
+// Third-party licenses
+inline constexpr auto sourceHanSansOfl = CATSWOK_MESSAGE("7d561629-6cdb-5c48-a694-b6e6d5baf7d1");
 inline constexpr auto kurocatLicense = CATSWOK_MESSAGE("8edb554f-7cc0-5d3b-a5fc-ceed70f536f4");
 
 // src/core/food_catalog.h

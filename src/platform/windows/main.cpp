@@ -104,14 +104,39 @@ struct Surface {
     }
 };
 
+INT_PTR CALLBACK licenseDialog(HWND window,UINT message,WPARAM param,LPARAM data) {
+    constexpr int textId=101;
+    if(message==WM_INITDIALOG) {
+        SetWindowTextW(window,msg::openSourceLicenses.wide());
+        std::wstring body;
+        for(auto c:embedded_fonts::notices()){if(c==L'\n')body+=L'\r';body+=c;}
+        RECT area{};
+        GetClientRect(window,&area);
+        auto text=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",body.c_str(),WS_CHILD|WS_VISIBLE|WS_TABSTOP|
+            WS_VSCROLL|ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL,0,0,area.right,area.bottom,window,
+            reinterpret_cast<HMENU>(INT_PTR(textId)),GetModuleHandleW(nullptr),nullptr);
+        SendMessageW(text,WM_SETFONT,WPARAM(data),TRUE);
+        return TRUE;
+    }
+    if(message==WM_SIZE){
+        MoveWindow(GetDlgItem(window,textId),0,0,LOWORD(data),HIWORD(data),TRUE);
+        return TRUE;
+    }
+    if(message==WM_CLOSE || (message==WM_COMMAND && (LOWORD(param)==IDCANCEL || LOWORD(param)==IDOK))){
+        EndDialog(window,0);
+        return TRUE;
+    }
+    return FALSE;
+}
+
 struct App {
     explicit App(HINSTANCE instance, std::filesystem::path path)
         : instance(instance), session(std::move(path)) {
         session.startClock(seconds());
         font = CreateFontW(-17, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, ui_font::name());
+            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, ui_font::nativeName(msg::searchIngredients.wide()));
         titleFont = CreateFontW(-26, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, ui_font::name());
+            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, ui_font::nativeName(msg::searchIngredients.wide()));
     }
 
     ~App() {
@@ -221,7 +246,7 @@ struct App {
             SendMessageW(ingredientSearch,0x1501,TRUE,reinterpret_cast<LPARAM>(msg::enterAnIngredientName.wide())); // EM_SETCUEBANNER, supported since Vista.
         }
         if(searchFontScale!=kitchenScale){
-            auto next=CreateFontW(-int(std::lround(14*kitchenScale)),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,ui_font::name());
+            auto next=CreateFontW(-int(std::lround(14*kitchenScale)),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,ui_font::nativeName(msg::searchIngredients.wide()));
             if(next){SendMessageW(ingredientSearch,WM_SETFONT,reinterpret_cast<WPARAM>(next),TRUE);if(searchFont)DeleteObject(searchFont);searchFont=next;searchFontScale=kitchenScale;}
         }
         wchar_t current[81]{};GetWindowTextW(ingredientSearch,current,81);
@@ -475,7 +500,15 @@ struct App {
         else if (command == pauseId) {
             controls.togglePause(seconds());
             havePointer = false;
-        } else if (command == licenseId) MessageBoxW(pet, msg::kurocatLicense.wide(), msg::kurocatMit.wide(), MB_OK);
+        } else if (command == licenseId) {
+            struct alignas(DWORD) {DLGTEMPLATE dialog; WORD menu,windowClass,title;} layout{};
+            layout.dialog.style=WS_POPUP|WS_CAPTION|WS_SYSMENU|WS_THICKFRAME|DS_MODALFRAME|DS_CENTER;
+            layout.dialog.cx=310;layout.dialog.cy=210;
+            menuOpen=true;
+            DialogBoxIndirectParamW(instance,&layout.dialog,pet,licenseDialog,reinterpret_cast<LPARAM>(font));
+            menuOpen=false;
+            havePointer=false;
+        }
         else if (command == newGameId) performTool(kitchen::ToolAction::restart);
         else if (command == passthroughId) togglePassThrough();
         else if (command == quitId) DestroyWindow(pet);
@@ -509,7 +542,7 @@ struct App {
             toolsWindow=CreateWindowExW(WS_EX_TOOLWINDOW,toolsClass,desktop::tools::title,style,x,y,width,height,shop,nullptr,instance,this);
             if(toolsWindow){
                 toolsFont=CreateFontW(-int(std::lround(15*scale)),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
-                    OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,ui_font::name());
+                    OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,ui_font::nativeName(msg::searchIngredients.wide()));
                 auto control=[&](const wchar_t* type,const wchar_t* label,DWORD flags,int y,int height,UINT id){
                     return child(toolsWindow,type,label,flags,int(std::lround(18*scale)),int(std::lround(y*scale)),int(std::lround(284*scale)),int(std::lround(height*scale)),id,toolsFont);
                 };
@@ -810,6 +843,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     }
     int status = 1;
     try {
+        const ui_font::EmbeddedSet fonts;
         status = run(instance);
     } catch (const player_files::InUse&) {
         MessageBoxW(nullptr,msg::saveAlreadyOpen.wide(),appName,MB_OK|MB_ICONINFORMATION);

@@ -49,16 +49,15 @@ struct PetViewport {
                 ? msg::groupTrayPreference.format(caption, game.biasChance)
                 : msg::singleTrayPreference.format(caption, game.biasChance);
         }
-        FontFamily family(ui_font::name());
-        Font font(&family, std::max(14.f, 15.f * sy), ui_font::style(true), UnitPixel);
+        ui_font::TextFont font(caption,std::max(14.f,15.f*sy),true);
         RectF bounds;
-        g.MeasureString(caption.c_str(), -1, &font, PointF(0, 0), &bounds);
+        g.MeasureString(caption.c_str(), -1, &font.font, PointF(0, 0), &bounds);
         const float w = std::ceil(bounds.Width) + 12, h = std::ceil(bounds.Height) + 4;
         const float x = std::clamp(center - w / 2, 2.f, std::max(2.f, width - w - 2));
         const float y = std::max(2.f, top - h - 4);
         roundBox(g, 0x433B34, x, y, w, h, 7);
         SolidBrush label(rgb(0xFFF8E9));
-        g.DrawString(caption.c_str(), -1, &font, PointF(x + 6, y + 2), &label);
+        g.DrawString(caption.c_str(), -1, &font.font, PointF(x + 6, y + 2), &label);
     }
 };
 }

@@ -7,9 +7,9 @@
 namespace backkitchen {
 using namespace drawing;
 inline void text(Graphics& g,const std::wstring& s,float x,float y,float width,float size=14,unsigned color=0x51443A,bool bold=false,float height=28){
-    FontFamily family(ui_font::name());Font font(&family,size,ui_font::style(bold),UnitPixel);
+    ui_font::TextFont font(s,size,bold);
     SolidBrush brush(art::rgb(color));StringFormat format;format.SetTrimming(StringTrimmingEllipsisCharacter);
-    g.DrawString(s.c_str(),-1,&font,RectF(x,y,width,height),&format,&brush);
+    g.DrawString(s.c_str(),-1,&font.font,RectF(x,y,width,height),&format,&brush);
 }
 inline bool inside(RectF r,float x,float y){return x>=r.X && y>=r.Y && x<r.X+r.Width && y<r.Y+r.Height;}
 inline bool onToolsTitle(float x,float y){return inside({22,15,112,36},x,y);}

@@ -270,8 +270,8 @@ inline void servedDish(Graphics& g,const Portions* amounts,const ToppingPile* li
     shape(g,tab,0xF8F7EB,0xB7B6A8,1.f);
     line(g,0xFFFDF4,1.1f,-43,29,-26,30);
     if(!amounts){
-        FontFamily family(ui_font::name());Font font(&family,23,ui_font::style(true),UnitPixel);
-        SolidBrush brush(rgb(0x777C70));g.DrawString(msg::unknownDishIcon.wide(),1,&font,PointF(-8,-13),&brush);
+        ui_font::TextFont font(msg::unknownDishIcon.wide(),23,true);
+        SolidBrush brush(rgb(0x777C70));g.DrawString(msg::unknownDishIcon.wide(),1,&font.font,PointF(-8,-13),&brush);
         return;
     }
 
@@ -349,7 +349,6 @@ inline void servedDish(Graphics& g,const Portions* amounts,const ToppingPile* li
 }
 
 inline void servingCounts(Graphics& g,const Portions& p){
-    FontFamily family(ui_font::name());Font font(&family,12,ui_font::style(true),UnitPixel);
     SolidBrush inkText(rgb(0xFFF7E8));
     int row=0;
     for(int k=0;k<ingredientCount;++k){
@@ -358,11 +357,12 @@ inline void servingCounts(Graphics& g,const Portions& p){
         // number of individual pieces in the original sprinkle animation.
         long long count=static_cast<long long>(p[k])*((isPowder(k) || isWet(k))?1:sprinklePieces(k));
         const auto label=isPowder(k)?msg::pinchCount.format(count):(isWet(k)?msg::spoonCount.format(count):msg::servingCount.format(count));
+        ui_font::TextFont font(label,12,true);
         float w=std::min(116.f,24.f+9.f*label.size());
         float x=row<4?66.f:-66.f-w,y=-24.f+(row%4)*20.f;
         roundBox(g,0x504238,x,y,w,18,6);
         morsel(g,k,x+10,y+9,1.2f);
-        g.DrawString(label.c_str(),-1,&font,PointF(x+17,y-1),&inkText);
+        g.DrawString(label.c_str(),-1,&font.font,PointF(x+17,y-1),&inkText);
         ++row;
     }
 }
@@ -1174,14 +1174,15 @@ inline void draw(Graphics& g, const Game& game, const Motion& m,NoodleVisuals* n
     const float aromaAge=float(m.now-m.lastAroma);
     if(aromaAge>=0 && aromaAge<.75f){
         for(int n=0;n<5;++n){float t=aromaAge/.75f;float xx=x-30+n*15,yy=y-50-24*t-4*std::sin(n*2.f);line(g,0xF2B65D,3*(1-t),xx,yy+5,xx+2,yy-4,BYTE(255*(1-t)));}
-        FontFamily family(ui_font::name());Font font(&family,15,ui_font::style(true),UnitPixel);SolidBrush gold(rgb(0xD8943E,BYTE(255*(1-aromaAge/.75f))));
-        g.DrawString((msg::aromaFlash.format(m.aromaFlash)).c_str(),-1,&font,PointF(x-25,y-70-aromaAge*22),&gold);
+        const auto aroma=msg::aromaFlash.format(m.aromaFlash);
+        ui_font::TextFont font(aroma,15,true);SolidBrush gold(rgb(0xD8943E,BYTE(255*(1-aromaAge/.75f))));
+        g.DrawString(aroma.c_str(),-1,&font.font,PointF(x-25,y-70-aromaAge*22),&gold);
     }
     const float fullAge=float(m.now-m.lastFull);
     if(fullAge>=0 && fullAge<.65f){
         const auto cue=g.Save();g.MultiplyTransform(&panPose);g.TranslateTransform(std::sin(fullAge*55)*1.2f,0);GraphicsPath rim;bowl.rim(rim);Pen flash(rgb(0xE5BD67,BYTE(200*(1-fullAge/.65f))),2);g.DrawPath(&flash,&rim);g.Restore(cue);
-        FontFamily family(ui_font::name());Font font(&family,12,ui_font::style(true),UnitPixel);SolidBrush inkBrush(rgb(0x715B39));
-        g.DrawString(msg::wokFullHint.wide(),-1,&font,PointF(x-64,y+48),&inkBrush);
+        ui_font::TextFont font(msg::wokFullHint.wide(),12,true);SolidBrush inkBrush(rgb(0x715B39));
+        g.DrawString(msg::wokFullHint.wide(),-1,&font.font,PointF(x-64,y+48),&inkBrush);
     }
     float boxing=float(m.now-m.lastBox);
     if(boxing>=0 && boxing<receiptDuration && game.lastDish>=0 && !(m.isHeavy() && m.heavyWorked>0)){
@@ -1201,17 +1202,24 @@ inline void draw(Graphics& g, const Game& game, const Motion& m,NoodleVisuals* n
         if(paid.aroma)lines.push_back(msg::aromaBonus.format(paid.aroma));
         if(paid.bonus)lines.push_back(msg::discoveryBonus.format(paid.bonus));
         if(paid.completedRegions)lines.push_back(msg::regionGiftReady.wide());
-        FontFamily family(ui_font::name());
-        Font title(&family,13,ui_font::style(true),UnitPixel),small(&family,10.5f,ui_font::style(true),UnitPixel);
+        ui_font::TextFont title(name,13,true);
         RectF titleBounds,detailBounds;
-        g.MeasureString(name.c_str(),-1,&title,PointF(0,0),&titleBounds);
-        float longest=titleBounds.Width;for(const auto& row:lines){g.MeasureString(row.c_str(),-1,&small,PointF(0,0),&detailBounds);longest=std::max(longest,detailBounds.Width);}
+        g.MeasureString(name.c_str(),-1,&title.font,PointF(0,0),&titleBounds);
+        float longest=titleBounds.Width;
+        for(const auto& row:lines){
+            ui_font::TextFont detail(row,10.5f,true);
+            g.MeasureString(row.c_str(),-1,&detail.font,PointF(0,0),&detailBounds);
+            longest=std::max(longest,detailBounds.Width);
+        }
         const float width=std::clamp(longest+16,164.f,352.f);
         roundBox(g,0x504238,-width/2,35,width,27+17.f*lines.size(),8);
         StringFormat format;format.SetTrimming(StringTrimmingEllipsisCharacter);
         SolidBrush label(rgb(0xFFF9EB)),gold(rgb(0xFFDA8A));
-        g.DrawString(name.c_str(),-1,&title,RectF(-width/2+6,36,width-12,21),&format,&label);
-        for(size_t n=0;n<lines.size();++n)g.DrawString(lines[n].c_str(),-1,&small,RectF(-width/2+8,59+17.f*n,width-16,18),&format,&gold);
+        g.DrawString(name.c_str(),-1,&title.font,RectF(-width/2+6,36,width-12,21),&format,&label);
+        for(size_t n=0;n<lines.size();++n){
+            ui_font::TextFont detail(lines[n],10.5f,true);
+            g.DrawString(lines[n].c_str(),-1,&detail.font,RectF(-width/2+8,59+17.f*n,width-16,18),&format,&gold);
+        }
         const float life=paid.tier==1?.9f:(paid.tier==2?1.1f:1.4f);
         if(paid.tier>0 && boxing<life){
             const int count=paid.tier==1?8:(paid.tier==2?14:22);const float t=boxing/life;
@@ -1226,13 +1234,13 @@ inline void draw(Graphics& g, const Game& game, const Motion& m,NoodleVisuals* n
         const float duration=m.heavyTarget>0?m.heavyTarget:m.heavySeconds();
         const float fraction=std::clamp(m.heavyWorked/duration,0.f,1.f);
         roundBox(g,0x504238,servingSpot.x-w/2,servingSpot.y-10,w,51,8);
-        FontFamily family(ui_font::name());Font font(&family,13,ui_font::style(true),UnitPixel);
         SolidBrush label(rgb(0xFFF2CA));
         std::wstring title=m.awaitingHeavyToss()?msg::heavyWokTossAgain.wide():
                            m.finishingHeavyToss()?msg::heavyWokTossing.wide():msg::heavyWokShakeFast.wide();
         if(keyMode && !m.finishingHeavyToss())title=m.awaitingHeavyToss()?msg::releaseAndTapToToss.wide():msg::holdTossKeyToCharge.format(keycode::label(game.controls.key));
         if(both && !m.finishingHeavyToss())title=m.awaitingHeavyToss()?msg::heavyWokTossAgain.wide():msg::shakeOrHoldTossKey.format(keycode::label(game.controls.key));
-        g.DrawString(title.c_str(),-1,&font,PointF(servingSpot.x-w/2+7,servingSpot.y-8),&label);
+        ui_font::TextFont font(title,13,true);
+        g.DrawString(title.c_str(),-1,&font.font,PointF(servingSpot.x-w/2+7,servingSpot.y-8),&label);
         roundBox(g,0x756458,servingSpot.x-w/2+8,servingSpot.y+15,w-16,8,4);
         if(fraction>0)roundBox(g,0xFFCF71,servingSpot.x-w/2+8,servingSpot.y+15,std::max(4.f,(w-16)*fraction),8,4);
         int tenths=int(std::ceil(std::max(0.f,duration-m.heavyWorked)*10));
@@ -1241,8 +1249,8 @@ inline void draw(Graphics& g, const Game& game, const Motion& m,NoodleVisuals* n
                             msg::shakeSecondsRemaining.format(tenths/10, tenths%10);
         if(keyMode && !m.finishingHeavyToss())status=m.awaitingHeavyToss()?msg::pressKeyToServe.format(keycode::label(game.controls.key)):msg::holdSecondsRemaining.format(tenths/10, tenths%10);
         if(both && !m.finishingHeavyToss())status=m.awaitingHeavyToss()?msg::flickOrPressKeyToServe.format(keycode::label(game.controls.key)):msg::shakeOrHoldSecondsRemaining.format(tenths/10, tenths%10);
-        Font small(&family,11,ui_font::style(true),UnitPixel);
-        g.DrawString(status.c_str(),-1,&small,PointF(servingSpot.x-w/2+7,servingSpot.y+25),&label);
+        ui_font::TextFont detail(status,11,true);
+        g.DrawString(status.c_str(),-1,&detail.font,PointF(servingSpot.x-w/2+7,servingSpot.y+25),&label);
     }else if(game.progress || m.landedPieces || game.controls.usesKeyboard()){
         const int needed=game.requiredTosses();
         std::wstring hint;
@@ -1250,13 +1258,13 @@ inline void draw(Graphics& g, const Game& game, const Motion& m,NoodleVisuals* n
             hint=msg::tossesUntilServing.format(std::max(1,needed-game.tosses));
         else hint=msg::tossAndCookingProgress.format(std::min(needed,game.tosses), needed, game.progress);
         if(game.controls.usesKeyboard())hint=(game.controls.toss==TossControl::both?msg::mouseAndKeyTossHint.format(keycode::label(game.controls.key),hint):msg::keyTossHint.format(keycode::label(game.controls.key),hint));
-        FontFamily family(ui_font::name());Font font(&family,13,ui_font::style(true),UnitPixel);
+        ui_font::TextFont font(hint,13,true);
         float w=16.f+std::accumulate(hint.begin(),hint.end(),0.f,[](float sum,wchar_t c){
             return sum+(c>=0x3000?13.f:7.8f);
         });
         roundBox(g,0x504238,servingSpot.x-w/2,servingSpot.y-10,w,23,8);
         SolidBrush label(rgb(0xFFF2CA));
-        g.DrawString(hint.c_str(),-1,&font,PointF(servingSpot.x-w/2+6,servingSpot.y-9),&label);
+        g.DrawString(hint.c_str(),-1,&font.font,PointF(servingSpot.x-w/2+6,servingSpot.y-9),&label);
     }
     g.Restore(kitchenState);
 }

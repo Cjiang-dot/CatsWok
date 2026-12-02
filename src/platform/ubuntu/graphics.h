@@ -1,6 +1,12 @@
 #pragma once
 #include <cairo.h>
 #include <pango/pangocairo.h>
+#include <pango/pangofc-fontmap.h>
+#include <fontconfig/fontconfig.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#include <cerrno>
+#include "core/embedded_fonts.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -10,6 +16,38 @@
 
 // Cairo and Pango adapter for the drawing operations used by the pet and kitchen.
 namespace cairodraw {
+// Fontconfig takes a path. Keep anonymous RAM-backed files open while Pango
+// can still resolve/rasterize them; no font files are installed on the host.
+class EmbeddedFaces {
+    int fd;
+    static int load(embedded_fonts::Bytes bytes) {
+        const int fd=memfd_create("catswok-font",MFD_CLOEXEC);
+        if(fd<0)return -1;
+        std::size_t done=0;
+        while(done<bytes.size) {
+            const auto n=write(fd,bytes.data+done,bytes.size-done);
+            if(n<0 && errno==EINTR)continue;
+            if(n<=0){close(fd);return -1;}
+            done+=static_cast<std::size_t>(n);
+        }
+        const auto path="/proc/self/fd/"+std::to_string(fd);
+        if(!FcConfigAppFontAddFile(nullptr,reinterpret_cast<const FcChar8*>(path.c_str()))){
+            close(fd);return -1;
+        }
+        return fd;
+    }
+public:
+    EmbeddedFaces():fd(load(embedded_fonts::sourceHanSans)) {
+        auto* map=pango_cairo_font_map_get_default();
+        if(PANGO_IS_FC_FONT_MAP(map))pango_fc_font_map_config_changed(PANGO_FC_FONT_MAP(map));
+    }
+    ~EmbeddedFaces(){if(fd>=0)close(fd);}
+    EmbeddedFaces(const EmbeddedFaces&)=delete;
+    EmbeddedFaces& operator=(const EmbeddedFaces&)=delete;
+    const char* family() const {return fd>=0?"Source Han Sans CN":"sans-serif";}
+};
+inline const EmbeddedFaces& embeddedFaces(){static const EmbeddedFaces faces;return faces;}
+
 using BYTE = unsigned char;
 using REAL = float;
 constexpr double radians = 3.14159265358979323846 / 180.;
@@ -143,7 +181,7 @@ struct Pen {
 struct FontFamily {explicit FontFamily(const wchar_t*){}};
 struct Font {
     float size;int style;
-    Font(FontFamily*,float s,int weight,int):size(s),style(weight){}
+    Font(FontFamily*,float s,int weight,int,std::wstring_view={}):size(s),style(weight){}
 };
 struct StringFormat {bool ellipsis=false;void SetTrimming(int mode){ellipsis=mode==StringTrimmingEllipsisCharacter;}};
 
@@ -212,7 +250,7 @@ struct Graphics {
     PangoLayout* layout(const wchar_t* text,int length,const Font* font){
         PangoLayout* line=pango_cairo_create_layout(cr);
         auto* desc=pango_font_description_new();
-        pango_font_description_set_family(desc,"sans-serif");
+        pango_font_description_set_family(desc,embeddedFaces().family());
         pango_font_description_set_absolute_size(desc,font->size*PANGO_SCALE);
         pango_font_description_set_weight(desc,font->style==FontStyleBold?PANGO_WEIGHT_BOLD:PANGO_WEIGHT_NORMAL);
         pango_layout_set_font_description(line,desc);pango_font_description_free(desc);

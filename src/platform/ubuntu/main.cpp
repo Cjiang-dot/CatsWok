@@ -315,8 +315,19 @@ struct App {
         }
         addItem(msg::startOver.utf8(),+[](GtkMenuItem*,App* a){a->performTool(kitchen::ToolAction::restart);});
         addItem(msg::openSourceLicenses.utf8(),+[](GtkMenuItem*,App* a){
-            auto* dialog=gtk_message_dialog_new(GTK_WINDOW(a->pet),GTK_DIALOG_MODAL,GTK_MESSAGE_INFO,GTK_BUTTONS_CLOSE,
-                                                 "%s",msg::kurocatLicense.utf8());
+            auto* dialog=gtk_message_dialog_new(GTK_WINDOW(a->pet),GTK_DIALOG_MODAL,GTK_MESSAGE_OTHER,GTK_BUTTONS_CLOSE,
+                "%s",msg::openSourceLicenses.utf8());
+            gtk_window_set_title(GTK_WINDOW(dialog),msg::openSourceLicenses.utf8());
+            auto* scroll=gtk_scrolled_window_new(nullptr,nullptr);
+            gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
+            auto* text=GTK_TEXT_VIEW(gtk_text_view_new());
+            gtk_text_view_set_editable(text,FALSE);
+            gtk_text_view_set_wrap_mode(text,GTK_WRAP_WORD_CHAR);
+            gtk_text_buffer_set_text(gtk_text_view_get_buffer(text),cairodraw::utf8(embedded_fonts::notices().c_str()).c_str(),-1);
+            gtk_container_add(GTK_CONTAINER(scroll),GTK_WIDGET(text));
+            gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dialog))),scroll,TRUE,TRUE,0);
+            gtk_window_set_default_size(GTK_WINDOW(dialog),600,390);
+            gtk_widget_show_all(dialog);
             a->runDialog(dialog);
         });
         addItem(msg::quit.utf8(),+[](GtkMenuItem*,App* a){gtk_widget_destroy(a->pet);});
@@ -408,6 +419,11 @@ int main(int argc,char** argv) {
     i18n::selectLanguages(languages);
     if(!gtk_init_check(&argc,&argv)){std::fputs(msg::graphicalSessionRequired.utf8(),stderr);return 1;}
     try {
+        const std::string fontRule=std::string("* { font-family: \"")+cairodraw::embeddedFaces().family()+"\", sans-serif; }";
+        auto* css=gtk_css_provider_new();
+        gtk_css_provider_load_from_data(css,fontRule.c_str(),-1,nullptr);
+        gtk_style_context_add_provider_for_screen(gdk_screen_get_default(),GTK_STYLE_PROVIDER(css),GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+        g_object_unref(css);
         App app;
         app.start();
         gtk_main();

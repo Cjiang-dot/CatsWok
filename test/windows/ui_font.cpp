@@ -1,7 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
-#include "scene/ui_font.h"
+#include "scene/drawing.h"
 #include <cstdio>
 #include <cstdlib>
 
@@ -79,6 +79,34 @@ int main(){
         require(last.name==fallback.name && last.style(true)==0,"Empty font list has no safe final fallback");
         std::wprintf(L"Font fallback passed: normal=%ls, missing UI=%ls, missing YaHei=%ls.\n",
             ui_font::name(),win7.name.c_str(),older.name.c_str());
+
+        const ui_font::EmbeddedSet embedded;
+        const auto* latin=ui_font::embeddedFor(L"Kitchen 42");
+        const auto* chinese=ui_font::embeddedFor(L"\u6599\u7406 42");
+        require(latin && chinese==latin && std::wcscmp(latin->name(),L"Source Han Sans CN")==0,"Source Han Sans must cover both Latin and Chinese");
+        require(!ui_font::embeddedFor(L"\U0001f408"),"Missing embedded glyph must fall back");
+
+        for(const auto* text:{L"Kitchen 42",L"\u6599\u7406 42"}){
+            ui_font::TextFont custom(text,22,true);
+            require(custom.face && custom.family.GetLastStatus()==Gdiplus::Ok &&
+                    custom.font.GetLastStatus()==Gdiplus::Ok,"Custom drawing font could not be created");
+            Gdiplus::Bitmap bitmap(140,40,PixelFormat32bppARGB);
+            Gdiplus::Graphics graphics(&bitmap);
+            graphics.Clear(Gdiplus::Color::White);
+            Gdiplus::SolidBrush brush(Gdiplus::Color::Black);
+            Gdiplus::RectF bounds;
+            require(graphics.MeasureString(text,-1,&custom.font,Gdiplus::PointF(0,0),&bounds)==Gdiplus::Ok &&
+                    bounds.Width>20,"Custom font did not measure");
+            require(graphics.DrawString(text,-1,&custom.font,Gdiplus::PointF(0,0),&brush)==Gdiplus::Ok,
+                    "Custom font did not draw");
+            graphics.Flush(Gdiplus::FlushIntentionSync);
+            int ink=0;
+            for(int y=0;y<40;++y)for(int x=0;x<140;++x){
+                Gdiplus::Color pixel;bitmap.GetPixel(x,y,&pixel);ink+=pixel.GetRed()<200;
+            }
+            require(ink>50,"Custom font rendering is empty");
+        }
+        std::wprintf(L"Embedded Source Han Sans passed: %ls.\n",latin->name());
     }
     Gdiplus::GdiplusShutdown(token);
 }

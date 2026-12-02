@@ -306,6 +306,7 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
         shop.title=localized(msg::kitchenTitle); shop.releasedWhenClosed=NO; shop.contentMinSize=NSMakeSize(750,500); shop.delegate=self;
         page=[[ShopView alloc] initWithFrame:NSMakeRect(0,0,820,650)]; page.host=self; shop.contentView=page;
         page.search=[NSSearchField new]; page.search.placeholderString=localized(msg::searchIngredients); page.search.delegate=page;
+        page.search.font=macdraw::fontFor(14,false);
         [page addSubview:page.search]; [shop center];
     }
     controls->openPanel(now()); [NSApp activateIgnoringOtherApps:YES]; [shop makeKeyAndOrderFront:nil];
@@ -392,7 +393,22 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
     }
     [self refreshShop];
 }
-- (void)license:(id)sender {NSAlert* a=[NSAlert new];a.messageText=localized(msg::kurocatMit);a.informativeText=localized(msg::kurocatLicense);[a runModal];}
+- (void)license:(id)sender {
+    NSAlert* alert=[NSAlert new];
+    alert.messageText=localized(msg::openSourceLicenses);
+    NSScrollView* scroll=[[NSScrollView alloc] initWithFrame:NSMakeRect(0,0,460,260)];
+    scroll.hasVerticalScroller=YES;
+    scroll.borderType=NSBezelBorder;
+    NSTextView* text=[[NSTextView alloc] initWithFrame:scroll.contentView.bounds];
+    text.editable=NO;
+    text.autoresizingMask=NSViewWidthSizable;
+    text.verticallyResizable=YES;
+    text.textContainer.widthTracksTextView=YES;
+    text.string=macdraw::textString(embedded_fonts::notices().c_str(),-1);
+    scroll.documentView=text;
+    alert.accessoryView=scroll;
+    [alert runModal];
+}
 - (void)quit:(id)sender {[NSApp terminate:nil];}
 - (void)applicationWillTerminate:(NSNotification*)note {
     [timer invalidate]; if(keyMonitor)[NSEvent removeMonitor:keyMonitor]; if(session)session->game.save();

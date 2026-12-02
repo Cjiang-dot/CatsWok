@@ -16,7 +16,7 @@ if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
     echo "Run this build in an amd64 Ubuntu environment." >&2
     exit 1
 fi
-if ! pkg-config --exists gtk+-3.0 pangocairo x11 xi; then
+if ! pkg-config --exists gtk+-3.0 pangocairo pangoft2 fontconfig x11 xi; then
     echo "Install build-essential, pkg-config, libgtk-3-dev and libxi-dev." >&2
     exit 1
 fi
@@ -26,16 +26,17 @@ trap 'rm -rf "$work"' EXIT
 compiler=${CXX:-g++}
 flags=(-std=c++17 -O2 -Isrc)
 "$compiler" "${flags[@]}" src/core/compile_strings.cpp -o "$work/compile_strings"
-"$work/compile_strings" strings "$work/generated"
+"$work/compile_strings" strings "$work/generated" arts/fonts/SourceHanSansCN-Regular.otf licenses/SourceHanSans-OFL.txt
 flags+=("-I$work/generated")
-objects=()
+"$compiler" "${flags[@]}" -c "$work/generated/catswok_fonts.cpp" -o "$work/embedded_fonts.o"
+objects=("$work/embedded_fonts.o")
 for unit in core/i18n core/save core/save_location core/session platform/posix/save_file; do
     obj="$work/${unit##*/}.o"
     "$compiler" "${flags[@]}" -c "src/$unit.cpp" -o "$obj"
     objects+=("$obj")
 done
-read -r -a gtk_flags <<< "$(pkg-config --cflags gtk+-3.0 pangocairo x11 xi)"
-read -r -a gtk_libs <<< "$(pkg-config --libs gtk+-3.0 pangocairo x11 xi)"
+read -r -a gtk_flags <<< "$(pkg-config --cflags gtk+-3.0 pangocairo pangoft2 fontconfig x11 xi)"
+read -r -a gtk_libs <<< "$(pkg-config --libs gtk+-3.0 pangocairo pangoft2 fontconfig x11 xi)"
 products=()
 for mode in "${modes[@]}"; do
     name=CatsWok
@@ -58,6 +59,8 @@ if (( check )); then
         done
     done
 fi
+mkdir -p build/ubuntu-amd64/licenses
+cp licenses/SourceHanSans-OFL.txt build/ubuntu-amd64/licenses/
 for name in "${products[@]}"; do
     mv -f "$work/$name" "build/ubuntu-amd64/$name"
     echo "$root/build/ubuntu-amd64/$name"

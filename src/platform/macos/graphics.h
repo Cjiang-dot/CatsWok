@@ -1,5 +1,7 @@
 #pragma once
 #import <AppKit/AppKit.h>
+#import <CoreText/CoreText.h>
+#include "core/embedded_fonts.h"
 #include <cmath>
 #include <array>
 
@@ -100,10 +102,31 @@ struct Pen {Color color;float width;Pen(Color c,float w):color(c),width(w){}
     void SetStartCap(int){} void SetEndCap(int){} void SetLineJoin(int){}
 };
 struct FontFamily {explicit FontFamily(const wchar_t*){}};
+struct EmbeddedFace {
+    CGFontRef font=nullptr;
+    explicit EmbeddedFace(embedded_fonts::Bytes bytes) {
+        auto data=CGDataProviderCreateWithData(nullptr,bytes.data,bytes.size,nullptr);
+        if(data){font=CGFontCreateWithDataProvider(data);CGDataProviderRelease(data);}
+    }
+    ~EmbeddedFace(){if(font)CGFontRelease(font);}
+};
+inline NSFont* fontFor(float size,bool bold){
+    static const EmbeddedFace face(embedded_fonts::sourceHanSans);
+    if(face.font){
+        CTFontRef native=CTFontCreateWithGraphicsFont(face.font,size,nullptr,nullptr);
+        if(native && bold){
+            if(auto heavier=CTFontCreateCopyWithSymbolicTraits(native,size,nullptr,kCTFontBoldTrait,kCTFontBoldTrait)){
+                CFRelease(native);native=heavier;
+            }
+        }
+        if(native)return CFBridgingRelease(native);
+    }
+    return bold?[NSFont boldSystemFontOfSize:size]:[NSFont systemFontOfSize:size];
+}
 struct Font {
     NSFont* native;
-    Font(FontFamily*,float size,int style,int)
-        :native(style==FontStyleBold ? [NSFont boldSystemFontOfSize:size] : [NSFont systemFontOfSize:size]){}
+    Font(FontFamily*,float size,int style,int,std::wstring_view={})
+        :native(fontFor(size,style==FontStyleBold)){}
 };
 constexpr NSLineBreakMode StringTrimmingEllipsisCharacter=NSLineBreakByTruncatingTail;
 struct StringFormat {

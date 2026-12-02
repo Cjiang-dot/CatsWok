@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -247,13 +248,37 @@ static void generate(const fs::path& source,const fs::path& output) {
     for(const auto& [tag,table]:tables)data<<"{"<<quoted(tag)<<",table"<<ordinal++<<"},\n";
     data<<"};\n";ids.close();data.close();
 }
+// Adjacent string literals keep the original font bytes in one object shared by both editions.
+static void generateFonts(const fs::path& font,const fs::path& license,const fs::path& output) {
+    std::ifstream input(font,std::ios::binary),notice(license,std::ios::binary);
+    if(!input || input.peek()==std::char_traits<char>::eof())throw std::runtime_error("missing or empty "+font.u8string());
+    if(!notice || notice.peek()==std::char_traits<char>::eof())throw std::runtime_error("missing or empty "+license.u8string());
+    const std::string ofl{std::istreambuf_iterator<char>(notice),std::istreambuf_iterator<char>()};
+    std::ofstream out(output/"catswok_fonts.cpp",std::ios::binary);
+    out.exceptions(std::ios::badbit|std::ios::failbit);
+    out<<"#include \"core/embedded_fonts.h\"\nnamespace embedded_fonts {\n"
+           "alignas(4) static const unsigned char data[]=\n";
+    char block[64];
+    while(input.read(block,sizeof(block)) || input.gcount()) {
+        out.put('"');
+        for(std::streamsize i=0;i<input.gcount();++i) {
+            const unsigned char byte=block[i];
+            const char escape[]={'\\',char('0'+(byte>>6)),char('0'+((byte>>3)&7)),char('0'+(byte&7))};
+            out.write(escape,sizeof(escape));
+        }
+        out<<"\"\n";
+    }
+    if(input.bad() || notice.bad())throw std::runtime_error("could not read the font or its license");
+    out<<";\nconst Bytes sourceHanSans{data,sizeof(data)-1};\nconst wchar_t ofl[]=L"<<quoted(ofl)<<";\n}\n";
+    out.close();
+}
 #ifdef _WIN32
 int wmain(int argc,wchar_t** argv) {
 #else
 int main(int argc,char** argv) {
 #endif
-    if(argc!=3){std::cerr<<"Usage: compile_strings CATALOG_DIRECTORY OUTPUT_DIRECTORY\n";return 2;}
-    try {generate(argv[1],argv[2]);}
+    if(argc!=3 && argc!=5){std::cerr<<"Usage: compile_strings CATALOG_DIRECTORY OUTPUT_DIRECTORY [FONT_FILE OFL_FILE]\n";return 2;}
+    try {generate(argv[1],argv[2]);if(argc==5)generateFonts(argv[3],argv[4],argv[2]);}
     catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
     return 0;
 }

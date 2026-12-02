@@ -49,7 +49,7 @@ try {
         & c++ -std=c++17 $source -o $generator
         if ($LASTEXITCODE -ne 0) { throw 'Could not build the host catalog compiler.' }
     }
-    & $generator (Join-Path $root 'strings') $generated
+    & $generator (Join-Path $root 'strings') $generated (Join-Path $root 'arts/fonts/SourceHanSansCN-Regular.otf') (Join-Path $root 'licenses/SourceHanSans-OFL.txt')
     if ($LASTEXITCODE -ne 0) { throw 'Could not compile the language catalogs.' }
     $flags = @('-std=c++17', '-O2', '-I', (Join-Path $root 'src'), '-I', $generated)
     $libs = @('-static', '-lgdiplus', '-lgdi32', '-lshell32', '-lole32', '-luuid')
@@ -58,6 +58,9 @@ try {
         Compile ($flags + @('-c', (Join-Path $root "src/$unit.cpp"), '-o', $obj))
         $obj
     }
+    $fontObject = Join-Path $work 'embedded_fonts.o'
+    Compile ($flags + @('-c', (Join-Path $generated 'catswok_fonts.cpp'), '-o', $fontObject))
+    $objects = @($objects) + $fontObject
     if ($Share) { $Edition = 'Share' }
     $editions = if ($Edition -eq 'Both') { 'Share', 'Debug' } else { @($Edition) }
     $products = foreach ($mode in $editions) {
@@ -89,6 +92,9 @@ try {
             Pop-Location
         }
     }
+    $notices = Join-Path $out 'licenses'
+    New-Item -ItemType Directory -Force -Path $notices | Out-Null
+    Copy-Item -LiteralPath (Join-Path $root 'licenses/SourceHanSans-OFL.txt') -Destination $notices
     foreach ($file in $products) {
         Move-Item -Force -LiteralPath (Join-Path $work $file) -Destination (Join-Path $out $file)
         Write-Output (Join-Path $out $file)
