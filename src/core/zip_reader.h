@@ -136,7 +136,8 @@ inline std::string inflate(Bytes data,size_t expected){
     return out;
 }
 
-inline Files read(Bytes bytes){
+using Audit=void (*)(const std::string&,bool,size_t);
+inline Files read(Bytes bytes,Audit audit=nullptr){
     check(bytes.size()>=22&&bytes.size()<=archiveLimit,"ZIP size");
     size_t end=bytes.size()-22;
     while(le(bytes,end)!=0x06054b50 || end+22+le(bytes,end+20,2)!=bytes.size()){
@@ -156,7 +157,7 @@ inline Files read(Bytes bytes){
         std::string name(bytes.substr(pos+46,n));bool dir=name.back()=='/';
         pos=next;
         try{
-            path(name,dir);
+            path(name,dir);if(audit)audit(name,dir,size);
             check(!mode || mode==(dir?0040000u:0100000u),"link or special file");
             check(!(attrs&0x400u),"reparse point");
             std::string key=name;for(char& c:key)if(c>='A'&&c<='Z')c+=32;

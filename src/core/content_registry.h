@@ -1,0 +1,97 @@
+#pragma once
+#include "character.h"
+#include "content_id.h"
+#include <filesystem>
+#include <memory>
+#include <set>
+namespace catmesh {
+struct Model;
+}
+namespace plugins {
+enum class Kind { character, hat, wok, spatula, ingredient, staple, prop };
+enum class Prop { box, tray, locked, sweat, sparkle, handle, spoon, count };
+inline constexpr const char *propIds[] = {"foam-box",        "ingredient-tray", "locked-dish", "sweat-drop",
+                                          "receipt-sparkle", "wok-handle",      "spoon-plain"};
+enum class Style { plain, pumpkin, fish, cone, scallion, chili, crab };
+enum class Physical { solid, wet, powder };
+enum class Wet { liquid, paste, oil, lard };
+enum class Base { rigid, strand, ribbon };
+struct Version {
+    std::array<unsigned, 3> parts{};
+    explicit Version(std::string_view);
+    Version() = default;
+    std::string str() const;
+    bool operator<(const Version &b) const { return parts < b.parts; }
+};
+struct Image {
+    std::shared_ptr<const svg_asset::Asset> svg;
+    std::shared_ptr<const std::string> png;
+    std::array<float, 4> box{};
+    explicit operator bool() const { return bool(svg) || bool(png); }
+};
+struct Entry {
+    ContentId id, target, cosmeticSkinFor;
+    Kind kind = Kind::prop;
+    std::wstring name, description;
+    int price = 0, tier = 0, giftRegion = -1;
+    bool free = true, alternate = false, meshArms = false;
+    std::shared_ptr<const character::Skin> rig;
+    std::shared_ptr<const catmesh::Model> mesh;
+    std::array<unsigned, 3> palette{0x262423, 0x100f0e, 0xffffff};
+    Style style = Style::plain;
+    Image art, back, detail, icon, tray, spoon;
+    character::Point grip{};
+    float scaleX = 1;
+    Physical physical = Physical::solid;
+    Wet wet = Wet::liquid;
+    bool seasoning = false, nonRice = true;
+    unsigned color = 0xaaaaaa, tint = 0;
+    float strength = 0;
+    std::set<std::string> tags;
+    int region = -1, group = 2, stride = 1;
+    bool egg = false, vegetable = false, meat = false, scallion = false;
+    Base base = Base::rigid;
+};
+struct PackInfo {
+    std::filesystem::path path;
+    std::string key, error, license;
+    Author author;
+    Version version;
+    std::wstring name, description;
+    bool builtin = false, core = false, enabled = true, active = false, shadowed = false;
+};
+struct Pack {
+    PackInfo info;
+    std::vector<Entry> entries;
+};
+struct Preference {
+    std::string key;
+    bool enabled = true;
+};
+struct ContentRegistry {
+    std::vector<PackInfo> packs;
+    std::vector<Preference> preferences;
+    std::filesystem::path directory;
+    std::vector<Entry> entries;
+    std::map<ContentId, Handle, std::less<>> ids;
+    std::array<std::vector<Handle>, 7> groups;
+    std::array<Handle, size_t(Prop::count)> props{};
+    std::array<Handle, 4> defaults{};
+    std::array<Handle, 5> gifts{};
+    std::vector<int> local;
+    Handle find(std::string_view id) const {
+        auto it = ids.find(id);
+        return it == ids.end() ? invalid : it->second;
+    }
+    const Entry &operator[](Handle h) const { return entries.at(h); }
+    const std::vector<Handle> &of(Kind kind) const { return groups[size_t(kind)]; }
+    const Entry &at(Kind k, int i) const { return entries.at(of(k).at(i)); }
+    const Image &prop(Prop p) const { return entries.at(props[size_t(p)]).art; }
+    void add(const std::vector<Entry> &entries);
+    void finish(bool game);
+};
+// Desktop hosts share one immutable snapshot. Reload happens between input events.
+const ContentRegistry &content();
+void install(std::shared_ptr<const ContentRegistry>);
+std::shared_ptr<const ContentRegistry> snapshot();
+} // namespace plugins

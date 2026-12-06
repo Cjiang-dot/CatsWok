@@ -230,7 +230,7 @@ enum class Split { body, automatic, front, back, groups };
 struct Part {
     int parent = -1, role = 0, binding = 5, order = 0;
     Pass pass = Pass::front;
-    bool arm = false, preview = false, visible = true, winding = false, captured = false, fill = false,
+    bool groupBack = false, arm = false, preview = false, visible = true, winding = false, captured = false, fill = false,
          stroke = false;
     uint32_t ink = 0, outline = 0;
     double width = 0, alpha = 1;
@@ -598,6 +598,7 @@ inline void split(Model &m, const Index &ids, Split mode) {
     };
     for (int i = 0; i < int(m.parts.size()); ++i) {
         auto &p = m.parts[i];
+        p.groupBack = within(i, "accessory_back");
         p.arm = within(i, "arm_left") || within(i, "arm_right");
         p.preview = within(i, "preview_cat");
         bool back = mode == Split::back || (mode == Split::automatic && i < preview) ||

@@ -7,7 +7,7 @@ namespace plugins {
 using ContentId=std::string;
 using Handle=uint32_t;
 constexpr Handle invalid=UINT32_MAX;
-inline constexpr std::string_view officialAuthor="catswok|https://github.com/Cjiang-dot/CatsWok";
+inline constexpr std::string_view officialAuthor="chujiang|https://github.com/Cjiang-dot/CatsWok";
 inline constexpr std::array<std::string_view,7> kinds={"character","hat","wok","spatula","ingredient","staple","prop"};
 inline bool alnum(char c){return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9');}
 inline std::string lower(std::string s){for(auto& c:s)if(c>='A'&&c<='Z')c+=32;return s;}
