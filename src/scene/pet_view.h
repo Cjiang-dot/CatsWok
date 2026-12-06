@@ -19,10 +19,25 @@ inline character::Bounds posedHeadBounds(const Motion& motion,const character::S
 // Each desktop window retains its own maximum posed extent until it changes character.
 class PetWindowLayout {
 public:
-    SceneLayout update(const Game& game, const Motion& motion, const character::Skin& skin = character::active()) {
-        if (previous_ != &skin) {
+    SceneLayout update(const Game& game,const Motion& motion){return update(game,motion,character::selected(game));}
+    SceneLayout update(const Game& game, const Motion& motion, const character::Skin& skin) {
+        auto body=game.inventory.slot(plugins::Kind::character),hat=game.inventory.slot(plugins::Kind::hat);
+        if (previous_ != &skin || body!=body_ || hat!=hat_) {
+            body_=body;hat_=hat;
             previous_ = &skin;
             envelope_ = skin.window;
+            for(auto h:{body,hat})if(h!=plugins::invalid){
+                auto& e=(*game.registry)[h];
+                if(e.mesh){
+                    auto b=e.mesh->bounds;
+                    character::include(envelope_,{b.left,b.top},0);character::include(envelope_,{b.right,b.bottom},0);
+                }else if(e.kind==plugins::Kind::hat&&e.style==plugins::Style::plain){
+                    for(auto a:{&e.art,&e.back})if(*a){
+                        auto b=a->box;float r=a->png?100*std::hypot(1.f,b[3]/b[2]):std::hypot(std::max(std::abs(b[0]),std::abs(b[0]+b[2])),std::max(std::abs(b[1]),std::abs(b[1]+b[3])));
+                        character::include(envelope_,{faceX,eyeY},r+12);
+                    }
+                }
+            }
         }
         const auto head = posedHeadBounds(motion, skin);
         envelope_.left = std::min(envelope_.left, head.left);
@@ -37,6 +52,7 @@ public:
     }
 
 private:
+    plugins::Handle body_=plugins::invalid,hat_=plugins::invalid;
     const character::Skin* previous_ = nullptr;
     character::Bounds envelope_;
 };
@@ -79,10 +95,10 @@ struct PetViewport {
         }
         if (!game.displayed(hovered)) return;
 
-        const auto tray = TrayLayout(game.equipped).trays[hovered];
+        const auto tray = TrayLayout(game).trays[hovered];
         const float center = (scene.offsetX + faceX + (tray.center.x - faceX) * .92f) * sx;
         const float top = (scene.offsetY + 240 + (tray.center.y - 15 * tray.scale - 218) * .92f) * sy;
-        std::wstring caption = catalog[hovered].name.wide();
+        std::wstring caption = ingredient(hovered).name;
         if (game.biasedIngredient(hovered)) {
             caption = game.preferredSlot >= 0 || game.focusedRegion >= 0
                 ? msg::groupTrayPreference.format(caption, game.biasChance)

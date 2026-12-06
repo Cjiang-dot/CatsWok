@@ -1,4 +1,5 @@
 #include "session.h"
+#include "plugin_loader.h"
 #include "head_projection.h"
 
 namespace kitchen {
@@ -62,6 +63,7 @@ bool Session::step(double now, const FrameInput& input) {
         if (input.gazeFromEyes) motion.cat.lookAt(input.gazeFromEyes->x, input.gazeFromEyes->y);
         motion.setEyeLine(headEyeLine(motion));
         const auto beforeToss = motion.tossSerial;
+        motion.animateMeshes(game.inventory.resolved,dt);
         motion.updateInput(elapsed < .12 ? input.pointerDelta : Vec{}, dt, input.tossKeyHeld);
         if (motion.tossSerial != beforeToss) awardAroma();
 
@@ -112,6 +114,26 @@ bool Session::preferIngredient(int id) {
     if (!game.prefer(id)) return false;
     game.save();
     return true;
+}
+
+bool Session::reload(const std::vector<plugins::Preference>& changes){
+    auto old=game.registry;
+    if(!game.save())return false;
+    if(!changes.empty()&&!plugins::configure(old->directory,changes))return false;
+    try{
+        plugins::initialize(old->directory);
+        Game fresh(game.file);
+        Motion reset;
+        reset.restorePot(fresh.portions,fresh.tosses,fresh.heavyWorked,fresh.heavyTarget,fresh.heavyQualified);
+        double now=motion.now;
+        game=std::move(fresh);motion=std::move(reset);
+        syncEquipment();startClock(now);
+        return true;
+    }catch(const std::exception&){
+        plugins::install(old);
+        if(!changes.empty())plugins::configure(old->directory,old->preferences);
+        return false;
+    }
 }
 
 bool Session::restart(double now) {

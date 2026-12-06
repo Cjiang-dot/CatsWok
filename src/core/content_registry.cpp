@@ -37,6 +37,7 @@ void ContentRegistry::add(const std::vector<Entry> &batch) {
             h = Handle(entries.size());
             if (e.id == "core:character/black-cat")
                 baseRig = e.rig;
+            if(e.id=="core:wok/iron")baseWok=e.art;
             entries.push_back(e);
             groups[size_t(e.kind)].push_back(h);
         } else {

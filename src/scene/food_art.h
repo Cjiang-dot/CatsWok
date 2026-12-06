@@ -1,7 +1,7 @@
 #pragma once
 #include "art_primitives.h"
 #include "noodle_shape.h"
-#include "svg_asset.h"
+#include "catmesh_art.h"
 
 namespace art {
 inline unsigned riceTint(unsigned a,unsigned b,float t){
@@ -13,12 +13,18 @@ inline unsigned riceTint(unsigned a,unsigned b,float t){
     return result;
 }
 
-inline unsigned foodTint(unsigned base,const Portions& p,float blend){
-    const float brown=std::min(.63f,float(std::log1p(double(p[darkSoy])))*.20f+
-        float(std::log1p(double(p[soybeanPaste])))*.12f+float(std::log1p(double(p[oyster])))*.10f);
-    const float red=std::min(.35f,float(std::log1p(double(p[chiliOil])))*.13f);
+inline float lightStain(const PortionBag& p){
+    float strength=0;for(int i=0;i<ingredientCount();++i)if(p[i]&&ingredient(i).lightTint)strength+=float(std::log1p(p[i]))*ingredient(i).strength;
+    return std::min(.4f,strength);
+}
+inline unsigned foodTint(unsigned base,const PortionBag& p,float blend){
     const float cooked=.25f+.75f*std::clamp(blend/90.f,0.f,1.f);
-    return riceTint(riceTint(base,0x986334,brown*cooked),0xC65C2C,red*cooked);
+    for(int i=0;i<ingredientCount();++i)if(p[i]){
+        const auto& e=ingredient(i);if(!e.strength)continue;
+        const float cap=e.wet==plugins::Wet::oil?.35f:.63f;
+        base=riceTint(base,e.tint,std::min(cap,float(std::log1p(p[i]))*e.strength)*cooked);
+    }
+    return base;
 }
 inline void noodlePath(GraphicsPath& path,const NoodleCurve& points){
     for(int i=0;i<12;++i){
@@ -28,16 +34,16 @@ inline void noodlePath(GraphicsPath& path,const NoodleCurve& points){
         path.AddBezier(a.x,a.y,c.x,c.y,d.x,d.y,b.x,b.y);
     }
 }
-inline void softNoodle(Graphics& g,int kind,unsigned seed,const Portions& p,float blend,float soyStain,BYTE alpha,NoodleFlex flex){
+inline void softNoodle(Graphics& g,int kind,unsigned seed,const PortionBag& p,float blend,float soyStain,BYTE alpha,NoodleFlex flex){
     constexpr int last=int(NoodleCurve{}.size())-1;
     const float span=noodleRestLength(kind);
     auto station=[&](int i){return (i-last/2)*span/last;};
     auto stained=[&](unsigned color){return riceTint(color,0xD2A16A,soyStain);};
-    if(kind==riceNoodles){
+    if(thin(kind)){
         for(unsigned n=0;n<3;++n){
             const auto spine=noodleCurve(kind,seed*3+n,flex);
             for(int pass=0;pass<2;++pass){
-                const auto& rail=thinNoodleArt->layers[2*n+pass];
+                const auto& rail=staple(kind).art.svg->layers[2*n+pass];
                 const float strandX=rail.commands[last/2].p[0];
                 NoodleCurve points;
                 for(int i=0;i<=last;++i){
@@ -54,8 +60,8 @@ inline void softNoodle(Graphics& g,int kind,unsigned seed,const Portions& p,floa
             }
         }
     }else{
-        const auto& band=wideNoodleArt->layers[0];
-        const auto& gloss=wideNoodleArt->layers[1];
+        const auto& band=staple(kind).art.svg->layers[0];
+        const auto& gloss=staple(kind).art.svg->layers[1];
         const auto points=noodleCurve(kind,seed,flex);NoodleCurve left{},right{},shine{};
         for(int i=0;i<=last;++i){
             const auto tangent=points[std::min(last,i+1)]-points[std::max(0,i-1)];
@@ -78,24 +84,14 @@ inline void softNoodle(Graphics& g,int kind,unsigned seed,const Portions& p,floa
         Pen light(rgb(foodTint(gloss.stroke,p,blend),BYTE(alpha*gloss.strokeOpacity)),gloss.width);g.DrawPath(&light,&highlight);
     }
 }
-inline void stapleMorsel(Graphics& g,int kind,float x,float y,float size,float angle,const Portions& p,float blend,BYTE alpha=255,unsigned seed=0,NoodleFlex flex={}){
+inline void stapleMorsel(Graphics& g,int kind,float x,float y,float size,float angle,const PortionBag& p,float blend,BYTE alpha=255,unsigned seed=0,NoodleFlex flex={}){
     ScopedGraphicsState state(g);
     g.TranslateTransform(x,y);g.RotateTransform(angle);g.ScaleTransform(size,size);
-    const float soyStain=p[soy]?std::min(.4f,float(std::log1p(double(p[soy])))*.11f):0;
-    const unsigned ivory=riceTint(0xFFF0C9,0xD2A16A,soyStain);
-    using svg_asset::compiled::find;
-    static constexpr auto* grain=find("staples/rice");
-    static constexpr auto* instant=find("staples/instant-noodles");
-    static constexpr auto* cakes=find("staples/rice-cake");
-    static constexpr auto* cakesFlat=find("staples/pancake");
-    static_assert(grain && instant && cakes && cakesFlat,"staple SVG missing");
-    if(kind==riceNoodles || kind==wideNoodles)softNoodle(g,kind,seed,p,blend,soyStain,alpha,flex);
-    else if(const auto* base=kind==rice?grain:kind==instantNoodles?instant:kind==riceCake?cakes:kind==pancake?cakesFlat:nullptr){
-        svg_asset::renderPaint(g,*base,alpha,[&](std::size_t i,unsigned c){
-            if(kind==pancake && i>=2)return c; // toasted spots have a fixed palette
-            if((kind==rice || kind==riceCake) && i==1)c=ivory;
-            return foodTint(c,p,blend);
-        });
-    }
+    const auto& entry=staple(kind);const float stain=lightStain(p);
+    if(entry.base!=plugins::Base::rigid)softNoodle(g,kind,seed,p,blend,stain,alpha,flex);
+    else if(entry.art.svg)svg_asset::renderPaint(g,*entry.art.svg,alpha,[&](std::size_t i,unsigned c){
+        return entry.fixedSpots&&i>=2?c:foodTint(c,p,blend);
+    });
+    else image(g,entry.art,alpha,9);
 }
 }

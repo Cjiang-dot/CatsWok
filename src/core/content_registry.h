@@ -48,7 +48,7 @@ struct Entry {
     unsigned color = 0xaaaaaa, tint = 0;
     float strength = 0;
     std::set<std::string> tags;
-    float trayScale=1.4f; int trayOrder=100; bool sparse=false; unsigned mark=0; int region = -1, group = 2, stride = 1;
+    int frontStart=0; bool grain=false,lightTint=false,subtle=false,fixedSpots=false; unsigned mound=0xF4DBA2; float trayScale=1.4f; int trayOrder=100; bool sparse=false; unsigned mark=0; int region = -1, group = 2, stride = 1;
     bool fine = false, egg = false, vegetable = false, meat = false, scallion = false;
     Base base = Base::rigid;
 };
@@ -70,6 +70,7 @@ struct Preference {
 };
 struct ContentRegistry {
     std::shared_ptr<const character::Skin> baseRig;
+    Image baseWok;
     std::vector<PackInfo> packs;
     std::vector<Preference> preferences;
     std::filesystem::path directory;

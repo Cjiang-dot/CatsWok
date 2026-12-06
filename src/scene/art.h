@@ -9,7 +9,7 @@ class SceneFrame {
 public:
     SceneFrame(Graphics& graphics, const Game& game, const Motion& motion, NoodleVisuals* noodles,
                const character::Skin& skin)
-        : graphics(graphics), game(game), motion(motion), noodles(noodles), skin(skin), layout(game.equipped),
+        : graphics(graphics), game(game), motion(motion), noodles(noodles), skin(skin), layout(game),
           idle(game.paused ? IdleAction::none : motion.cat.idleAction),
           idleWeight(game.paused ? 0 : motion.cat.idleWeight), idleTray(pokedTray()),
           spoonAge(float(motion.now - motion.scoopStart)), scooping(spoonAge >= 0 && spoonAge < .30f),
@@ -39,6 +39,8 @@ private:
     const Motion& motion;
     NoodleVisuals* noodles;
     const character::Skin& skin;
+    const plugins::Entry& equipped(plugins::Kind kind)const{return (*game.registry)[game.inventory.slot(kind)];}
+    const plugins::Entry& body()const{return equipped(plugins::Kind::character);}
     TrayLayout layout;
     IdleAction idle;
     float idleWeight;
@@ -53,7 +55,7 @@ private:
         if (idle == IdleAction::pokeLeft || idle == IdleAction::pokeRight) {
             const bool left = idle == IdleAction::pokeLeft;
             const kitchen::Vec root{left ? 134.f : 246.f, 186};
-            for (int id = 0; id < ingredientCount; ++id)
+            for (int id : layout.order)
                 if (game.displayed(id) && isSeasoning(id) == left) {
                     const float distance = (layout.trays[id].center - root).length();
                     if (distance < nearest) {
@@ -81,7 +83,8 @@ private:
         {
             ScopedGraphicsState bracing(graphics);
             graphics.MultiplyTransform(&bodyPose);
-            dressedCat(graphics, game.equipped & orangeCat, game.paused, head, face, game.equipped);
+            auto hat=game.inventory.slot(plugins::Kind::hat);
+            dressedCat(graphics,body(),hat==plugins::invalid?nullptr:&(*game.registry)[hat],game.paused,head,face,motion.springs[0],motion.springs[1]);
         }
         face.Transform(&bodyPose);
         drawEffort(head);
@@ -100,9 +103,7 @@ private:
                     graphics.TranslateTransform(x, y);
                     graphics.RotateTransform(side * (55.f + n * 14));
                     graphics.ScaleTransform(1.f - .6f * t, 1.f - .6f * t);
-                    static constexpr auto* drop = svg_asset::compiled::find("effects/sweat-drop");
-                    static_assert(drop, "sweat drop SVG missing");
-                    svg_asset::render(graphics, *drop);
+                    image(graphics,game.registry->prop(plugins::Prop::sweat),255,10);
                 }
         }
     }
@@ -116,7 +117,7 @@ private:
         kitchenToScene.Invert();
         face.Transform(&kitchenToScene);
         drawTrays(false);
-        const int wokAppearance = game.equipped & agedWok ? 2 : (game.equipped & creamWok ? 1 : 0);
+        const auto& wokAppearance=equipped(plugins::Kind::wok);
         const Bowl bowl(motion, wokAppearance);
         const auto pose = motion.wokPose();
         Matrix panPose;
@@ -134,16 +135,16 @@ private:
         drawWokCues(bowl, panPose, x, y);
         ServingOverlay(graphics, game, motion).draw();
     }
-    void drawWok(const Bowl& bowl, int wokAppearance, Matrix& panPose) const {
+    void drawWok(const Bowl& bowl, const plugins::Entry& wokAppearance, Matrix& panPose) const {
         {
             ScopedGraphicsState pot(graphics);
             graphics.MultiplyTransform(&panPose);
-            wokInterior(graphics, bowl, wokAppearance);
+            wokInterior(graphics, bowl, wokAppearance,motion.springs[2]);
         }
         rice(graphics, motion, game, FoodLayer::inWok, noodles);
         ScopedGraphicsState front(graphics);
         graphics.MultiplyTransform(&panPose);
-        wokFront(graphics, bowl, wokAppearance);
+        wokFront(graphics, bowl, wokAppearance,motion.springs[2]);
     }
     void drawForelegs(const Bowl& bowl, const kitchen::WokPose& pose, Matrix& panPose, GraphicsPath& face,
                       float x, float y) const {
@@ -170,7 +171,7 @@ private:
             ScopedGraphicsState utensil(graphics);
             graphics.TranslateTransform(rightGrip.X, rightGrip.Y);
             graphics.RotateTransform(pose.angle * 57.2957795f + inspectTilt);
-            spatula(graphics, game.equipped & wideSpatula ? 2 : (game.equipped & woodSpatula ? 1 : 0));
+            spatula(graphics,equipped(plugins::Kind::spatula),motion.springs[3]);
         }
         auto leftTray = layout.trays[motion.handTray[0]].center,
              rightTray = layout.trays[motion.handTray[1]].center;
@@ -181,7 +182,7 @@ private:
             leftTray.y -= 14 * std::sin(3.14159f * t);
             const float spoonScale = layout.trays[motion.scoopKind].scale;
             spoon(graphics, leftTray.x, leftTray.y, 24 * t, t < .7f, spoonScale,
-                  ingredientColors[motion.scoopKind]);
+                  ingredient(motion.scoopKind).color,motion.scoopKind);
             leftTray.x += 9 * spoonScale;
             leftTray.y -= 12 * spoonScale;
         }
@@ -202,8 +203,8 @@ private:
         }
         ScopedGraphicsState arms(graphics);
         graphics.SetClip(&face, CombineModeExclude);
-        paw(graphics, handle, leftRoot, -1, game.equipped & orangeCat, skin);
-        paw(graphics, rightGrip, rightRoot, 1, game.equipped & orangeCat, skin);
+        paw(graphics, handle, leftRoot, -1, body(), skin);
+        paw(graphics, rightGrip, rightRoot, 1, body(), skin);
     }
     void drawSprinkles(float x, float y) const {
         // Short individual bursts overlap, so a fast typist gets a continuous rain.
@@ -267,8 +268,11 @@ private:
     }
 };
 
-inline void draw(Graphics& graphics, const Game& game, const Motion& motion, NoodleVisuals* noodles = nullptr,
-                 const character::Skin& skin = character::active()) {
+inline void draw(Graphics& graphics, const Game& game, const Motion& motion, NoodleVisuals* noodles,
+                 const character::Skin& skin) {
     SceneFrame(graphics, game, motion, noodles, skin).draw();
+}
+inline void draw(Graphics& g,const Game& game,const Motion& motion,NoodleVisuals* noodles=nullptr){
+    draw(g,game,motion,noodles,character::selected(game));
 }
 }

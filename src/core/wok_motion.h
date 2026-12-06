@@ -5,6 +5,7 @@
 #include <random>
 #include "cat_pose.h"
 #include "food_catalog.h"
+#include "catmesh_runtime.h"
 
 namespace kitchen {
 struct Vec {
@@ -108,6 +109,22 @@ struct WokPose {
 struct BowlPoint {Vec offset;float height;};
 
 struct Motion {
+    std::array<catmesh::Motion,4> springs;
+    std::array<plugins::Handle,4> springOwners{plugins::invalid,plugins::invalid,plugins::invalid,plugins::invalid};
+    Vec previousPan{},previousVelocity{};
+    bool trackingPan=false;
+    void animateMeshes(const std::array<plugins::Handle,4>& slots,float dt){
+        if(dt<=0)return;
+        Vec velocity=(pan-previousPan)*(1.f/std::max(dt,.004f));
+        auto acceleration=trackingPan?((velocity-previousVelocity)*(.001f/std::max(dt,.004f))).limited(4):Vec{};
+        previousPan=pan;previousVelocity=trackingPan?velocity:Vec{};trackingPan=true;
+        for(int i=0;i<4;++i){
+            if(springOwners[i]!=slots[i]){springs[i]={};springOwners[i]=slots[i];}
+            if(slots[i]==plugins::invalid)continue;
+            auto& mesh=plugins::content()[slots[i]].mesh;
+            if(mesh)springs[i].step(mesh->bones,{cat.yaw.value,cat.pitch.value},dt,now,{acceleration.x,acceleration.y});
+        }
+    }
     CatPose cat;
     double now=0,activity=0,lastBox=-100,lastEffort=-100;
     Vec pan{},panTarget{},food{};

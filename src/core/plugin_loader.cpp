@@ -342,6 +342,8 @@ struct Assets {
     }
     void attach(Entry &e, const J &j, bool official) const {
         auto img = [&](const char *key) { return get(images, j.at(key).str()); };
+        e.lightTint=j.boolean("lightTint");e.subtle=j.boolean("subtle");e.grain=j.boolean("grain");e.fixedSpots=j.boolean("fixedSpots");
+        if(j.has("mound"))e.mound=rgbValue(j.at("mound"));
         auto path = j.text("asset");
         auto mode = j.text("mode", ends(path, ".catmesh") ? "catmesh" : "");
         if (mode == "catmesh") {
@@ -466,6 +468,7 @@ struct Assets {
                                 e.cosmeticSkinFor.find(e.kind == Kind::wok ? ":wok/" : ":spatula/") !=
                                     std::string::npos,
                             "bad cosmeticSkinFor");
+                if(e.kind==Kind::wok&&e.mesh)e.frontStart=j.has("frontStart")?int(j.at("frontStart").integer(0,e.mesh->parts.size())):int(e.mesh->parts.size());
                 if (e.kind == Kind::wok && !e.mesh)
                     require((mode.empty() || mode == "svg-wok") && e.art.svg && e.art.svg->count >= 5,
                             "wok needs five projected SVG layers");

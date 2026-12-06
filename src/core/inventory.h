@@ -33,7 +33,7 @@ struct Inventory {
         for (auto &id : ownedIds)
             if (auto h = r.find(id); h != invalid)
                 owned[h] = true;
-        for (Handle h = 0; h < r.entries.size(); ++h) {
+        for (plugins::Handle h = 0; h < r.entries.size(); ++h) {
             auto &e = r[h];
             if (e.free) {
                 owned[h] = true;

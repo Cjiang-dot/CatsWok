@@ -12,7 +12,7 @@ public:
 
     void draw() const {
         const float age = float(motion.now - motion.lastBox);
-        if (age >= 0 && age < receiptDuration && game.lastDish >= 0 &&
+        if (age >= 0 && age < receiptDuration && game.lastSlot >= 0 &&
             !(motion.isHeavy() && motion.heavyWorked > 0)) {
             drawReceipt(age);
         } else if (motion.isHeavy()) {
@@ -42,8 +42,7 @@ private:
         servingCounts(graphics, game.lastPortions);
         const auto& paid = game.lastReward;
         const std::wstring name =
-            msg::dishPayout.format(game.lastSlot >= 0 ? std::wstring(taste::dishes[game.lastSlot])
-                                                      : dishTitle(game.lastDish, game.lastStaples),
+            msg::dishPayout.format(std::wstring(taste::dishes[game.lastSlot]),
                                    paid.total());
         std::vector<std::wstring> lines{msg::dishBasePrice.format(paid.base)};
         if (paid.extras)
@@ -89,10 +88,9 @@ private:
                 graphics.TranslateTransform(xx, yy);
                 if (paid.tier == 3)
                     graphics.RotateTransform(t * 140 + n * 17.f);
-                static constexpr auto* asset = svg_asset::compiled::find("effects/receipt-sparkle");
-                static_assert(asset, "sparkle SVG missing");
+                const auto& source=game.registry->prop(plugins::Prop::sparkle);auto asset=source.svg.get();
                 graphics.ScaleTransform(radius, radius);
-                svg_asset::renderPaint(graphics, *asset, BYTE(255 * (1 - t)),
+                if(!asset)image(graphics,source,BYTE(255*(1-t)),2);else svg_asset::renderPaint(graphics, *asset, BYTE(255 * (1 - t)),
                                        [&](std::size_t, unsigned c) { return n % 2 ? 0xFFF3CBu : c; });
             }
         }

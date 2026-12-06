@@ -95,7 +95,8 @@
         "strength": 0.11
       },
       "trayOrder": 1,
-      "mark": "#995740"
+      "mark": "#995740",
+      "lightTint": true
     },
     {
       "id": "cilantro",
@@ -196,7 +197,8 @@
       "description": "ingredient.vinegar.description",
       "wetStyle": "liquid",
       "spoon": "assets/svg/utensils/spoon-vinegar.svg",
-      "mark": "#81516B"
+      "mark": "#81516B",
+      "subtle": true
     },
     {
       "id": "dark-soy",
@@ -556,7 +558,8 @@
       "renderMode": "rigid",
       "icon": "assets/svg/staples/rice.svg",
       "description": "staple.rice.description",
-      "morsel": "assets/svg/staples/wok-rice.svg"
+      "morsel": "assets/svg/staples/wok-rice.svg",
+      "grain": true
     },
     {
       "id": "instant-noodles",
@@ -567,7 +570,8 @@
       "renderMode": "rigid",
       "icon": "assets/svg/staples/instant-noodles.svg",
       "description": "staple.instant-noodles.description",
-      "morsel": "assets/svg/staples/instant-noodles.svg"
+      "morsel": "assets/svg/staples/instant-noodles.svg",
+      "mound": "#F2CD84"
     },
     {
       "id": "rice-noodle",
@@ -611,7 +615,9 @@
       "renderMode": "rigid",
       "icon": "assets/svg/staples/pancake.svg",
       "description": "staple.pancake.description",
-      "morsel": "assets/svg/staples/pancake.svg"
+      "morsel": "assets/svg/staples/pancake.svg",
+      "fixedSpots": true,
+      "mound": "#D3AC6D"
     }
   ],
   "props": [
@@ -706,7 +712,8 @@
       "asset": "assets/wok/iron/wok.catmesh",
       "mode": "catmesh",
       "tier": 0,
-      "cosmeticSkinFor": "core:wok/iron"
+      "cosmeticSkinFor": "core:wok/iron",
+      "frontStart": 13
     },
     {
       "id": "cream-mesh",
@@ -714,7 +721,8 @@
       "asset": "assets/wok/cream/wok.catmesh",
       "mode": "catmesh",
       "tier": 1,
-      "cosmeticSkinFor": "core:wok/cream"
+      "cosmeticSkinFor": "core:wok/cream",
+      "frontStart": 13
     },
     {
       "id": "aged-mesh",
@@ -722,7 +730,8 @@
       "asset": "assets/wok/aged/wok.catmesh",
       "mode": "catmesh",
       "tier": 2,
-      "cosmeticSkinFor": "core:wok/aged"
+      "cosmeticSkinFor": "core:wok/aged",
+      "frontStart": 15
     }
   ],
   "spatulas": [
@@ -772,8 +781,8 @@
       "tier": 0,
       "cosmeticSkinFor": "core:spatula/steel",
       "gripAnchor": [
-        191,
-        218
+        190,
+        179
       ],
       "scaleX": 1
     },
@@ -785,8 +794,8 @@
       "tier": 1,
       "cosmeticSkinFor": "core:spatula/wood",
       "gripAnchor": [
-        191,
-        218
+        190,
+        179
       ],
       "scaleX": 1
     },
@@ -798,8 +807,8 @@
       "tier": 2,
       "cosmeticSkinFor": "core:spatula/wide",
       "gripAnchor": [
-        191,
-        218
+        190,
+        179
       ],
       "scaleX": 1
     }

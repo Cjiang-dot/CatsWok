@@ -26,6 +26,7 @@ public:
     void pressToss(double now);
     bool step(double now, const FrameInput& input);
     bool restart(double now);
+    bool reload(const std::vector<plugins::Preference>& changes);
     void togglePause(double now);
     void setScale(int percent);
     void setWindowPosition(int x, int y);

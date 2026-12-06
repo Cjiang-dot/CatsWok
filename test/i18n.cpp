@@ -34,7 +34,7 @@ int main() {
     i18n::selectLanguages({"en-US"});
     require(msg::kitchenTitle.wide()==L"Kitchen"sv && msg::kitchenTitle.utf8()=="Kitchen"sv,"embedded English UI");
     require(msg::twoBaseDish.format(L"rice",L"noodles")==L"rice & noodles combo","two-base dish template");
-    const auto ingredient=catalog[egg].name;
+    const auto ingredient=msg::egg;
     i18n::selectLanguages({"zh-CN"});
     require(ingredient.wide()==L"鸡蛋"sv && msg::currentBalance.format(1234)==L"当前金币：1234","localized static data");
     const std::wstring arguments[]={L"A{1}",L"B"};

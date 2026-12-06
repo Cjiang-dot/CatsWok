@@ -85,7 +85,10 @@ struct Matrix {
     }
 };
 
+constexpr int FillModeAlternate=0,FillModeWinding=1;
 struct GraphicsPath {
+    bool winding=false;
+    void SetFillMode(int mode){winding=mode==FillModeWinding;}
     enum class Kind {move,line,curve,close};
     struct Segment {Kind kind; PointF points[3]{};};
     std::vector<Segment> segments;
@@ -216,7 +219,7 @@ struct Graphics {
         if(mode==CombineModeExclude){
             double x,y,u,v;cairo_clip_extents(cr,&x,&y,&u,&v);cairo_rectangle(cr,x,y,u-x,v-y);
         }
-        path->append(cr);cairo_set_fill_rule(cr,CAIRO_FILL_RULE_EVEN_ODD);cairo_clip(cr);
+        path->append(cr);cairo_set_fill_rule(cr,path->winding?CAIRO_FILL_RULE_WINDING:CAIRO_FILL_RULE_EVEN_ODD);cairo_clip(cr);
     }
     void SetClip(RectF r,int mode=CombineModeIntersect){
         if(mode==CombineModeExclude){
@@ -242,7 +245,7 @@ struct Graphics {
         cairo_new_path(cr);cairo_arc(cr,0,0,1,0,360*radians);source(b->color);cairo_fill(cr);Restore(0);
     }
     void FillPath(const SolidBrush* b,const GraphicsPath* path){
-        cairo_new_path(cr);path->append(cr);source(b->color);cairo_set_fill_rule(cr,CAIRO_FILL_RULE_EVEN_ODD);cairo_fill(cr);
+        cairo_new_path(cr);path->append(cr);source(b->color);cairo_set_fill_rule(cr,path->winding?CAIRO_FILL_RULE_WINDING:CAIRO_FILL_RULE_EVEN_ODD);cairo_fill(cr);
     }
     void FillPath(const LinearGradientBrush* b,const GraphicsPath* path){
         cairo_new_path(cr);path->append(cr);cairo_set_source(cr,b->pattern);cairo_fill(cr);

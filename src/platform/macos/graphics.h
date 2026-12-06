@@ -42,7 +42,10 @@ struct Matrix {
     }
 };
 
+constexpr int FillModeAlternate=0,FillModeWinding=1;
 struct GraphicsPath {
+    bool winding=false;
+    void SetFillMode(int mode){winding=mode==FillModeWinding;}
     CGMutablePathRef path=CGPathCreateMutable();
     bool newFigure=false;
     GraphicsPath()=default;
@@ -161,7 +164,7 @@ struct Graphics {
     void SetClip(GraphicsPath* p,int mode){
         CGContextBeginPath(ctx);
         if(mode==CombineModeExclude)CGContextAddRect(ctx,CGContextGetClipBoundingBox(ctx));
-        CGContextAddPath(ctx,p->path);CGContextEOClip(ctx);
+        CGContextAddPath(ctx,p->path);if(p->winding && mode!=CombineModeExclude)CGContextClip(ctx);else CGContextEOClip(ctx);
     }
     void SetClip(RectF bounds,int mode=CombineModeIntersect){
         GraphicsPath rect;
@@ -169,7 +172,7 @@ struct Graphics {
         SetClip(&rect,mode);
     }
     void FillEllipse(SolidBrush* b,float x,float y,float w,float h){fill(b->color);CGContextFillEllipseInRect(ctx,CGRectMake(x,y,w,h));}
-    void FillPath(SolidBrush* b,GraphicsPath* p){fill(b->color);CGContextAddPath(ctx,p->path);CGContextEOFillPath(ctx);}
+    void FillPath(SolidBrush* b,GraphicsPath* p){fill(b->color);CGContextAddPath(ctx,p->path);if(p->winding)CGContextFillPath(ctx);else CGContextEOFillPath(ctx);}
     void FillPath(LinearGradientBrush* b,GraphicsPath* p){
         Save();SetClip(p,CombineModeIntersect);auto cs=CGColorSpaceCreateDeviceRGB();
         auto grad=CGGradientCreateWithColorComponents(cs,b->rgba.data(),b->offsets.data(),4);
