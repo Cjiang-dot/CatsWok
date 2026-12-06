@@ -19,6 +19,7 @@ int hiddenMessage(HWND,LPCWSTR,LPCWSTR,UINT flags){++testDialogs;dialogFlags=fla
 #include <cstdio>
 #include <cstdlib>
 #include <type_traits>
+#include "../fixture_content.h"
 
 static_assert(!kitchen::debugTools, "Compile this case for the distribution edition");
 void require(bool pass,const char* message){if(!pass){std::fprintf(stderr,"%s\n",message);std::exit(1);}}
@@ -35,9 +36,9 @@ int main(){
         type.lpfnWndProc=toolsProc;type.lpszClassName=toolsClass;
         require(RegisterClassW(&type)!=0,"Share restart class registration failed");
         {
-            App app(instance,file);app.session.game.coins=77;app.session.game.progress=24;app.session.game.portions[egg]=12;
-            app.session.game.owned|=orangeCat|creamWok|ingredientBit(egg);app.session.game.equipped=app.session.game.owned;
-            app.session.game.ownedStaples=app.session.game.selectedStaples=allStaples;
+            App app(instance,file);app.session.game.coins=77;app.session.game.progress=24;app.session.game.portions[fixture::food("egg")]=12;
+            fixture::grant(app.session.game,"core:wok/cream");fixture::showAll(app.session.game);
+            fixture::allStaples(app.session.game);
             app.session.game.regionServings[13]=3;app.session.game.claimedRegionRewards=1;app.session.game.aromaBank=9;
             app.session.game.controls.toss=TossControl::both;app.session.game.controls.gesture=MouseGesture::uniform;app.session.game.dirty=true;
             require(app.session.game.save(),"Share test save failed");
@@ -71,8 +72,8 @@ int main(){
             Game cancelled(file);
             require(testDialogs==1 && (dialogFlags&MB_DEFBUTTON2) && app.session.game.coins==77 && cancelled.coins==77 && cancelled.regionServings[13]==3 && cancelled.controls.gesture==MouseGesture::uniform,"Cancelling or default confirmation changes share progress");
             testConfirmation=IDYES;SendMessageW(GetDlgItem(tools,toolsRestartId),BM_CLICK,0,0);Game reset(file);
-            require(testDialogs==2 && reset.coins==0 && reset.owned==ingredientBit(scallion) && reset.equipped==ingredientBit(scallion),"Confirmed share restart does not restore initial ownership/money");
-            require(reset.portions==Portions{} && reset.progress==0 && reset.ownedStaples==1 && reset.selectedStaples==1 && reset.claimedRegionRewards==0 && reset.aromaBank==0,"Share restart leaves cooking, staples or gifts behind");
+            require(testDialogs==2 && reset.coins==0 && fixture::starter(reset),"Confirmed share restart does not restore initial ownership/money");
+            require(reset.portions==PortionBag{} && reset.progress==0 && reset.selectedStaples==Staples(fixture::base("rice")) && reset.claimedRegionRewards==0 && reset.aromaBank==0,"Share restart leaves cooking, staples or gifts behind");
             require(std::all_of(reset.regionServings.begin(),reset.regionServings.end(),[](int n){return n==0;}) && reset.controls.toss==TossControl::mouse && reset.controls.gesture==MouseGesture::slowFast,"Share restart retains album records or old settings");
             const auto blocked=root/L"blocked";std::filesystem::create_directory(blocked);app.session.game.file=blocked;app.session.game.coins=123;
             require(!(app.controls.tool(kitchen::ToolAction::restart, seconds(), []{return true;})==kitchen::ToolResult::applied) && app.session.game.coins==123,"Failed share restart overwrites live progress");app.session.game.file=file;
@@ -80,7 +81,7 @@ int main(){
             SendMessageW(shop,WM_KEYDOWN,VK_ESCAPE,0);testForeground=nullptr;
             require(!app.shop && !app.kitchenHasInput(),"Share kitchen cannot close normally");
             const Game saved(file);
-            require(saved.coins==0 && saved.progress==0 && saved.portions==Portions{},"Share restart was not persisted");
+            require(saved.coins==0 && saved.progress==0 && saved.portions==PortionBag{},"Share restart was not persisted");
         }
         UnregisterClassW(shopClass,instance);UnregisterClassW(toolsClass,instance);
         for(const auto& item:std::filesystem::directory_iterator(root))std::filesystem::remove(item.path());std::filesystem::remove(root);

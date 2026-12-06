@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include "../fixture_content.h"
 
 using namespace backkitchen;
 void require(bool pass,const char* message){if(!pass){std::fprintf(stderr,"%s\n",message);std::exit(1);}}
@@ -49,7 +50,7 @@ int main(){
         scroll.jump(800);scroll.constrain(200);require(scroll.position==200 && scroll.target==200,"Resizing does not clamp scrolling");
 
         Game game(std::filesystem::temp_directory_path()/(L"CatKitchen-cache-never-save-"+std::to_wstring(GetCurrentProcessId())+L".txt"));
-        game.regionServings[0]=2;game.regionServings[18]=1;game.regionFirst[18]=recipeSample(15);game.regionStaples[18]=recipeStaples(15);
+        game.regionServings[0]=2;game.regionServings[18]=1;game.regionFirst[18][fixture::food("soy")]=5;game.regionStaples[18]=Staples(fixture::base("instant-noodles"));
         UI ui;ui.focus=-1;
         for(float scale:{1.f,2.5f}){
             const int width=int(803*scale),height=int(650*scale);

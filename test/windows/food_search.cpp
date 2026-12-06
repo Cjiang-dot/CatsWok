@@ -8,6 +8,7 @@ HWND hiddenForeground(){return testForeground;}
 #undef GetForegroundWindow
 #include <cstdio>
 #include <cstdlib>
+#include "../fixture_content.h"
 void require(bool ok,const char* why){if(!ok){std::fprintf(stderr,"%s\n",why);std::exit(1);}}
 RAWINPUT key(unsigned vk,unsigned scan){RAWINPUT raw{};raw.header.hDevice=reinterpret_cast<HANDLE>(1);raw.data.keyboard.VKey=USHORT(vk);raw.data.keyboard.MakeCode=USHORT(scan);return raw;}
 int main(){
@@ -30,7 +31,7 @@ int main(){
                 app.controls.kitchen.scroll=500;app.kitchenScroll.jump(500);SetWindowTextW(edit,L"肉");
                 require(app.controls.kitchen.entries(app.session.game).size()==3 && app.controls.kitchen.scroll==0 && app.kitchenScroll.position==0,"Typing does not filter three meats or reset scroll");
                 SetWindowTextW(edit,L"虾");auto entries=app.controls.kitchen.entries(app.session.game);
-                require(entries.size()==1 && entries[0].id==shrimp,"Substring search selects the wrong item");
+                require(entries.size()==1 && entries[0].id==fixture::food("shrimp"),"Substring search selects the wrong item");
                 SendMessageW(edit,WM_KEYDOWN,VK_ESCAPE,0);require(app.controls.kitchen.foodSearch.empty() && app.controls.kitchen.entries(app.session.game).size()==19,"Escape does not clear search");
             }
             app.kitchenScale=1;SetWindowPos(shop,nullptr,0,0,820,650,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
@@ -42,7 +43,7 @@ int main(){
             app.controls.kitchen.foodGroup=-1;app.updateShop();SetWindowTextW(edit,L"　 虾  ");require(app.controls.kitchen.entries(app.session.game).size()==1,"Search does not trim surrounding spaces");
             const auto card=app.controls.kitchen.card(app.session.game,0,820);
             SendMessageW(shop,WM_LBUTTONUP,0,MAKELPARAM(int(card.X+card.Width-70),int(card.Y+card.Height-20)));
-            require((app.session.game.owned&ingredientBit(shrimp)) && app.session.game.coins==100 && !(app.session.game.owned&ingredientBit(egg)),"Buying a filtered result purchases the wrong catalog item");
+            require((app.session.game.inventory.owned[app.session.game.foodHandle(fixture::food("shrimp"))]) && app.session.game.coins==100 && !(app.session.game.inventory.owned[app.session.game.foodHandle(fixture::food("egg"))]),"Buying a filtered result purchases the wrong catalog item");
             SetWindowTextW(edit,L"不存在的食材");require(app.controls.kitchen.entries(app.session.game).empty() && app.controls.kitchen.maximum(app.session.game,650)==0,"No-result search leaves old cards/scroll bounds");
             SendMessageW(shop,WM_KEYDOWN,VK_SPACE,0);require(app.session.game.coins==100,"An empty search result activates a stale item");
             const auto clear=backkitchen::UI::clearSearchBox(820);SendMessageW(shop,WM_LBUTTONUP,0,MAKELPARAM(int(clear.X+20),int(clear.Y+15)));
@@ -51,11 +52,12 @@ int main(){
             app.controls.kitchen.setTab(app.session.game,1);app.kitchenChanged(false);require(!(GetWindowLongPtrW(edit,GWL_STYLE)&WS_VISIBLE) && app.controls.kitchen.entries(app.session.game).size()==14,"Food search leaks into seasoning tab");
             app.controls.kitchen.setTab(app.session.game,2);app.kitchenChanged(false);require((GetWindowLongPtrW(edit,GWL_STYLE)&WS_VISIBLE) && app.controls.kitchen.entries(app.session.game).size()==2,"Returning to food loses current search");
             i18n::selectLanguages({"en-US"});
+            require(app.session.reload({}),"Reload localized plugin catalogs");
             app.controls.kitchen.setTab(app.session.game,2);
             app.controls.kitchen.foodGroup=-1;
             app.controls.kitchen.search(L" sHrImP ");
             const auto english=app.controls.kitchen.entries(app.session.game);
-            require(english.size()==1 && english.front().id==shrimp,"Mixed-case English ingredient search");
+            require(english.size()==1 && english.front().id==fixture::food("shrimp"),"Mixed-case English ingredient search");
             DestroyWindow(shop);testForeground=nullptr;require(!app.ingredientSearch && !app.searchFont,"Closing kitchen leaks search control/font");
         }
         UnregisterClassW(shopClass,instance);for(const auto& file:std::filesystem::directory_iterator(root))std::filesystem::remove(file.path());std::filesystem::remove(root);

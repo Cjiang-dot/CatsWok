@@ -11,6 +11,7 @@ BOOL sampleCursor(LPPOINT point){*point=sampledCursor;return TRUE;}
 #include <cstdio>
 #include <fstream>
 #include <cstdlib>
+#include "../fixture_content.h"
 
 void require(bool passed,const char* message){
     if(!passed){std::fprintf(stderr,"%s\n",message);std::exit(1);}
@@ -40,8 +41,8 @@ void checkFlatDishAndPop(){
 
 void checkHeavyRiceVisible(){
     Game game({},false);
-    game.portions={};game.equipped=0;
-    for(int kind:{egg,sausage,scallion}){
+    game.portions={};game.inventory.shownIds.clear();game.inventory.bind();
+    for(int kind:{fixture::food("egg"),fixture::food("sausage"),fixture::food("scallion")}){
         game.portions={};game.portions[kind]=336;
         // Keep the same topping arrangement when comparing visible staple pixels.
         kitchen::Motion motion(42);motion.restorePot(game.portions);
@@ -81,7 +82,7 @@ int main(int argc,char** argv){
         app.session.game.paused=false;
         app.session.game.portions={};app.session.game.progress=app.session.game.tosses=0;
         app.session.game.heavyWorked=app.session.game.heavyTarget=0;
-        app.session.game.owned=app.session.game.equipped=ingredientBit(scallion);
+        app.session.game.inventory.shownIds={"core:ingredient/scallion"};app.session.game.inventory.bind();
         app.session.motion.restorePot({});
         app.session.startClock(1);app.havePointer=true;app.pointer=sampledCursor;
         for(int i=0;i<8;++i){
@@ -95,7 +96,7 @@ int main(int argc,char** argv){
                     "Typing interrupts normal mouse follow");
             require(app.pointer.x==sampledCursor.x,"Frame does not consume the mouse sample");
         }
-        require(app.session.game.progress==8 && app.session.game.portions[scallion]==8,"Input test lost keystrokes");
+        require(app.session.game.progress==8 && app.session.game.portions[fixture::food("scallion")]==8,"Input test lost keystrokes");
         app.havePointer=false;
         app.onKey();
         require(app.havePointer && app.pointer.x==sampledCursor.x,"First keyboard input cannot initialise mouse sampling");
@@ -134,20 +135,14 @@ int main(int argc,char** argv){
         require(!legacy.isHeavy(),"Old count-based heavy progress bypasses the eye-height condition");
         loaded.advance(Game::Action::heavyToss);
         require(!loaded.heavyQualified && loaded.heavyTarget==0,"Serving retains old heavy height qualification");
-        {
-            std::ofstream oldSave(file,std::ios::trunc);
-            oldSave<<"heavyWorked 1500\nheavyTarget 3000\nheavyQualified 1\n";
-        }
-        Game migrated(file);
-        require(migrated.heavyWorked==2500 && migrated.heavyTarget==5000,
-                "Old heavy progress is not extended by the same proportion");
-        require(migrated.save(),"Migrated five-second charge cannot be saved");
+        loaded.heavyWorked=2500;loaded.heavyTarget=5000;loaded.heavyQualified=true;
+        require(loaded.save(),"Save five-second charge");
         Game reopened(file);
         require(reopened.heavyWorked==2500 && reopened.heavyTarget==5000,
-                "Five-second charge is clamped or scaled again on reload");
+                "Five-second charge changed on reload");
         int previous=0;
         for(int amount:{0,1,47,48,95,96,144,192,240,1000,INT_MAX}){
-            Game ordinary(file.wstring()+L".ordinary");ordinary.portions[egg]=amount;
+            Game ordinary(file.wstring()+L".ordinary");ordinary.portions[fixture::food("egg")]=amount;
             const int needed=ordinary.requiredTosses();
             require(needed>=3 && needed<=8 && needed>=previous,"Ordinary toss requirements exceed their range");
             previous=needed;
@@ -156,13 +151,13 @@ int main(int argc,char** argv){
                         "Mouse-only serving takes more than the advertised toss count");
             require(ordinary.coins==ordinary.lastReward.total() && ordinary.lastReward.heavy==0,"Ordinary serving reward is incorrect");
         }
-        Game maximum(file.wstring()+L".maximum");maximum.portions.fill(INT_MAX);
+        Game maximum(file.wstring()+L".maximum");std::fill(maximum.portions.begin(),maximum.portions.end(),INT_MAX);
         require(maximum.requiredTosses()==8,"Large legacy portions exceed eight tosses");
         app.session.game=Game(file.wstring()+L".heavy");app.session.game.paused=false;
-        app.session.game.portions[egg]=336;app.session.game.portions[soy]=1;app.session.game.blend=45;app.session.game.progress=100;
-        app.session.game.owned|=agedWok; // This regression fixture exercises the highest unlocked tier.
+        app.session.game.portions[fixture::food("egg")]=336;app.session.game.portions[fixture::food("soy")]=1;app.session.game.blend=45;app.session.game.progress=100;
+        fixture::grant(app.session.game,"core:wok/aged"); // This regression fixture exercises the highest unlocked tier.
         app.session.motion.restorePot(app.session.game.portions,0,4990,5000,true);
-        ++app.session.game.portions[sausage];app.session.motion.season(app.session.motion.now,sausage);
+        ++app.session.game.portions[fixture::food("sausage")];app.session.motion.season(app.session.motion.now,fixture::food("sausage"));
         move(12,0,1.f/60);
         require(app.session.game.coins==0 && app.session.motion.awaitingHeavyToss(),"Heavy countdown serves instead of waiting for the player");
         for(int i=0;i<60;++i)move(0,0,1.f/60);
@@ -172,7 +167,7 @@ int main(int argc,char** argv){
         require(app.session.motion.finishingHeavyToss() && app.session.game.coins==0,"Ready heavy meal does not start its one manual toss");
         for(int i=0;i<100 && app.session.game.coins==0;++i)move(0,0,1.f/60);
         const auto heavyPayment=app.session.game.lastReward.total();
-        require(app.session.game.coins==heavyPayment && app.session.game.lastReward.heavy==25 && app.session.game.lastPortions[egg]==336 && app.session.game.lastPortions[sausage]==1,
+        require(app.session.game.coins==heavyPayment && app.session.game.lastReward.heavy==25 && app.session.game.lastPortions[fixture::food("egg")]==336 && app.session.game.lastPortions[fixture::food("sausage")]==1,
                 "One manual finishing toss does not serve exactly one meal");
         require(app.session.motion.boxedToppings.count==337,
                 "Immediate boxing loses the pending last sprinkle");

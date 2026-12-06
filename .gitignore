@@ -15,6 +15,7 @@
 !/src/scene/*.h
 !/test/
 !/test/*.cpp
+!/test/fixture_content.h
 !/test/windows/
 !/test/windows/*.cpp
 

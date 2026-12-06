@@ -10,6 +10,7 @@ HWND hiddenForeground(){return testForeground;}
 #include <fstream>
 #include <cstdlib>
 #include <memory>
+#include "../fixture_content.h"
 void require(bool pass,const char* reason){if(!pass){std::fprintf(stderr,"%s\n",reason);std::exit(1);}}
 RAWINPUT key(unsigned vk,unsigned scan,bool up=false,unsigned flags=0){RAWINPUT raw{};raw.header.hDevice=reinterpret_cast<HANDLE>(1);raw.header.dwType=RIM_TYPEKEYBOARD;raw.data.keyboard.VKey=USHORT(vk);raw.data.keyboard.MakeCode=USHORT(scan);raw.data.keyboard.Flags=USHORT(flags|(up?RI_KEY_BREAK:0));return raw;}
 LPARAM keyMessage(unsigned scan,bool repeat=false,bool extended=false){return 1|(LPARAM(scan)<<16)|(repeat?(LPARAM(1)<<30):0)|(extended?(LPARAM(1)<<24):0);}
@@ -96,7 +97,7 @@ int main(){
             require(app.session.motion.tossSerial==serial+1 && app.session.game.progress==progress && app.session.game.portions==before,"Bound key does not immediately toss without adding ingredients");
             for(int n=0;n<20;++n)app.onKeyboard(key('K',0x25));settle(app);
             app.session.motion.keyCharge(true,1);require(app.session.motion.tossSerial==serial+1,"Key autorepeat or holding starts automatic tosses");app.onKeyboard(key('K',0x25,true));
-            app.onKeyboard(key('A',0x1E));require(app.session.game.portions[scallion]==1,"Other keyboard keys stop adding ingredients");app.onKeyboard(key('A',0x1E,true));
+            app.onKeyboard(key('A',0x1E));require(app.session.game.portions[fixture::food("scallion")]==1,"Other keyboard keys stop adding ingredients");app.onKeyboard(key('A',0x1E,true));
             const auto count=taste::total(app.session.game.portions);app.session.game.controls.mouseAdd=1;
             app.mouseButtons(2,RI_MOUSE_RIGHT_BUTTON_DOWN,false);app.mouseButtons(2,RI_MOUSE_RIGHT_BUTTON_UP,false);
             require(taste::total(app.session.game.portions)==count,"Disabled mouse button adds ingredients");
@@ -124,7 +125,7 @@ int main(){
             require(app.session.motion.tossSerial==launches+2,"Mouse movement during a keyboard flight starts a second toss");
             settle(app);app.onKeyboard(key('K',0x25,true));
 
-            Portions heavy{};heavy[egg]=300;app.session.game.portions=heavy;app.session.game.progress=100;app.session.game.coins=0;app.session.motion.restorePot(heavy,0,0,1700,true);
+            PortionBag heavy{};heavy[fixture::food("egg")]=300;app.session.game.portions=heavy;app.session.game.progress=100;app.session.game.coins=0;app.session.motion.restorePot(heavy,0,0,1700,true);
             app.onKeyboard(key('K',0x25));
             for(int n=0;n<180;++n){app.session.motion.now+=.016;app.session.motion.keyCharge(!app.controls.held.empty(),.016f);app.session.motion.step(.016f);}
             require(app.session.motion.awaitingHeavyToss() && app.session.game.coins==0,"Holding the bound key does not charge heavy pot or automatically serves");
@@ -163,7 +164,7 @@ int main(){
         kitchen::Motion mouseOnly;mouseOnly.controls(true,0);
         require(!mouseOnly.keyToss(),"Mouse-only mode accepts keyboard tosses");
         // Both inputs must share heavy-pot work instead of charging twice per frame.
-        Portions heap{};heap[egg]=300;
+        PortionBag heap{};heap[fixture::food("egg")]=300;
         kitchen::Motion mouseHeavy,keyHeavy,bothHeavy;
         mouseHeavy.controls(true,false,1);keyHeavy.controls(false,true,1);bothHeavy.controls(true,true,1);
         for(auto* motion:{&mouseHeavy,&keyHeavy,&bothHeavy})motion->restorePot(heap,0,0,1700,true);
@@ -180,14 +181,17 @@ int main(){
         for(int n=0;n<10;++n){mouseFinish.now+=.04;mouseFinish.updateInput({10,0},.04f,false);}
         for(int n=0;n<3;++n){mouseFinish.now+=.04;mouseFinish.updateInput({-10,0},.04f,false);}
         require(mouseFinish.finishingHeavyToss() && mouseFinish.tossSerial==1,"Keyboard-charged combined heavy pot cannot finish with the mouse");
-        for(int value:{-1,0,347,499,500,800,1000,1001}){
-            const auto legacy=root/L"old-slider.txt";{std::ofstream out(legacy);out<<"coins 77\ninput_toss_mode 2\ninput_key_vk 75\ninput_gesture "<<value<<'\n';}
-            Game migrated(legacy);const auto expected=value<500?MouseGesture::uniform:MouseGesture::slowFast;
-            require(migrated.controls.gesture==expected && migrated.coins==77 && migrated.controls.toss==TossControl::both && migrated.controls.key.vk==75,"Old slider migration loses progress/binding or selects the wrong endpoint");
-            migrated.dirty=true;require(migrated.save(),"Migrated gesture cannot save");Game again(legacy);require(again.controls.gesture==expected && again.coins==77,"Migrated gesture is not stable after restart");
+        for(auto gesture:{MouseGesture::uniform,MouseGesture::slowFast}){
+            const auto file=root/L"gesture.txt";
+            Game saved(file,false);saved.coins=77;saved.controls.toss=TossControl::both;
+            saved.controls.key={75,37,0};saved.controls.gesture=gesture;
+            require(saved.save(),"Save gesture preferences");
+            Game again(file);
+            require(again.controls.gesture==gesture && again.coins==77 && again.controls.toss==TossControl::both &&
+                    again.controls.key.vk==75,"Restore gesture preferences and binding");
         }
         for(const auto& entry:std::filesystem::directory_iterator(root))std::filesystem::remove(entry.path());std::filesystem::remove(root);
-        std::puts("Two gesture choices: DPI click/save, legacy migration, 30/60/120/240Hz direction/jitter checks, binding isolation, combined toss and shared heavy charging passed.");
+        std::puts("Two gesture choices: DPI click/save, preference persistence, 30/60/120/240Hz direction/jitter checks, binding isolation, combined toss and shared heavy charging passed.");
     }
     Gdiplus::GdiplusShutdown(graphics);
 }

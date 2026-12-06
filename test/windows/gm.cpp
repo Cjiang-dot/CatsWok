@@ -20,6 +20,7 @@ int hiddenMessage(HWND,LPCWSTR,LPCWSTR,UINT){++testDialogs;return testConfirmati
 #undef MessageBoxW
 #include <cstdio>
 #include <cstdlib>
+#include "../fixture_content.h"
 static_assert(kitchen::debugTools, "Compile this case for the developer edition");
 void require(bool pass,const char* message){if(!pass){std::fprintf(stderr,"%s\n",message);std::exit(1);}}
 int main(){
@@ -35,11 +36,12 @@ int main(){
         require(RegisterClassW(&type)!=0,"GM test class registration failed");
         {
             App app(instance,file);app.kitchenScale=2.5f;
-            app.session.game.coins=77;app.session.game.progress=67;app.session.game.tosses=2;app.session.game.portions[egg]=84;
-            app.session.game.ownedStaples=app.session.game.selectedStaples=allStaples;
-            app.session.game.servings[21]=3;app.session.game.firstRecipe[21]=recipeSample(21);
-            app.session.game.cosmeticRewards=allCosmeticRewards;app.session.game.secretSpicyUnlocked=true;app.session.game.firstSpicyRecipe[chilli]=24;
-            app.session.game.owned=app.session.game.equipped=ingredientBit(scallion)|ingredientBit(egg)|orangeCat;
+            app.session.game.coins=77;app.session.game.progress=67;app.session.game.tosses=2;app.session.game.portions[fixture::food("egg")]=84;
+            fixture::allStaples(app.session.game);
+            app.session.game.regionServings[21]=3;app.session.game.regionFirst[21][fixture::food("egg")]=2;
+            app.session.game.claimedRegionRewards=1;
+            fixture::showAll(app.session.game);
+
             app.session.game.heavyQualified=true;app.session.game.heavyWorked=1200;app.session.game.heavyTarget=5000;
             app.session.game.dirty=true;require(app.session.game.save(),"Test save cannot be written");
             const auto shop=CreateWindowExW(0,shopClass,L"GM test kitchen",WS_OVERLAPPEDWINDOW,0,0,820,650,nullptr,nullptr,instance,&app);
@@ -51,22 +53,22 @@ int main(){
             require(gm && GetDlgItem(gm,toolsRestartId) && GetDlgItem(gm,toolsCoinsId),"Title double click does not open both GM controls at high DPI");
             SendMessageW(shop,WM_LBUTTONDBLCLK,0,MAKELPARAM(125,80));
             require(app.toolsWindow==gm,"Opening GM again creates a duplicate window");
-            const auto portions=app.session.game.portions;const auto owned=app.session.game.owned;
+            const auto portions=app.session.game.portions;const auto owned=app.session.game.inventory.ownedIds;
             app.onKey();require(app.session.game.portions==portions && app.session.game.progress==67,"Keyboard input in GM adds cooking ingredients");
             SendMessageW(GetDlgItem(gm,toolsCoinsId),BM_CLICK,0,0);
             Game added(file);
-            require(app.session.game.coins==1077 && added.coins==1077 && added.portions==portions && added.owned==owned && added.progress==67 && added.servings[21]==3 && added.heavyWorked==1200,"GM add button fails to persist exactly 1000 or changes other progress");
+            require(app.session.game.coins==1077 && added.coins==1077 && added.portions==portions && added.inventory.ownedIds==owned && added.progress==67 && added.regionServings[21]==3 && added.heavyWorked==1200,"GM add button fails to persist exactly 1000 or changes other progress");
             wchar_t label[96]{};GetWindowTextW(GetDlgItem(gm,toolsDescriptionId),label,96);
             require(std::wstring(label).find(L"1077")!=std::wstring::npos,"GM balance label does not refresh");
             SendMessageW(GetDlgItem(gm,toolsRestartId),BM_CLICK,0,0);
-            require(testDialogs==1 && app.session.game.coins==1077 && app.session.game.servings[21]==3,"Cancelling restart changes the save");
+            require(testDialogs==1 && app.session.game.coins==1077 && app.session.game.regionServings[21]==3,"Cancelling restart changes the save");
             testConfirmation=IDYES;
             SendMessageW(GetDlgItem(gm,toolsRestartId),BM_CLICK,0,0);
             Game reset(file);
-            require(reset.coins==0 && reset.owned==ingredientBit(scallion) && reset.equipped==ingredientBit(scallion) && reset.ownedStaples==1 && reset.selectedStaples==1,"Restart does not restore initial money, equipment and staple ownership");
-            require(reset.portions==Portions{} && reset.progress==0 && reset.tosses==0 && reset.cosmeticRewards==0 && !reset.secretSpicyUnlocked && reset.firstSpicyRecipe==Portions{},"Restart keeps old cooking progress or rewards");
-            require(std::all_of(reset.servings.begin(),reset.servings.end(),[](int n){return n==0;}) && reset.heavyWorked==0 && reset.heavyTarget==0 && !reset.heavyQualified && !app.session.motion.isHeavy() && app.session.motion.toppings.count==0,"Restart keeps old album or heavy-pot state");
-            require(reset.economyVersion==3 && reset.scale==100 && !reset.paused && app.controls.kitchen.scroll==0,"Restart does not use current new-game defaults");
+            require(reset.coins==0 && fixture::starter(reset) && reset.selectedStaples==Staples(fixture::base("rice")),"Restart does not restore initial money, equipment and staple ownership");
+            require(reset.portions==PortionBag{} && reset.progress==0 && reset.tosses==0 && reset.claimedRegionRewards==0 && reset.regionFirst[21]==PortionBag{},"Restart keeps old cooking progress or rewards");
+            require(std::all_of(reset.regionServings.begin(),reset.regionServings.end(),[](int n){return n==0;}) && reset.heavyWorked==0 && reset.heavyTarget==0 && !reset.heavyQualified && !app.session.motion.isHeavy() && app.session.motion.toppings.count==0,"Restart keeps old album or heavy-pot state");
+            require(reset.scale==100 && !reset.paused && app.controls.kitchen.scroll==0,"Restart does not use current new-game defaults");
             app.session.game.coins=std::numeric_limits<std::int64_t>::max()-500;
             require((app.controls.tool(kitchen::ToolAction::addCoins, seconds(), []{return false;})==kitchen::ToolResult::applied) && app.session.game.coins==std::numeric_limits<std::int64_t>::max(),"GM addition overflows the balance");
             auto blocked=root/L"blocked";std::filesystem::create_directory(blocked);app.session.game.file=blocked;app.session.game.coins=123;

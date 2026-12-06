@@ -6,6 +6,7 @@
 #include "scene/pet_view.h"
 #include <cstdio>
 #include <cstdlib>
+#include "../fixture_content.h"
 
 void require(bool pass,const char* message){if(!pass){std::fprintf(stderr,"%s\n",message);std::exit(1);}}
 float trayGap(const art::TrayPlacement& a,const art::TrayPlacement& b){
@@ -67,17 +68,17 @@ int main(){
         require(switched.width == separate.width && switched.height == separate.height,
                 "Switching character retained the previous character's bounds");
 
-        for(int id=0;id<ingredientCount;++id)game.equipped|=ingredientBit(id);
+        fixture::showAll(game);
         const auto scene=art::sceneLayout(game);
         const art::PetViewport viewport{scene, float(scene.width)*.8f, float(scene.height)*1.2f};
         require(viewport.ingredientAt(game,-1,20)==-1 && viewport.ingredientAt(game,20,viewport.height)==-1,
                 "A pointer outside the pet window selected a tray");
         const auto gaze=viewport.gaze((art::faceX+scene.offsetX)*.8f,art::eyeY*1.2f);
         require(gaze.length()<.001f,"Window scaling displaced the pet's eye line");
-        const art::TrayLayout layout(game.equipped);
+        const art::TrayLayout layout(game);
         require(scene.width<720 && scene.height>=420 && scene.height<480,"The new pantry is still stretched horizontally or excessively tall");
         float low=10000,high=-10000;int facing[2]={};
-        for(int id=0;id<ingredientCount;++id){
+        for(int id=0;id<ingredientCount();++id){
             const auto& p=layout.trays[id];++facing[p.mirrored];
             low=std::min(low,p.center.y);high=std::max(high,p.center.y);
             for(const auto& corner:art::trayHull){
@@ -93,12 +94,12 @@ int main(){
             require(isSeasoning(id)?p.center.x<190:p.center.x>190,"Pantry ingredients crossed their assigned kitchen side");
         }
         require(low<60 && high>350 && facing[0]>8 && facing[1]>8,"The pantry lacks upper, lower or crossed box placements");
-        for(int count=1;count<=ingredientCount;++count){
-            std::array<int,ingredientCount> columns{};int maximumColumn=0;
+        for(int count=1;count<=ingredientCount();++count){
+            std::vector<int> columns(ingredientCount());int maximumColumn=0;
             for(int index=0;index<count;++index){
                 const auto placement=art::traySlot(true,index,1.4f,count);
                 const int column=int(std::lround((78-placement.center.x-(placement.mirrored?37.f:0.f))/74));
-                require(column>=0 && column<ingredientCount,"A herringbone slot has an invalid column");
+                require(column>=0 && column<ingredientCount(),"A herringbone slot has an invalid column");
                 ++columns[column];maximumColumn=std::max(maximumColumn,column);
                 float nearestTurned=10000;
                 for(int other=0;other<count;++other)if(other!=index){
