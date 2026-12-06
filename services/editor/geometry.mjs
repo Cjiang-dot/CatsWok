@@ -102,9 +102,10 @@ function intersects(a, b, c, d) {
 
 export function constrain(points, faces, a, b, protectedEdges = new Set()) {
     if (a === b) return false;
-    for (let step = 0; step <= faces.length; step++) {
+    const deferred = new Map();
+    for (let step = 1; step <= faces.length*2+1; step++) {
         if (faces.some(f => f.includes(a) && f.includes(b))) return true;
-        let changed = false;
+        let best;
         for (const face of faces) {
             for (const [u,v] of edges(face)) {
                 if (protectedEdges.has(edgeId(u,v)) || !intersects(points[a],points[b],points[u],points[v])) continue;
@@ -113,14 +114,19 @@ export function constrain(points, faces, a, b, protectedEdges = new Set()) {
                 const c = face.find(i => i !== u && i !== v);
                 const d = other.find(i => i !== u && i !== v);
                 if (!intersects(points[c],points[d],points[u],points[v])) continue;
-                faces[faces.indexOf(face)] = [c,d,u];
-                faces[faces.indexOf(other)] = [d,c,v];
-                changed = true;
-                break;
+                // Prefer a diagonal that clears the segment. Otherwise put the new
+                // crossing at the back of the queue so we don't immediately undo the flip.
+                const rank = intersects(points[a],points[b],points[c],points[d]) ? deferred.get(edgeId(u,v)) ?? 0 : -1;
+                if (!best || rank < best.rank) best = {face,other,u,v,c,d,rank};
+                if (rank < 0) break;
             }
-            if (changed) break;
+            if (best?.rank < 0) break;
         }
-        if (!changed) break;
+        if (!best) break;
+        const {face,other,u,v,c,d} = best;
+        faces[faces.indexOf(face)] = [c,d,v];
+        faces[faces.indexOf(other)] = [d,c,u];
+        deferred.set(edgeId(c,d),step);
     }
     return false;
 }

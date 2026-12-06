@@ -1,8 +1,8 @@
 import {
     add, sub, mul, clamp, distance, bounds, grid, gridIndex, locate, weighted, triangulate,
-    edges, edgeId, constrain, insideLoop, smooth, zero, turn
+    edges, edgeId, constrain, insideLoop, smooth, zero, turn, segmentDistance, same, cross
 } from "./geometry.mjs";
-import {GROUP, PLANE, locked} from "./project.mjs";
+import {GROUP, PLANE, locked, newId} from "./project.mjs";
 import {angleKey, frame, pose, residual} from "./pose.mjs";
 import {normalized, sample, trackKeys, putKey, curve, atTime} from "./motion.mjs";
 
@@ -15,7 +15,7 @@ export function newPart(name, role, center, size = [48,36]) {
     const nodes = [...corners,center].map(emptyNode);
     for (const n of nodes.slice(0,4)) n.corner = true;
     return {
-        id:crypto.randomUUID(), name, role, binding:PLANE, parent:"", visible:true, locked:false,
+        id:newId(), name, role, binding:PLANE, parent:"", visible:true, locked:false,
         collapsed:false, clip:false, mirror:false, captured:false, winding:false,
         style:{fill:0xffba54,stroke:0x1d1921,width:2,alpha:1,hasFill:!line && role !== GROUP,hasStroke:line},
         paths:[{closed:!line, points:line ? [[x-w,y],[x,y-h],[x+w,y]] : corners}],
@@ -28,23 +28,44 @@ export function groupParts(project, selected, name) {
     const groups = selected.filter(p => p.role === GROUP);
     const members = selected.filter(p => p.role !== GROUP);
     if (groups.length > 1 || !members.length) throw Error("group");
-    const id = groups[0]?.id;
-    if (id) members.push(...project.parts.filter(p => p.parent === id && !members.includes(p)));
+    const group = groups[0] ?? newPart(name,GROUP,project.asset.center);
+    if (!groups.length) project.parts.push(group);
+    for (const p of members) p.parent = group.id;
+    fitGroup(project,group.id);
+    return group;
+}
+
+export function fitGroup(project, id) {
+    if (!id) return;
+    const group = project.parts.find(p => p.id === id);
+    const members = project.parts.filter(p => p.parent === id);
+    if (!members.length) return;
     const points = [];
     for (const angle of grid) {
         const view = frame(project,angle);
         for (const p of members) points.push(...pose(p,view).nodes);
     }
     const box = bounds(points);
-    const group = newPart(groups[0]?.name ?? name,GROUP,
+    const cage = newPart(group.name,GROUP,
         [box.left+box.width/2,box.top+box.height/2],[box.width*1.1+1,box.height*1.1+1]);
-    if (id) {
-        group.id = id;
-        group.visible = groups[0].visible;
-        project.parts[project.parts.indexOf(groups[0])] = group;
-    } else project.parts.push(group);
-    for (const p of members) p.parent = group.id;
-    return group;
+    // Child layers already carry previous group drags. Refit the cage while preserving
+    // per-view visibility, ordering, and the node count expected by animation tracks.
+    remap(project,group,cage.nodes.map(n => n.rest));
+    for (const k of group.angleKeys) k.offsets = [];
+    Object.assign(group,{paths:cage.paths,nodes:cage.nodes,triangles:cage.triangles,contours:[],constraints:[],boneWeights:[]});
+}
+
+export function swapBaseLayers(project, first, second) {
+    const parts = project.parts;
+    const i = parts.indexOf(first), j = parts.indexOf(second);
+    [parts[i],parts[j]] = [second,first];
+    // Captured projects already key the paint order. Swap those slots too, leaving
+    // visibility and deformation attached to the original layers.
+    for (const key of first.angleKeys) {
+        if (!key.hasOrder) continue;
+        const other = second.angleKeys.find(k => k.hasOrder && same(k.angle,key.angle));
+        if (other) [key.order,other.order] = [other.order,key.order];
+    }
 }
 
 function protectedEdges(part) {
@@ -106,11 +127,38 @@ function remap(project, part, rest, indices) {
 
 export function insertNode(project, part, positions, at) {
     const hit = locate(positions,part.triangles,at);
-    const rest = part.nodes.map(n => n.rest), p = weighted(rest,hit);
-    if (!hit.inside || rest.some(q => distance(q,p)<.001) || rest.length >= 256) throw Error("node");
+    const rest = part.nodes.map(n => n.rest), index = rest.length;
+    let p = weighted(rest,hit);
+    if (!hit.inside || index >= 256) throw Error("node");
+    const side = edges(hit.ids).find(([a,b]) => segmentDistance(p,rest[a],rest[b])<.02);
+    if (side) {
+        const [a,b] = side, axis = sub(rest[b],rest[a]), offset = sub(p,rest[a]);
+        const t = (axis[0]*offset[0]+axis[1]*offset[1]) / (axis[0]**2+axis[1]**2);
+        p = add(rest[a],mul(axis,clamp(t,0,1)));
+    }
+    if (rest.some(q => distance(q,p)<.001)) throw Error("node");
     remap(project,part,[...rest,p],rest.map((_,i) => i));
-    retessellate(part);
-    return rest.length;
+    // Split incident faces locally. Other islands and manually placed diagonals stay intact.
+    if (!side) {
+        part.triangles = part.triangles.flatMap(face => face === hit.ids
+            ? edges(face).map(([a,b]) => [a,b,index]) : [face]);
+        return index;
+    }
+    const id = edgeId(...side);
+    for (const loop of part.contours) {
+        const i = edges(loop).findIndex(e => edgeId(...e) === id);
+        if (i < 0) continue;
+        loop.splice(i+1,0,index);
+        part.nodes[index].corner = true;
+    }
+    part.constraints = part.constraints.flatMap(([a,b]) => edgeId(a,b) === id ? [[a,index],[index,b]] : [[a,b]]);
+    part.triangles = part.triangles.flatMap(face => {
+        const i = edges(face).findIndex(e => edgeId(...e) === id);
+        if (i < 0) return [face];
+        const a = face[i], b = face[(i+1)%3], c = face[(i+2)%3];
+        return [[a,index,c],[index,b,c]];
+    });
+    return index;
 }
 
 export function removeNodes(project, part, selected) {
@@ -122,19 +170,122 @@ export function removeNodes(project, part, selected) {
     retessellate(part);
 }
 
-export function rebuild(project, part) {
-    const points = part.paths.flatMap(path => path.points);
+function ribbon(points, width) {
+    const half = Math.max(2.5,width/.8);
     const box = bounds(points);
-    const rest = [];
-    const stride = Math.max(1,Math.ceil(points.length/140));
-    for (let i = 0; i < points.length; i += stride) {
-        if (rest.every(q => distance(points[i],q) > .01)) rest.push(points[i]);
+    // A stroke shorter than its padding can fold the offset sides back over
+    // themselves. Enclose the whole mark and its round caps in a small cage.
+    if (Math.max(box.width,box.height)<half) {
+        const l = box.left-half, r = box.right+half, t = box.top-half, b = box.bottom+half;
+        return [[l,t],[r,t],[r,b],[l,b]];
     }
-    const corners = [[box.left-1,box.top-1],[box.right+1,box.top-1],[box.right+1,box.bottom+1],[box.left-1,box.bottom+1]];
-    remap(project,part,[...corners,...rest]);
-    for (const n of part.nodes.slice(0,4)) n.corner = true;
-    part.constraints = [];
-    part.contours = [];
+    const normals = points.map((_,i) => {
+        const [x,y] = sub(points[Math.min(points.length-1,i+1)],points[Math.max(0,i-1)]);
+        return mul([-y,x],half/Math.max(.001,Math.hypot(x,y)));
+    });
+    return [...points.map((p,i) => add(p,normals[i])),...points.map((p,i) => sub(p,normals[i])).reverse()];
+}
+
+function simplifyLoop(points, tolerance) {
+    const ring = points.slice();
+    if (same(ring[0],ring[ring.length-1])) ring.pop();
+    let pivot = 1;
+    for (let i = 2; i < ring.length; i++)
+        if (distance(ring[0],ring[i]) > distance(ring[0],ring[pivot])) pivot = i;
+    const kept = new Set([0,pivot]);
+    const pending = [[0,pivot],[pivot,ring.length]];
+    ring.push(ring[0]);
+    while (pending.length) {
+        const [a,b] = pending.pop();
+        let far = tolerance, split = -1;
+        for (let i = a+1; i < b; i++) {
+            const d = segmentDistance(ring[i],ring[a],ring[b]);
+            if (d > far) { far = d; split = i; }
+        }
+        if (split >= 0) {
+            kept.add(split);
+            pending.push([a,split],[split,b]);
+        }
+    }
+    return ring.filter((_,i) => kept.has(i));
+}
+
+// A desktop contour may visit a node only once. Split a self-crossing walk
+// into simple rings at shared vertices before enforcing its edges.
+function rings(walk) {
+    const stack = [], result = [];
+    for (const id of [...walk,walk[0]]) {
+        const index = stack.indexOf(id);
+        if (index >= 0) {
+            const loop = stack.splice(index);
+            if (loop.length >= 3) result.push(loop);
+        }
+        stack.push(id);
+    }
+    return result;
+}
+
+function splitBoundaries(loops, lines, rest, vertex) {
+    const segments = [...loops.flatMap(edges),...lines];
+    for (let i = 0; i < segments.length; i++) {
+        const [a,b] = segments[i], ab = sub(b,a);
+        for (let j = 0; j < i; j++) {
+            const [c,d] = segments[j], cd = sub(d,c);
+            const det = cross(ab,cd);
+            if (Math.abs(det)<1e-10) continue;
+            const t = cross(sub(c,a),cd)/det, u = cross(sub(c,a),ab)/det;
+            if (t>0 && t<1 && u>0 && u<1) vertex(add(a,mul(ab,t)));
+        }
+    }
+    const chain = ([a,b]) => rest.map((_,i) => i)
+        .filter(i => segmentDistance(rest[i],a,b)<.0001)
+        .sort((i,j) => distance(rest[i],a)-distance(rest[j],a));
+    const contours = loops.flatMap(loop => rings(edges(loop).flatMap(e => chain(e).slice(0,-1))));
+    const constraints = lines.flatMap(e => {
+        const ids = chain(e);
+        return ids.slice(1).map((id,i) => [ids[i],id]);
+    });
+    return {contours,constraints};
+}
+
+export function rebuild(project, part) {
+    const loops = part.contours.length ? part.contours.map(loop => loop.map(i => part.nodes[i].rest)) : part.paths.map(path => {
+        const shape = path.closed ? path.points : ribbon(path.points,part.style.width);
+        let tolerance = 1.5, loop = simplifyLoop(shape,tolerance);
+        while (loop.length > 80) loop = simplifyLoop(shape,tolerance *= 1.35);
+        if (loop.length < 3) loop = simplifyLoop(shape,.0001);
+        return loop;
+    }).filter(loop => loop.length >= 3);
+    const rest = [];
+    function vertex(point) {
+        const i = rest.findIndex(q => same(q,point));
+        if (i >= 0) return i;
+        if (rest.length >= 256) throw Error("contours");
+        return rest.push(point)-1;
+    }
+    for (const loop of loops) loop.forEach(vertex);
+    if (!rest.length) throw Error("contours");
+    const inside = p => loops.some(loop => insideLoop(loop,p));
+    const outline = loops.flatMap(edges);
+    const lines = part.constraints.map(pair => pair.map(i => part.nodes[i].rest))
+        .filter(ends => ends.every(p => inside(p) || outline.some(e => segmentDistance(p,...e)<.0001)));
+    for (const line of lines) line.forEach(vertex);
+    const {contours,constraints} = splitBoundaries(loops,lines,rest,vertex);
+    if (!contours.length || contours.length>32) throw Error("contours");
+    const box = bounds(rest), spacing = Math.max(box.width,box.height)/5;
+    const nx = Math.ceil(box.width/spacing), ny = Math.ceil(box.height/spacing);
+    for (let y = 0; y < ny; y++) {
+        for (let x = 0; x < nx && rest.length < 250; x++) {
+            const p = [box.left+(x+.5)*box.width/nx,box.top+(y+.5)*box.height/ny];
+            if (!inside(p) || outline.some(e => segmentDistance(p,...e)<spacing*.22)) continue;
+            if (constraints.some(([a,b]) => segmentDistance(p,rest[a],rest[b]) < .001)) continue;
+            vertex(p);
+        }
+    }
+    remap(project,part,rest);
+    for (const i of contours.flat()) part.nodes[i].corner = true;
+    part.constraints = constraints;
+    part.contours = contours;
     retessellate(part);
 }
 

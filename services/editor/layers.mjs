@@ -1,12 +1,12 @@
 import {t} from "./messages.mjs";
 import {$, button, dialog, el, field, icon, input, row, select, status} from "./ui.mjs";
-import {GROUP, MASK, locked, partById} from "./project.mjs";
-import {grid, gridIndex, same, sub, zero} from "./geometry.mjs";
+import {GROUP, MASK, clone, locked, newId, partById} from "./project.mjs";
+import {add, clamp, grid, gridIndex, same, sub, zero} from "./geometry.mjs";
 import {angleKey, layerState, pose, frame} from "./pose.mjs";
 import {atTime, putKey, trackKeys} from "./motion.mjs";
 import {hex} from "./render.mjs";
 import {views} from "./files.mjs";
-import {copyPose, groupParts, mirrorColumn, moveNodes, newPart, rebuild, removeNodes, resetPose} from "./mesh.mjs";
+import {copyPose, fitGroup, groupParts, mirrorColumn, moveNodes, newPart, rebuild, removeNodes, resetPose, swapBaseLayers} from "./mesh.mjs";
 
 function setLayer(s,p,values) {
     if (s.activeClip) {
@@ -18,18 +18,9 @@ function setLayer(s,p,values) {
         const key = angleKey(p,s.angle);
         if ("visible" in values) Object.assign(key,{hasVisible:true,visible:values.visible});
         if ("order" in values) Object.assign(key,{hasOrder:true,order:values.order});
-    } else {
-        if ("visible" in values) {
-            p.visible = values.visible;
-            for (const k of p.angleKeys) if (k.hasVisible) k.visible = values.visible;
-        }
-        if ("order" in values) {
-            for (const angle of grid) {
-                const k = angleKey(p,angle);
-                if (k.order !== values.order || !k.hasOrder) Object.assign(k,{hasOrder:true,order:values.order});
-            }
-            for (const k of p.angleKeys) if (k.hasOrder) k.order = values.order;
-        }
+    } else if ("visible" in values) {
+        p.visible = values.visible;
+        for (const k of p.angleKeys) if (k.hasVisible) k.visible = values.visible;
     }
 }
 
@@ -103,7 +94,7 @@ export function showLayers(s) {
     for (const control of $("appearance").querySelectorAll("input")) control.disabled = !s.editable;
 }
 
-export function wireAppearance(s) {
+export function wireAppearance(s, preview) {
     $("search").oninput = () => showLayers(s);
     $("partName").onchange = e => s.edit(() => {s.part.name = e.target.value.trim() || s.part.name;});
     for (const id of ["fill","stroke"]) {
@@ -112,12 +103,26 @@ export function wireAppearance(s) {
             if (!/^[0-9a-f]{6}$/i.test(value)) { showLayers(s); return; }
             s.edit(() => {s.part.style[id] = parseInt(value,16);});
         };
-        $(id).onchange = $(id+"Hex").onchange = change;
+        let previewing = false;
+        $(id).oninput = e => {
+            s.part.style[id] = parseInt(e.target.value.slice(1),16);
+            $(id+"Hex").value = e.target.value;
+            previewing = true;
+            preview();
+        };
+        $(id).onchange = e => { previewing = false; change(e); };
+        $(id).onblur = e => { if (previewing) $(id).onchange(e); };
+        $(id+"Hex").onchange = change;
     }
     for (const id of ["hasFill","hasStroke"])
         $(id).onchange = e => s.edit(() => {s.part.style[id] = e.target.checked;});
-    for (const id of ["width","alpha"])
-        $(id).onchange = e => s.edit(() => {s.part.style[id] = e.target.valueAsNumber/(id === "alpha" ? 100 : 1);});
+    for (const id of ["width","alpha"]) {
+        $(id).onchange = e => {
+            const value = e.target.valueAsNumber;
+            if (!Number.isFinite(value)) { showLayers(s); return; }
+            s.edit(() => {s.part.style[id] = id === "alpha" ? clamp(value,0,100)/100 : clamp(value,0,40);});
+        };
+    }
 }
 
 function reorder(s,direction) {
@@ -126,6 +131,7 @@ function reorder(s,direction) {
         .sort((a,b) => view.states.get(a.id).order-view.states.get(b.id).order);
     const target = sorted[sorted.indexOf(s.part)+direction];
     if (!target || s.part.role === GROUP || locked(s.project,target)) return;
+    if (s.mode === "base") return swapBaseLayers(s.project,s.part,target);
     const order = view.states.get(s.partId).order;
     setLayer(s,s.part,{order:view.states.get(target.id).order+direction});
     setLayer(s,target,{order});
@@ -140,7 +146,7 @@ function discardParts(s,ids) {
     for (const clip of project.animations) {
         for (const type of ["layers","deforms"]) clip[type] = clip[type].filter(track => !ids.has(track.part));
     }
-    s.select(project.parts.at(-1).id);
+    s.select(project.parts[project.parts.length-1].id);
 }
 
 function options(s) {
@@ -186,7 +192,7 @@ export function layerActions(s) {
                 $("dialog").close();
             }));
             const reset = button(t.resetViews,() => s.edit(() => {
-                s.project.monitors = structuredClone(grid);
+                s.project.monitors = clone(grid);
                 $("dialog").close();
             }));
             dialog(t.pin,field(t.nine,slot),pin,reset);
@@ -198,6 +204,7 @@ export function layerActions(s) {
                 if (locked(s.project,p)) p.parent = "";
                 s.collapsed.delete(p.parent);
                 s.project.parts.push(p);
+                fitGroup(s.project,p.parent);
                 s.select(p.id);
                 $("dialog").close();
             });
@@ -219,12 +226,14 @@ export function layerActions(s) {
             if (members.length) s.select(members[0].id);
         }),
         duplicate:() => s.edit(() => {
-            const copy = structuredClone(s.part);
-            copy.id = crypto.randomUUID();
+            const copy = clone(s.part);
+            copy.id = newId();
             copy.name += " · " + t.copy;
             if (copy.role <= 2) copy.role = 3;
+            for (const node of copy.nodes) node.setup = add(node.setup,[6,6]);
             for (const k of copy.angleKeys) if (k.hasOrder) k.order++;
             s.project.parts.splice(s.project.parts.indexOf(s.part)+1,0,copy);
+            fitGroup(s.project,copy.parent);
             s.select(copy.id);
         }),
         delete:() => {

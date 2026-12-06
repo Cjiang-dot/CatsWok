@@ -5,8 +5,17 @@ export const maxBytes = 16 * 1024 * 1024;
 export const partById = (project, id) => project.parts.find(p => p.id === id);
 export const locked = (project, part) => part.locked || !!partById(project, part.parent)?.locked;
 export const defaultPhysics = () => ({anchored:true, stiffness:120, damping:12, maxAngle:28, drive:1});
+export const clone = value => globalThis.structuredClone ? structuredClone(value) : JSON.parse(JSON.stringify(value));
+export function newId() {
+    if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    const hex = Array.from(bytes,b => b.toString(16).padStart(2,"0")).join("");
+    return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
+}
 export const blankClip = name => ({
-    id:crypto.randomUUID(), name, duration:2, fps:30, loop:true, bones:[], views:[], layers:[], deforms:[]
+    id:newId(), name, duration:2, fps:30, loop:true, bones:[], views:[], layers:[], deforms:[]
 });
 
 function check(condition, field) {
@@ -48,7 +57,7 @@ function upgrade(p) {
         if (version < 4) Object.assign(part, {angleKeys:[], boneWeights:[]});
         if (version < 5) Object.assign(part, {captured:false, winding:false, paintSamples:[], clipSamples:grid.map(() => -1)});
     }
-    if (version < 4) Object.assign(p, {monitors:structuredClone(grid), bones:[], animations:[]});
+    if (version < 4) Object.assign(p, {monitors:clone(grid), bones:[], animations:[]});
     if (version < 5) p.asset = {vector:false, category:"", center:[191,111], size:[285,270], clips:[]};
     p.version = 5;
 }
