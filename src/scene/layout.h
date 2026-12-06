@@ -29,7 +29,7 @@ constexpr TrayPlacement traySlot(bool seasoning,int slot,float scale,int count){
 }
 inline float trayScale(int id){return ingredient(id).trayScale;}
 struct TrayLayout {
-    static constexpr int capacity=48;
+    static constexpr int capacity=Inventory::traysPerPage;
     std::vector<TrayPlacement> trays;
     std::vector<int> order;
     std::vector<bool> visible;
@@ -38,13 +38,11 @@ struct TrayLayout {
         for(int i=0;i<ingredientCount();++i){
             bool left=isSeasoning(i);
             trays[i]=traySlot(left,0,trayScale(i),1);
-            if(game.displayed(i))order.push_back(i);
         }
-        std::stable_sort(order.begin(),order.end(),[](int a,int b){return ingredient(a).trayOrder<ingredient(b).trayOrder;});
-        pages=std::max(1,(int(order.size())+capacity-1)/capacity);
+        const auto& sorted=game.inventory.trayOrder;
+        pages=std::max(1,(int(sorted.size())+capacity-1)/capacity);
         page=std::clamp(game.trayPage,0,pages-1);
-        order.erase(order.begin(),order.begin()+page*capacity);
-        if(order.size()>capacity)order.resize(capacity);
+        order.assign(sorted.begin()+page*capacity,sorted.begin()+std::min(int(sorted.size()),(page+1)*capacity));
         int counts[2]{},slots[2]{};
         for(int i:order)++counts[isSeasoning(i)];
         for(int i:order){bool left=isSeasoning(i);visible[i]=true;trays[i]=traySlot(left,slots[left]++,trayScale(i),counts[left]);}
@@ -67,8 +65,11 @@ inline SceneLayout sceneLayout(const Game& game,bool receiptVisible,character::B
     const int above=int(std::ceil(-top));
     return {int(std::ceil(right))+padding,int(std::ceil(bottom))+above,padding,above};
 }
-inline SceneLayout sceneLayout(const Game& game,bool receiptVisible=false,const character::Skin& skin=character::active()){
+inline SceneLayout sceneLayout(const Game& game,bool receiptVisible,const character::Skin& skin){
     return sceneLayout(game,receiptVisible,skin.window);
+}
+inline SceneLayout sceneLayout(const Game& game,bool receiptVisible=false){
+    return sceneLayout(game,receiptVisible,character::selected(game));
 }
 // Interaction geometry is independent of the tray illustration.
 inline constexpr std::array<kitchen::Vec,6> trayHull{{{-27,-4},{-9,-14.4f},{27,6.4f},{25,17},{8,27},{-25,7}}};

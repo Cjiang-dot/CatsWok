@@ -23,6 +23,8 @@ struct Inventory {
     EquippedSlots equipped;
     std::array<plugins::Handle, 4> resolved{};
     std::vector<bool> owned, shown;
+    static constexpr int traysPerPage = 48;
+    std::vector<int> trayOrder, pageOf;
     int wokTier = 1, spatulaTier = 1;
     void bind() {
         using namespace plugins;
@@ -51,6 +53,16 @@ struct Inventory {
         for (auto &id : shownIds)
             if (auto h = r.resolve(id); h != invalid && owned[h] && r[h].kind == Kind::ingredient)
                 shown[r.local[h]] = true;
+        trayOrder.clear();
+        pageOf.assign(shown.size(), -1);
+        for (int i = 0; i < int(shown.size()); ++i)
+            if (shown[i])
+                trayOrder.push_back(i);
+        std::stable_sort(trayOrder.begin(), trayOrder.end(), [](int a, int b) {
+            return ingredient(a).trayOrder < ingredient(b).trayOrder;
+        });
+        for (int i = 0; i < int(trayOrder.size()); ++i)
+            pageOf[trayOrder[i]] = i / traysPerPage;
         for (plugins::Handle h = 0; h < r.entries.size(); ++h)
             owned[h] = owned[r.slot(h)];
         for (size_t i = 0; i < 4; ++i) {

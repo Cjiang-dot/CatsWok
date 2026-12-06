@@ -36,6 +36,7 @@ int Game::season() {
     }
     --remaining;
     if (portions[batchKind] == INT_MAX) return -1;
+    trayPage = inventory.pageOf[batchKind];
     ++portions[batchKind];
     dirty = true;
     return batchKind;

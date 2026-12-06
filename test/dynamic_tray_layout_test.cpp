@@ -39,6 +39,15 @@ int main(int argc, char **argv) {
             assert(art::hitTray(game, -10000, -10000) == -1);
         }
         assert(int(visited.size()) == count);
+        if (count > art::TrayLayout::capacity) {
+            game.trayPage = 0;
+            game.portions = PortionBag{};
+            game.batchKind = game.inventory.trayOrder.back();
+            game.remaining = 1;
+            assert(!art::TrayLayout(game).visible[game.batchKind]);
+            assert(game.season() == game.batchKind);
+            assert(art::TrayLayout(game).visible[game.batchKind]);
+        }
     }
     std::cout << "Tray paging and picking passed for 33, 48 and 80 items\n";
 }

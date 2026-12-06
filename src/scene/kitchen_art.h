@@ -34,13 +34,18 @@ inline void tray(Graphics& g,const TrayPlacement& placement,int id,bool selected
     PointF hull[std::size(trayHull)];
     for(size_t i=0;i<std::size(trayHull);++i)hull[i]={trayHull[i].x,trayHull[i].y};
     const auto* trayAsset=trayArt();
-    if(ingredient(id).tray){image(g,ingredient(id).tray,255,60);return;}
     const auto* layers=trayAsset->layers;
     const auto& vertex=layers[1].commands[3].p;
     const PointF corner{vertex[0],vertex[1]};
     auto paint=[&](int i){svg_asset::render(g,{trayAsset->name,layers+i,1});};
     auto recolor=[&](int i,unsigned c){svg_asset::renderPaint(g,{trayAsset->name,layers+i,1},255,
         [=](std::size_t,unsigned){return c;});};
+    if(ingredient(id).tray){
+        image(g,ingredient(id).tray,255,60);
+        if(needsSpoon(id) && spoonInside)spoon(g,3,3,-10,true,1,ingredient(id).color,id);
+        if(selected){paint(14);recolor(15,biasColor(chance));}
+        return;
+    }
     paint(1);
     if(ingredient(id).price>=95)paint(2);
     GraphicsPath edges;
