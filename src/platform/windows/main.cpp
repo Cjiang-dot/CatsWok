@@ -11,6 +11,7 @@
 #include "core/save_location.h"
 #include "scene/pet_view.h"
 #include "kitchen_render.h"
+#include "login_startup.h"
 
 namespace {
 constexpr auto appName = msg::appTitle;
@@ -19,7 +20,7 @@ constexpr wchar_t shopClass[] = L"CatsWok.Shop";
 constexpr wchar_t toolsClass[] = L"CatsWok.PlayerTools";
 constexpr UINT trayMessage = WM_APP + 1;
 constexpr UINT shopId = 201, pauseId = 202, passthroughId = 203, resetId = 204, quitId = 205;
-constexpr UINT licenseId = 206, newGameId = 207, scaleId = 400;
+constexpr UINT licenseId = 206, newGameId = 207, launchAtLoginId = 208, scaleId = 400;
 constexpr UINT obsModeId = 410, obsCopyId = 413;
 constexpr UINT toolsRestartId = kitchen::debugTools ? 501 : 504;
 constexpr UINT toolsCoinsId = 502, toolsDescriptionId = 503;
@@ -556,6 +557,8 @@ struct App {
             passthroughId, msg::letAllClicksPassThrough.wide());
         AppendMenuW(root, MF_POPUP, reinterpret_cast<UINT_PTR>(sizes), msg::scale.wide());
         addObsMenu(root);
+        AppendMenuW(root, MF_STRING | (login_startup::enabled() ? MF_CHECKED : 0),
+                    launchAtLoginId, msg::launchAtLogin.wide());
         AppendMenuW(root, MF_STRING, resetId, msg::moveToBottomRight.wide());
         AppendMenuW(root, MF_STRING, newGameId, msg::startOver.wide());
         AppendMenuW(root, MF_STRING, licenseId, msg::openSourceLicenses.wide());
@@ -586,6 +589,10 @@ struct App {
         else if (command == passthroughId) togglePassThrough();
         else if (command >= obsModeId && command < obsCopyId) setObsMode(kitchen::ObsMode(command-obsModeId));
         else if (command == obsCopyId) copyObsUrl();
+        else if (command == launchAtLoginId) {
+            if (!login_startup::setEnabled(!login_startup::enabled()))
+                MessageBoxW(pet, msg::launchAtLoginFailed, appName, MB_OK | MB_ICONERROR);
+        }
         else if (command == quitId) DestroyWindow(pet);
         else if (command == resetId || (command >= scaleId && command < scaleId + std::size(windowScales))) {
             if (command != resetId) {

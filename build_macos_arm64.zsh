@@ -34,7 +34,7 @@ for pack in arts/plugins/*.catplugins; do
 done
 products=()
 frameworks=(-framework ImageIO -framework AppKit -framework Foundation -framework CoreGraphics
-            -framework CoreFoundation -framework CoreText -framework CoreServices)
+            -framework CoreFoundation -framework CoreText -framework CoreServices -framework ServiceManagement)
 for mode in "$modes[@]"; do
     name=CatsWok
     debugTools=0

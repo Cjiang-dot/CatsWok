@@ -583,4 +583,9 @@ inline constexpr auto obsStartFailed = CATSWOK_MESSAGE("97eb892c-6da8-5288-b6b1-
 inline constexpr auto obsControlTitle = CATSWOK_MESSAGE("0349eaba-2101-5383-b338-5e55fc5a3c10");
 inline constexpr auto obsRestoreDesktop = CATSWOK_MESSAGE("2464a35f-3291-5daa-b99d-2c7d1fd7200b");
 inline constexpr i18n::Message obsModes[] = {obsModeOff, obsModeBoth, obsModeOnly};
+inline constexpr auto launchAtLogin = CATSWOK_MESSAGE("f4cd88e2-5ce3-530f-8dd8-c51d9ed18686");
+inline constexpr auto launchAtLoginPending = CATSWOK_MESSAGE("418c9141-c8b4-5051-a4fc-a238b838a309");
+inline constexpr auto launchAtLoginFailed = CATSWOK_MESSAGE("b9dfcca7-683f-59c1-bba2-0f994b79c2ac");
+inline constexpr auto launchAtLoginApproval = CATSWOK_MESSAGE("baecf03b-cb9a-5d92-af56-604ae65c751b");
+inline constexpr auto openLoginItems = CATSWOK_MESSAGE("b59dc47d-528a-56fe-999d-48e63f92f5f7");
 }

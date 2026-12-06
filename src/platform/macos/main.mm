@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include "scene/desktop_controls.h"
 #include "scene/pet_view.h"
+#include "login_startup.h"
 #include <memory>
 
 static NSString* localized(i18n::Message message) {
@@ -423,6 +424,11 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
         label.enabled=NO;
     }
     item(localized(msg::obsStream),nil).submenu=obsMenu;
+    const auto startup=login_startup::status();
+    auto launch=item(localized(startup==login_startup::Status::approvalRequired?
+        msg::launchAtLoginPending:msg::launchAtLogin),@selector(toggleLaunchAtLogin:));
+    if(startup==login_startup::Status::enabled)launch.state=NSControlStateValueOn;
+    else if(startup==login_startup::Status::approvalRequired)launch.state=NSControlStateValueMixed;
     if(!tap)item(localized(msg::enableBackgroundKeys),@selector(permission:));
     item(localized(msg::moveToBottomRight),@selector(reposition:));
     item(localized(msg::startOver),@selector(restart:));
@@ -431,6 +437,21 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
 - (void)pause:(id)sender {controls->togglePause(now());sampled=false;}
 - (void)pass:(id)sender {passThrough=!passThrough;panel.ignoresMouseEvents=passThrough;}
 - (void)resize:(NSMenuItem*)sender {session->setScale(int(sender.tag));}
+- (void)toggleLaunchAtLogin:(id)sender {
+    const bool enable=login_startup::status()==login_startup::Status::off;
+    if(!login_startup::setEnabled(enable)){
+        NSAlert* alert=[NSAlert new];
+        alert.messageText=localized(msg::launchAtLoginFailed);
+        [alert runModal];
+    }else if(enable && login_startup::status()==login_startup::Status::approvalRequired){
+        NSAlert* alert=[NSAlert new];
+        alert.messageText=localized(msg::launchAtLoginPending);
+        alert.informativeText=localized(msg::launchAtLoginApproval);
+        [alert addButtonWithTitle:localized(msg::openLoginItems)];
+        [alert addButtonWithTitle:localized(msg::cancel)];
+        if([alert runModal]==NSAlertFirstButtonReturn)login_startup::openSettings();
+    }
+}
 - (void)chooseObsMode:(NSMenuItem*)sender { [self setObsMode:kitchen::ObsMode(sender.tag)]; }
 - (void)copyObsUrl:(id)sender {
     const auto url=session->obs.url();

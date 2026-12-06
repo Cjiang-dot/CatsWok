@@ -52,7 +52,7 @@ try {
     & $generator (Join-Path $root 'strings') $generated (Join-Path $root 'arts/fonts/SourceHanSansCN-Regular.otf') (Join-Path $root 'licenses/SourceHanSans-OFL.txt')
     if ($LASTEXITCODE -ne 0) { throw 'Could not compile the language catalogs and embedded assets.' }
     $flags = @('-std=c++17', '-O2', '-I', (Join-Path $root 'src'), '-I', $generated)
-    $libs = @('-static', '-lgdiplus', '-lgdi32', '-lshell32', '-lole32', '-luuid', '-lws2_32')
+    $libs = @('-static', '-lgdiplus', '-lgdi32', '-lshell32', '-lole32', '-luuid', '-lws2_32', '-ladvapi32')
     $objects = foreach ($unit in @('core/content_registry', 'core/plugin_loader', 'core/game', 'core/i18n', 'core/save', 'core/save_location', 'core/session', 'core/obs_stream', 'platform/windows/save_file')) {
         $obj = Join-Path $work ([IO.Path]::GetFileName($unit) + '.o')
         Compile ($flags + @('-c', (Join-Path $root "src/$unit.cpp"), '-o', $obj))

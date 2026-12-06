@@ -4,6 +4,7 @@
 #include "scene/pet_view.h"
 #include <gtk/gtk.h>
 #include "x11_input.h"
+#include "login_startup.h"
 #include <cstdio>
 #include <set>
 
@@ -484,6 +485,16 @@ struct App {
             }),this);
         }
         addObsMenu();
+        auto* launch=gtk_check_menu_item_new_with_label(msg::launchAtLogin.utf8());
+        gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(launch),login_startup::enabled());
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu),launch);
+        g_signal_connect(launch,"activate",G_CALLBACK(+[](GtkCheckMenuItem* item,App* app){
+            if(!login_startup::setEnabled(gtk_check_menu_item_get_active(item),msg::appTitle.utf8())){
+                auto* dialog=gtk_message_dialog_new(app->dialogOwner(),GTK_DIALOG_MODAL,GTK_MESSAGE_ERROR,
+                    GTK_BUTTONS_CLOSE,"%s",msg::launchAtLoginFailed.utf8());
+                app->runDialog(dialog);
+            }
+        }),this);
         addItem(msg::startOver.utf8(),+[](GtkMenuItem*,App* a){a->performTool(kitchen::ToolAction::restart);});
         addItem(msg::openSourceLicenses.utf8(),+[](GtkMenuItem*,App* a){
             auto* dialog=gtk_message_dialog_new(a->dialogOwner(),GTK_DIALOG_MODAL,GTK_MESSAGE_OTHER,GTK_BUTTONS_CLOSE,
