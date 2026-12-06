@@ -33,6 +33,8 @@ for pack in arts/plugins/*.catplugins; do
     "$out"/tools/plugin_tool pack "$pack" "$work/packs/$(basename "$pack")"
 done
 products=()
+frameworks=(-framework ImageIO -framework AppKit -framework Foundation -framework CoreGraphics
+            -framework CoreFoundation -framework CoreText -framework CoreServices)
 for mode in "$modes[@]"; do
     name=CatsWok
     debugTools=0
@@ -56,7 +58,7 @@ for mode in "$modes[@]"; do
     done
     if [[ $mode == debug ]]; then plutil -replace CFBundleIdentifier -string org.catswok.DesktopPet.debug "$plist"; fi
     "$cxx[@]" -fobjc-arc "-DCATSWOK_DEBUG_TOOLS=$debugTools" src/platform/macos/main.mm "$objects[@]" \
-        -framework ImageIO -framework AppKit -framework Foundation -framework CoreGraphics -framework CoreFoundation -framework CoreText \
+        "$frameworks[@]" \
         -o "$app/Contents/MacOS/$name"
     codesign --force --sign - "$app"
     codesign --verify --strict "$app"
@@ -73,6 +75,12 @@ if (( check )); then
             "$fixture/check" "$fixture"
         done
     done
+    fixture="$work/plugin-render"
+    mkdir "$fixture"
+    cp "$work"/packs/*.catplugins "$fixture/"
+    "$cxx[@]" -fobjc-arc -DCATSWOK_DEBUG_TOOLS=0 test/macos/plugin_render.mm "$objects[@]" \
+        "$frameworks[@]" -o "$fixture/check"
+    "$fixture/check" "$fixture"
 fi
 for name in "$products[@]"; do
     ditto "$work/$name.app" "$out/$name.app"
