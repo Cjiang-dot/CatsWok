@@ -484,6 +484,19 @@ struct Assets {
 };
 
 void checkLayout(const Entry &e, std::string_view id) {
+    // Desktop hosts allocate a backing bitmap for the entire animated window.
+    // Bound the projected extent as well as individual input coordinates.
+    auto frame = [](character::Bounds b) {
+        require(b.right-b.left <= 4096 && b.bottom-b.top <= 4096, "projected window exceeds 4096 units");
+    };
+    if (e.rig)
+        frame(e.rig->window);
+    if (e.mesh)
+        frame(e.mesh->bounds);
+    if (e.kind == Kind::hat && e.style == Style::plain)
+        for (auto image : {&e.art, &e.back})
+            if (*image)
+                require(image->hatRadius() <= 2000, "headwear exceeds window budget");
     auto svg = [&](const Image &img, size_t n) {
         require(img.svg && img.svg->count >= n, "invalid layer layout for " + std::string(id));
         return img.svg->layers;
@@ -503,7 +516,8 @@ void checkLayout(const Entry &e, std::string_view id) {
     if (e.style == Style::fish) {
         auto l = svg(e.back, 3);
         require(l[0].count == 6 && l[1].count == 2 && l[2].count == 7, "invalid fish");
-        require(svg(e.art, 5)[0].ellipse[2] > 0, "invalid snout");
+        auto nose = svg(e.art, 5)[0].ellipse;
+        require(nose[2] > 0 && nose[3] > 0, "invalid snout");
         svg(e.detail, 4);
     }
     if (e.style == Style::cone)

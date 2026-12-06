@@ -54,7 +54,9 @@ int main(int argc, char **argv) {
     for (auto name : {u8"中", R"(\u4e2d)"})
         put(name == std::string(u8"中") ? "raw" : "escaped", sample(name));
     auto z = zip_reader::store(b);
-    z[40] ^= 1;
+    auto payload = z.find("<svg ");
+    assert(payload != std::string::npos);
+    z[payload + 2] ^= 1;
     write(user / "crc.catplugins", z);
     auto traverse = zip_reader::store(b);
     for (size_t i = 0; (i = traverse.find("assets/a.svg", i)) != std::string::npos;)
@@ -77,6 +79,8 @@ int main(int argc, char **argv) {
     int failed = 0;
     for (auto &p : r->packs) {
         failed += !p.error.empty();
+        if (p.path.filename() == "crc.catplugins")
+            assert(p.error.find("CRC-32 mismatch") != std::string::npos);
         if (p.active && p.key == key)
             assert(!p.builtin && p.version.str() == "1.10.0");
     }

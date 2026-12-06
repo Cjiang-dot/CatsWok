@@ -28,6 +28,12 @@ struct Image {
     std::shared_ptr<const std::string> png;
     std::array<float, 4> box{};
     explicit operator bool() const { return bool(svg) || bool(png); }
+    float hatRadius() const {
+        if (png)
+            return 100 * std::hypot(1.f, box[3] / box[2]);
+        return std::hypot(std::max(std::abs(box[0]), std::abs(box[0] + box[2])),
+                          std::max(std::abs(box[1]), std::abs(box[1] + box[3])));
+    }
 };
 struct Entry {
     ContentId id, target, cosmeticSkinFor;
