@@ -7,6 +7,7 @@
 
 namespace character {
 struct Point { float x=0,y=0; };
+inline constexpr float armSpan=60.f;
 struct Bounds { float left=0,top=0,right=384,bottom=422; };
 inline void include(Bounds& b,Point p,float pad){
     b.left=std::min(b.left,p.x-pad);b.right=std::max(b.right,p.x+pad);

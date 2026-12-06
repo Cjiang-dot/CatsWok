@@ -1,4 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-19 -5 38 10">
-  <path d="M -17 2.45 L -14.1666667 2.45 L -11.3333333 2.45 L -8.5 2.45 L -5.66666667 2.45 L -2.83333333 2.45 L 0 2.45 L 2.83333333 2.45 L 5.66666667 2.45 L 8.5 2.45 L 11.3333333 2.45 L 14.1666667 2.45 L 17 2.45 L 17 -2.45 L 14.1666667 -2.45 L 11.3333333 -2.45 L 8.5 -2.45 L 5.66666667 -2.45 L 2.83333333 -2.45 L 0 -2.45 L -2.83333333 -2.45 L -5.66666667 -2.45 L -8.5 -2.45 L -11.3333333 -2.45 L -14.1666667 -2.45 L -17 -2.45 Z" fill="#FFF0C9" stroke="#BFB18C" stroke-width="0.75" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M -17 1.1025 L -14.1666667 1.1025 L -11.3333333 1.1025 L -8.5 1.1025 L -5.66666667 1.1025 L -2.83333333 1.1025 L 0 1.1025 L 2.83333333 1.1025 L 5.66666667 1.1025 L 8.5 1.1025 L 11.3333333 1.1025 L 14.1666667 1.1025 L 17 1.1025" fill="none" stroke="#FFF9E3" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M -17 2.45 L 17 2.45 L 17 -2.45 L -17 -2.45 Z" fill="#FFF0C9" stroke="#BFB18C" stroke-width="0.75" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M -17 1.1025 L 17 1.1025" fill="none" stroke="#FFF9E3" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

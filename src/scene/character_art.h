@@ -380,14 +380,14 @@ inline void paw(Graphics& g, PointF grip, PointF shoulder, int side, const plugi
     // Bind the SVG's x=0 shoulder and x=60 grip to the moving arm.
     // Control handles beyond either joint follow its tangent to round the caps.
     auto pose=[&](float x,float y){
-        const float t=std::clamp(x/60.f,0.f,1.f),u=1.f-t;
+        const float t=std::clamp(x/character::armSpan,0.f,1.f),u=1.f-t;
         const PointF center{u*u*shoulder.X+2*u*t*elbow.X+t*t*grip.X,
                             u*u*shoulder.Y+2*u*t*elbow.Y+t*t*grip.Y};
         const float tx=u*(elbow.X-shoulder.X)+t*(grip.X-elbow.X);
         const float ty=u*(elbow.Y-shoulder.Y)+t*(grip.Y-elbow.Y);
         const float norm=std::max(.01f,std::hypot(tx,ty));
         const PointF tangent{tx/norm,ty/norm};
-        const float beyond=x-std::clamp(x,0.f,60.f);
+        const float beyond=x-std::clamp(x,0.f,character::armSpan);
         const PointF surface{center.X-tangent.Y*y,center.Y+tangent.X*y};
         return surface+PointF(tangent.X*beyond,tangent.Y*beyond);
     };

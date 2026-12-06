@@ -5,6 +5,20 @@
 void require(bool pass,const char* message){if(!pass){std::fprintf(stderr,"%s\n",message);std::exit(1);}}
 int main(){
     auto& r=plugins::content();int riceNoodles=r.local.at(r.find("core:staple/rice-noodle")),wideNoodles=r.local.at(r.find("core:staple/wide-noodle"));
+    const auto& strand=staple(riceNoodles);
+    const auto& ribbon=staple(wideNoodles);
+    require(strand.noodles && strand.art.svg && strand.art.svg->count==6 &&
+                strand.art.svg->layers[2].count==2 && strand.noodles->length==36,
+            "The compact strand rail lost its endpoints or length");
+    require(ribbon.noodles && ribbon.art.svg && ribbon.art.svg->count==2 &&
+                ribbon.art.svg->layers[0].count==5 && ribbon.noodles->length==34,
+            "The compact ribbon lost its edges or length");
+    for(int i=0;i<=art::noodleSegments;++i){
+        const auto a=ribbon.noodles->rails[0][i];
+        const auto b=ribbon.noodles->rails[1][art::noodleSegments-i];
+        require(std::abs(a.x-b.x)<.0001f && a.y==2.45f && b.y==-2.45f,
+                "Sampling detached the two sides of the ribbon");
+    }
     for(int kind:{riceNoodles,wideNoodles})for(unsigned seed=0;seed<208;++seed){
         const auto rest=art::noodleCurve(kind,seed),bent=art::noodleCurve(kind,seed,{{3,4}});
         float length=0,curve=0;

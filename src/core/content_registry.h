@@ -16,6 +16,12 @@ enum class Style { plain, pumpkin, fish, cone, scallion, chili, crab };
 enum class Physical { solid, wet, powder };
 enum class Wet { liquid, paste, oil, lard };
 enum class Base { rigid, strand, ribbon };
+struct NoodleProfile {
+    static constexpr int segments = 12;
+    using Rail = std::array<character::Point, segments + 1>;
+    std::array<Rail, 6> rails{};
+    float length = 0;
+};
 struct Version {
     std::array<unsigned, 3> parts{};
     explicit Version(std::string_view);
@@ -43,6 +49,7 @@ struct Entry {
     bool free = true, alternate = false, meshArms = false;
     std::shared_ptr<const character::Skin> rig;
     std::shared_ptr<const catmesh::Model> mesh;
+    std::shared_ptr<const NoodleProfile> noodles;
     std::array<unsigned, 3> palette{0x262423, 0x100f0e, 0xffffff};
     Style style = Style::plain;
     Image art, back, detail, icon, tray, spoon;

@@ -122,6 +122,42 @@ inline std::vector<Cmd> path(const std::string& d,Matrix m){
     if(out.size()<2)throw std::runtime_error("empty character path");
     return out;
 }
+// The arm bends along its x axis. Sample curves through the bending region at
+// load time so the SVG can keep smooth curves with a few editable nodes.
+// A cap beyond either end follows the joint's tangent as a single Bézier.
+inline std::vector<Cmd> sampleArm(const std::vector<Cmd>& path) {
+    constexpr float step = 3.f;
+    std::vector<Cmd> sampled;
+    sampled.reserve(path.size());
+    Point from{};
+    for (const auto& command : path) {
+        if (command.op == Op::cubic) {
+            const auto a = at(command, 0), b = at(command, 1), to = end(command);
+            const auto [left, right] = std::minmax({from.x, a.x, b.x, to.x});
+            const float width = std::min(right - left, character::armSpan);
+            if (left < character::armSpan && right > 0 && width > step) {
+                const int segments = int(std::ceil(width / step));
+                if (sampled.size() + segments > 8192)
+                    throw std::runtime_error("arm path exceeds the SVG command limit");
+                for (int i = 1; i < segments; ++i) {
+                    const double t = double(i) / segments, u = 1 - t;
+                    auto coordinate = [&](float start, float control1, float control2, float finish) {
+                        return float(u*u*u*start + 3*u*u*t*control1 + 3*u*t*t*control2 + t*t*t*finish);
+                    };
+                    sampled.push_back({Op::line, {coordinate(from.x, a.x, b.x, to.x),
+                                                 coordinate(from.y, a.y, b.y, to.y)}});
+                }
+                sampled.push_back({Op::line, {to.x, to.y}});
+                from = to;
+                continue;
+            }
+        }
+        sampled.push_back(command);
+        if (command.op != Op::close)
+            from = end(command);
+    }
+    return sampled;
+}
 inline std::vector<Point> polyline(const std::vector<Cmd>& path){
     std::vector<Point> out;
     for(const auto& c:path){
@@ -154,7 +190,8 @@ inline std::string trim(std::string text){
     return text.substr(first,text.find_last_not_of(" \t\r\n")-first+1);
 }
 inline Attrs presentation(const Node& n,Attrs inherited){
-    for(auto key:{"fill","stroke","fill-opacity","stroke-opacity","stroke-width","stroke-linejoin","data-catswok-alt-fill","data-catswok-alt-stroke"})
+    for(auto key:{"fill","stroke","fill-opacity","stroke-opacity","stroke-width","stroke-linejoin",
+                  "data-catswok-alt-fill","data-catswok-alt-stroke","data-rig-sample-curves"})
         if(n.attrs.count(key))inherited[key]=n.attrs.at(key);
     std::istringstream declarations(get(n.attrs,"style"));std::string declaration;
     while(std::getline(declarations,declaration,';')){
@@ -230,8 +267,11 @@ inline void walk(const Node& n,Model& model,Matrix m,Attrs style,int part,bool b
             l.miterJoin=get(style,"stroke-linejoin")=="miter";
             if(l.fillOpacity<0||l.fillOpacity>1||l.strokeOpacity<0||l.strokeOpacity>1||l.width<0)
                 throw std::runtime_error("invalid paint opacity or width in "+id);
-            if(n.tag=="path")l.commands=path(get(n.attrs,"d"),m);
-            else{
+            if(n.tag=="path"){
+                l.commands=path(get(n.attrs,"d"),m);
+                if(part>=character::armFillL && get(style,"data-rig-sample-curves")=="1")
+                    l.commands=sampleArm(l.commands);
+            }else{
                 if(std::abs(m.b)+std::abs(m.c)>.0001)throw std::runtime_error("rotated ellipse: convert to path in "+id);
                 auto pos=m.map(scalar(n.attrs,"cx"),scalar(n.attrs,"cy"));float r=scalar(n.attrs,"r");
                 l.ellipse={pos.x,pos.y,float(std::abs(m.a)*scalar(n.attrs,"rx",r)),float(std::abs(m.d)*scalar(n.attrs,"ry",r))};
@@ -327,7 +367,7 @@ inline Model parse(const Node& root,const std::string& name){
         float reach=0;
         for(const auto& layer:m.paint[i].layers){
             const auto radius=[&](Point p){
-                return std::hypot(p.x-std::clamp(p.x,0.f,60.f),p.y)
+                return std::hypot(p.x-std::clamp(p.x,0.f,character::armSpan),p.y)
                     +(layer.stroke==svg_asset::none?0.f:layer.width*.5f);
             };
             if(layer.ellipse[2]>0){

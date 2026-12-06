@@ -56,6 +56,18 @@ bool earHighlightBindings(const std::string& source){
         rejects(marked,line,"<path id='bind-ear-highlight-left'/>","needs a circle or a line") &&
         rejects(marked,"id='bindings-highlight-left'","id='unbound-left'","must be in a bindings layer");
 }
+bool armSampling(){
+    using namespace character_source;
+    const auto authored=path("M 0 -11.5 Q 30 -8.5 60 -13.5 C 75 -13.5 75 13.5 60 13.5", {});
+    auto sampled=sampleArm(authored);
+    if(sampled.size()!=22 || sampled.back().op!=Op::cubic || sampled.back().p!=authored.back().p)return false;
+    for(int i=1;i<=20;++i){
+        auto vertex=end(sampled[i]);
+        auto expected=-11.5f+.3f*i-.02f*i*i;
+        if(sampled[i].op!=Op::line || !near(vertex.x,3.f*i) || !near(vertex.y,expected))return false;
+    }
+    return true;
+}
 }
 
 int main(){
@@ -102,5 +114,6 @@ int main(){
        black->window.right!=384 || black->window.bottom!=422)return 9;
     if(!near(tailWeight(*black,{290,249}).x,.30f))return 10;
     if(!earHighlightBindings(source))return 11;
-    std::puts("Single-file character registration, curve subdivision, guides, oversized art, ear highlights and tail weights passed.");
+    if(!armSampling())return 12;
+    std::puts("Single-file character registration, arm sampling, guides, oversized art, ear highlights and tail weights passed.");
 }

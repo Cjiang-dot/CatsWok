@@ -300,6 +300,46 @@ template <class T> T choice(const std::string &key, std::initializer_list<std::p
             return v;
     throw std::runtime_error("unsupported value " + key);
 }
+NoodleProfile::Rail noodleRail(const svg_asset::Command *vertices, size_t count) {
+    NoodleProfile::Rail rail{};
+    require(count == rail.size() || count == 2, "expected a line or a full set of noodle samples");
+    // Preserve deliberately authored offsets in a rail with explicit animation samples.
+    if (count == rail.size()) {
+        for (size_t i = 0; i < rail.size(); ++i)
+            rail[i] = {vertices[i].p[0], vertices[i].p[1]};
+        return rail;
+    }
+    require(vertices[1].op == svg_asset::Op::line, "a two-point noodle rail must be a line");
+    auto &first = vertices[0].p;
+    auto &last = vertices[1].p;
+    for (size_t i = 0; i < rail.size(); ++i) {
+        double t = double(i) / NoodleProfile::segments;
+        rail[i] = {float(first[0] * (1 - t) + last[0] * t), float(first[1] * (1 - t) + last[1] * t)};
+    }
+    return rail;
+}
+NoodleProfile noodleProfile(const svg_asset::Asset &svg, bool ribbon) {
+    require(svg.count == (ribbon ? 2u : 6u), "invalid noodle layer count");
+    NoodleProfile profile;
+    if (ribbon) {
+        const auto &band = svg.layers[0], &highlight = svg.layers[1];
+        constexpr size_t detailedBand = 2 * (NoodleProfile::segments + 1) + 1;
+        require(band.count == 5 || band.count == detailedBand, "expected two equally sampled ribbon edges");
+        const auto edgeCount = (band.count - 1) / 2;
+        if (edgeCount == 2)
+            require(band.commands[2].op == svg_asset::Op::line && band.commands[4].op == svg_asset::Op::close,
+                    "expected a closed ribbon with straight ends");
+        profile.rails[0] = noodleRail(band.commands, edgeCount);
+        profile.rails[1] = noodleRail(band.commands + edgeCount, edgeCount);
+        profile.rails[2] = noodleRail(highlight.commands, highlight.count);
+    } else {
+        for (size_t i = 0; i < profile.rails.size(); ++i)
+            profile.rails[i] = noodleRail(svg.layers[i].commands, svg.layers[i].count);
+    }
+    const auto &center = profile.rails[ribbon ? 0 : 2];
+    profile.length = center.back().x - center.front().x;
+    return profile;
+}
 unsigned rgbValue(const J &j) {
     if (!j.string())
         return unsigned(j.integer(0, 0xffffff));
@@ -450,11 +490,8 @@ struct Assets {
             if (j.has("stride"))
                 e.stride = int(j.at("stride").integer(1, 100));
             if (e.base != Base::rigid) {
-                bool ribbon = e.base == Base::ribbon;
-                auto &a = e.art.svg;
-                require(a && a->count == (ribbon ? 2u : 6u), "invalid noodle rail count");
-                for (size_t i = 0; i < a->count; ++i)
-                    require(a->layers[i].count == (ribbon && !i ? 27u : 13u), "invalid noodle rail");
+                require(bool(e.art.svg), "flexible noodles require an SVG profile");
+                e.noodles = std::make_shared<NoodleProfile>(noodleProfile(*e.art.svg, e.base == Base::ribbon));
             }
         } else {
             if (!e.mesh)

@@ -27,30 +27,33 @@ inline unsigned foodTint(unsigned base,const PortionBag& p,float blend){
     return base;
 }
 inline void noodlePath(GraphicsPath& path,const NoodleCurve& points){
-    for(int i=0;i<12;++i){
+    for(int i=0;i<noodleSegments;++i){
         const auto a=points[i],b=points[i+1];
-        const auto before=points[std::max(0,i-1)],after=points[std::min(12,i+2)];
+        const auto before=points[std::max(0,i-1)],after=points[std::min(noodleSegments,i+2)];
         const auto c=a+(b-before)*(1.f/6),d=b-(after-a)*(1.f/6);
         path.AddBezier(a.x,a.y,c.x,c.y,d.x,d.y,b.x,b.y);
     }
 }
 inline void softNoodle(Graphics& g,int kind,unsigned seed,const PortionBag& p,float blend,float soyStain,BYTE alpha,NoodleFlex flex){
-    constexpr int last=int(NoodleCurve{}.size())-1;
-    const float span=noodleRestLength(kind);
+    constexpr int last=noodleSegments;
+    const auto& entry=staple(kind);
+    const auto& rest=*entry.noodles;
+    const float span=rest.length;
     auto station=[&](int i){return (i-last/2)*span/last;};
     auto stained=[&](unsigned color){return riceTint(color,0xD2A16A,soyStain);};
     if(thin(kind)){
         for(unsigned n=0;n<3;++n){
             const auto spine=noodleCurve(kind,seed*3+n,flex);
             for(int pass=0;pass<2;++pass){
-                const auto& rail=staple(kind).art.svg->layers[2*n+pass];
-                const float strandX=rail.commands[last/2].p[0];
+                const auto& rail=entry.art.svg->layers[2*n+pass];
+                const auto& vertices=rest.rails[2*n+pass];
+                const float strandX=vertices[last/2].x;
                 NoodleCurve points;
                 for(int i=0;i<=last;++i){
-                    const auto& vertex=rail.commands[i].p;
+                    const auto& vertex=vertices[i];
                     // Keep the strand's subpixel spacing separate from edits along its length.
-                    const float offset=vertex[0]-(station(i)+strandX);
-                    points[i]=spine[i]+kitchen::Vec{strandX+offset,vertex[1]};
+                    const float offset=vertex.x-(station(i)+strandX);
+                    points[i]=spine[i]+kitchen::Vec{strandX+offset,vertex.y};
                 }
                 GraphicsPath path;noodlePath(path,points);
                 const auto color=pass?stained(rail.stroke):rail.stroke;
@@ -60,20 +63,20 @@ inline void softNoodle(Graphics& g,int kind,unsigned seed,const PortionBag& p,fl
             }
         }
     }else{
-        const auto& band=staple(kind).art.svg->layers[0];
-        const auto& gloss=staple(kind).art.svg->layers[1];
+        const auto& band=entry.art.svg->layers[0];
+        const auto& gloss=entry.art.svg->layers[1];
         const auto points=noodleCurve(kind,seed,flex);NoodleCurve left{},right{},shine{};
         for(int i=0;i<=last;++i){
             const auto tangent=points[std::min(last,i+1)]-points[std::max(0,i-1)];
             const auto along=tangent*(1.f/std::max(.01f,tangent.length()));
             const kitchen::Vec normal{-along.y,along.x};
             const float ripple=.84f+.16f*std::sin(i*.5f+seed*.7f);
-            auto warp=[&](const svg_asset::Command& vertex){
-                return points[i]+along*(vertex.p[0]-station(i))+normal*(vertex.p[1]*ripple);
+            auto warp=[&](character::Point vertex){
+                return points[i]+along*(vertex.x-station(i))+normal*(vertex.y*ripple);
             };
-            left[i]=warp(band.commands[i]);
-            right[last-i]=warp(band.commands[2*last+1-i]);
-            shine[i]=warp(gloss.commands[i]);
+            left[i]=warp(rest.rails[0][i]);
+            right[last-i]=warp(rest.rails[1][last-i]);
+            shine[i]=warp(rest.rails[2][i]);
         }
         GraphicsPath ribbon;noodlePath(ribbon,left);
         ribbon.AddLine(left.back().x,left.back().y,right.front().x,right.front().y);noodlePath(ribbon,right);

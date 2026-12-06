@@ -5,11 +5,11 @@
 
 namespace art {
 struct NoodleFlex {kitchen::Vec bend{};};
-using NoodleCurve=std::array<kitchen::Vec,13>;
+inline constexpr int noodleSegments=plugins::NoodleProfile::segments;
+using NoodleCurve=std::array<kitchen::Vec,noodleSegments+1>;
 inline bool thin(int kind){return staple(kind).base==plugins::Base::strand;}
 inline float noodleRestLength(int kind){
-    const auto* center=staple(kind).art.svg->layers[thin(kind)?2:0].commands;
-    return center[NoodleCurve{}.size()-1].p[0]-center[0].p[0];
+    return staple(kind).noodles->length;
 }
 inline NoodleCurve noodleCurve(int kind,unsigned seed,NoodleFlex flex={}){
     NoodleCurve points{};
@@ -17,15 +17,16 @@ inline NoodleCurve noodleCurve(int kind,unsigned seed,NoodleFlex flex={}){
     const float length=noodleRestLength(kind)+float(seed%5)-2;
     const float curl=(thin(kind)?1.10f:1.25f)+float(seed%4)*.08f;
     for(int i=1;i<int(points.size());++i){
-        const float t=(i-.5f)/12;
+        const float t=(i-.5f)/noodleSegments;
         const float angle=curl*std::sin(t*5.5f+phase)+.28f*std::sin(t*11+phase*.7f);
-        points[i]=points[i-1]+kitchen::Vec{std::cos(angle),std::sin(angle)}*(length/12);
+        points[i]=points[i-1]+kitchen::Vec{std::cos(angle),std::sin(angle)}*(length/noodleSegments);
     }
-    const auto center=points[6];
+    constexpr int middle=noodleSegments/2;
+    const auto center=points[middle];
     for(int i=0;i<int(points.size());++i){
-        const float end=std::abs(float(i-6))/6;
+        const float end=std::abs(float(i-middle))/middle;
         // The middle stays with its food particle; free ends lag and droop.
-        points[i]=points[i]-center+flex.bend*(end*end*(i<6?.85f:1.f));
+        points[i]=points[i]-center+flex.bend*(end*end*(i<middle?.85f:1.f));
     }
     return points;
 }
