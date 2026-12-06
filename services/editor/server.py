@@ -45,17 +45,33 @@ def compile_messages():
     return ("const tables = {\n" + ",\n".join(tables) + r"""
 };
 function language(preferences) {
+    const normalize = tag => tag.replace(/_/g,"-").toLowerCase();
+    const locales = Object.keys(tables);
     for (const tag of preferences) {
-        if (Object.hasOwn(tables, tag)) return tag;
-        const nearby = Object.keys(tables).find(key => key.split("-")[0] === tag.split("-")[0]);
+        const wanted = normalize(tag);
+        const exact = locales.find(key => normalize(key) === wanted);
+        if (exact) return exact;
+        const nearby = locales.find(key => normalize(key).split("-")[0] === wanted.split("-")[0]);
         if (nearby) return nearby;
     }
     return "en-US";
 }
-const locale = language(navigator.languages);
+const locale = language(navigator.languages?.length ? navigator.languages : [navigator.language || "en-US"]);
 document.documentElement.lang = locale;
 export const t = tables[locale];
 """).encode()
+
+
+def entry_name(item):
+    # Older Windows archives store GBK bytes in the legacy ZIP name field.
+    # Newer Python versions may already have applied the Unicode path extra field.
+    name = item.filename
+    if not item.flag_bits & 0x800 and name == item.orig_filename:
+        try:
+            name = name.encode("cp437").decode("gbk")
+        except UnicodeError:
+            pass
+    return name
 
 
 def library(extra):
@@ -76,7 +92,12 @@ def library(extra):
                 data = archive.read(item)
                 name = json.loads(data)["name"]
                 if name in projects and projects[name] != data:
-                    name = item.filename
+                    base = entry_name(item)[:-len(".catmesh")]
+                    name = base
+                    suffix = 2
+                    while name in projects and projects[name] != data:
+                        name = f"{base} ({suffix})"
+                        suffix += 1
                 projects[name] = data
     return projects
 

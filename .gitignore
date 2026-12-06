@@ -53,6 +53,8 @@
 !/services/editor/*.mjs
 !/test/editor/
 !/test/editor/*.mjs
+!/test/editor/fixtures.py
+!/test/editor/test_server.py
 
 # Compiled applications stay in the local build directory.
 /build/
