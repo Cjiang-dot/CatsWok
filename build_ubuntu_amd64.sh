@@ -39,7 +39,7 @@ read -r -a gtk_flags <<< "$(pkg-config --cflags gtk+-3.0 pangocairo pangoft2 fon
 read -r -a gtk_libs <<< "$(pkg-config --libs gtk+-3.0 pangocairo pangoft2 fontconfig x11 xi)"
 mkdir -p build/ubuntu-amd64/tools "$work/packs"
 "$compiler" "${flags[@]}" src/core/plugin_tool.cpp "$work/content_registry.o" "$work/plugin_loader.o" "$work/i18n.o" "$work/save_file.o" -o build/ubuntu-amd64/tools/plugin_tool
-for pack in arts/*.catplugins; do
+for pack in arts/plugins/*.catplugins; do
     build/ubuntu-amd64/tools/plugin_tool pack "$pack" "$work/packs/$(basename "$pack")"
 done
 products=()

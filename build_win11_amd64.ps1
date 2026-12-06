@@ -70,7 +70,7 @@ try {
         & c++ @flags $toolSource @hostSources -o $tool
         if ($LASTEXITCODE -ne 0) { throw 'Could not build the host plugin packer.' }
     }
-    $packs = @(Get-ChildItem (Join-Path $root 'arts/*.catplugins'))
+    $packs = @(Get-ChildItem (Join-Path $root 'arts/plugins/*.catplugins'))
     foreach ($pack in $packs) {
         & $tool pack $pack.FullName (Join-Path $work $pack.Name)
         if ($LASTEXITCODE -ne 0) { throw "Plugin packaging failed for $($pack.Name)." }

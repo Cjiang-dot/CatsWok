@@ -29,7 +29,7 @@ for unit in core/content_registry core/plugin_loader core/game core/i18n core/sa
 done
 mkdir -p "$out"/tools "$work/packs"
 "$cxx[@]" src/core/plugin_tool.cpp "$work/content_registry.o" "$work/plugin_loader.o" "$work/i18n.o" "$work/save_file.o" -o "$out"/tools/plugin_tool
-for pack in arts/*.catplugins; do
+for pack in arts/plugins/*.catplugins; do
     "$out"/tools/plugin_tool pack "$pack" "$work/packs/$(basename "$pack")"
 done
 products=()
