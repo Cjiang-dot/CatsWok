@@ -12,6 +12,7 @@
 #include "scene/pet_view.h"
 #include "kitchen_render.h"
 #include "login_startup.h"
+#include "path_coverage.h"
 
 namespace {
 constexpr auto appName = msg::appTitle;
@@ -60,6 +61,7 @@ struct Surface {
     HGDIOBJ previous = nullptr;
     void* pixels = nullptr;
     SIZE size{};
+    std::vector<BYTE> coverageSamples;
     ~Surface() {
         clear();
         if (dc) DeleteDC(dc);
@@ -71,6 +73,7 @@ struct Surface {
         DeleteObject(bitmap);
         bitmap = nullptr;
         pixels = nullptr;
+        coverageSamples.clear();
     }
 
     bool resize(int width, int height) {
@@ -96,12 +99,30 @@ struct Surface {
         return {scene, float(size.cx), float(size.cy)};
     }
     void draw(const Game& game,const art::Motion& motion,art::NoodleVisuals& noodles,int hovered=-1) {
-        Gdiplus::Bitmap image(size.cx, size.cy, size.cx * 4, PixelFormat32bppPARGB,
-            static_cast<BYTE*>(pixels));
-        Gdiplus::Graphics graphics(&image);
-        graphics.Clear(Gdiplus::Color(0, 0, 0, 0));
-        viewport().draw(graphics,game,motion,noodles,hovered);
-        graphics.Flush(Gdiplus::FlushIntentionSync);
+        auto* output = static_cast<BYTE*>(pixels);
+        auto* raster = output;
+        int density = 1;
+        const auto pixelCount = std::size_t(size.cx) * size.cy;
+        constexpr std::size_t maxCoveragePixels = 4 * 1024 * 1024;
+        if (windraw::needsSoftwareCoverage() && pixelCount <= maxCoveragePixels) {
+            try {
+                coverageSamples.resize(pixelCount * 16);
+                raster = coverageSamples.data();
+                density = 2;
+            } catch(const std::bad_alloc&) {
+                // Draw at the original density if the extra raster cannot be allocated.
+            }
+        }
+        const int width = size.cx * density, height = size.cy * density;
+        {
+            Gdiplus::Bitmap image(width, height, width * 4, PixelFormat32bppPARGB, raster);
+            Gdiplus::Graphics graphics(&image);
+            graphics.Clear(Gdiplus::Color(0, 0, 0, 0));
+            if (density == 2) graphics.ScaleTransform(2.f, 2.f);
+            viewport().draw(graphics, game, motion, noodles, hovered);
+            graphics.Flush(Gdiplus::FlushIntentionSync);
+        }
+        if (density == 2) windraw::resolveCoverage2x(raster, output, size.cx, size.cy);
     }
 };
 
