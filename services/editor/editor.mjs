@@ -24,6 +24,12 @@ window.addEventListener("error",e => report(e.error ?? e.message));
 function panel(name) {
     document.querySelector("main").dataset.panel = name;
     for (const b of all("#mobile button")) b.classList.toggle("active",b.dataset.panel === name);
+    // Hidden mobile panels have zero width. Older browsers need an explicit
+    // repaint when a panel becomes visible without a window resize.
+    if (!window.ResizeObserver && s.project) {
+        stage.draw();
+        stage.thumbnails();
+    }
 }
 
 function setTool(tool) {

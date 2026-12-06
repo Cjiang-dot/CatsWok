@@ -50,6 +50,7 @@ async function compare({index,views}) {
 }
 
 export async function reference(page,python,root,ref) {
+    await page.locator("#sway").uncheck();
     const fixtures = JSON.parse(execFileSync(python,["-B","test/editor/fixtures.py",ref],{
         cwd:root,encoding:"utf8",maxBuffer:64*1024*1024
     }));

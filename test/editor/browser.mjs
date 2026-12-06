@@ -8,6 +8,8 @@ import {resolve} from "node:path";
 import {createInterface} from "node:readline";
 import {fileURLToPath} from "node:url";
 import {reference} from "./reference.mjs";
+import {interactions, mobile} from "./interactions.mjs";
+import {canvasChecks} from "./canvas.mjs";
 
 const root = fileURLToPath(new URL("../../",import.meta.url));
 const ref = resolve(process.argv[2] ?? resolve(root,"../REF1"));
@@ -38,6 +40,9 @@ try {
     await page.goto(url);
     await page.locator("#layers .selected").waitFor();
     assert.equal(await page.locator("html").getAttribute("lang"),"zh-CN");
+    await canvasChecks(page);
+    await interactions(page);
+    await mobile(browser,url);
     await reference(page,python,root,ref);
     assert.deepEqual(errors,[]);
 } finally {

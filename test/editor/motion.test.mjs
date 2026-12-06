@@ -51,3 +51,18 @@ test("inertia follows world orientation, explicit jumps keep displacement and su
     right.step(project,[-1,0],.0000001,1);
     assert.ok(Math.abs(right.states.get("tip").angle)<=13.8);
 });
+
+test("the angular limit allows a damped overshoot in either direction", () => {
+    const project = {bones:[{id:"b",parent:"",position:[0,0],rotation:90,
+        physics:{anchored:false,stiffness:120,damping:1,maxAngle:10,drive:1}}]};
+    for (const sign of [-1,1]) {
+        const springs = new Springs();
+        springs.step(project,[0,0],0,0);
+        springs.step(project,[sign*.2,0],1/30,1/30);
+        const speed = Math.abs(springs.states.get("b").velocity);
+        springs.step(project,[sign*.4,0],1/30,2/30);
+        const state = springs.states.get("b");
+        assert.ok(sign*state.angle>10 && sign*state.angle<11.5);
+        assert.ok(Math.abs(state.velocity)<speed);
+    }
+});
