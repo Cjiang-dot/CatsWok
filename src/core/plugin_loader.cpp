@@ -429,6 +429,10 @@ struct Assets {
             e.region = choice<int>(
                 j.text("tasteRegion", "custom"),
                 {{"custom", -1}, {"neighborhood", 0}, {"spice", 1}, {"coast", 2}, {"yangtze", 3}, {"north", 4}});
+            if(j.has("trayScale"))e.trayScale=float(catmesh::bounded(j.at("trayScale"),.5,1.4));
+            if(j.has("trayOrder"))e.trayOrder=int(j.at("trayOrder").integer(0,100000));
+            if(j.has("mark"))e.mark=rgbValue(j.at("mark"));
+            e.sparse=j.boolean("sparse");
             e.fine = e.tags.count("garlic") || e.tags.count("fine");
             e.egg = e.tags.count("egg");
             e.vegetable = e.tags.count("vegetable");

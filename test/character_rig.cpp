@@ -1,5 +1,5 @@
 #include "core/character_guides.h"
-#include "catswok_characters.inc"
+#include "core/content_registry.h"
 #include <cmath>
 #include <cstdio>
 
@@ -80,8 +80,14 @@ int main(){
     if(character_source::parse(character_source::withGuides(prefixed),"test").paint[head].layers.size()!=1)return 3;
     auto changed=guides;replace(changed,"#FF00FF","#66FF33");
     auto guided=character_source::parse(changed,"test");
-    std::ostringstream a,b;character_source::emit(a,{model});character_source::emit(b,{guided});
-    if(a.str()!=b.str() || guided.paint[head].layers.size()!=1)return 4;
+    for(int i=0;i<partCount;++i){
+        if(model.paint[i].layers.size()!=guided.paint[i].layers.size())return 4;
+        for(size_t j=0;j<model.paint[i].layers.size();++j){
+            auto& a=model.paint[i].layers[j];auto& b=guided.paint[i].layers[j];
+            if(a.fill!=b.fill||a.stroke!=b.stroke||a.commands.size()!=b.commands.size())return 4;
+            for(size_t k=0;k<a.commands.size();++k)if(a.commands[k].op!=b.commands[k].op||a.commands[k].p!=b.commands[k].p)return 4;
+        }
+    }
     auto fluffy=source;replace(fluffy,"<g id='bindings'>","<g id='body-detail'><ellipse cx='-16' cy='308' rx='65' ry='12'/></g><g id='bindings'>");
     if(character_source::parse(fluffy,"test").window.left>=-81)return 5;
     if(!rejects(source,"bind-seat","changed-seat","missing bind-seat") ||
@@ -91,7 +97,7 @@ int main(){
     Skin rig{};rig.spine=model.spine.data();rig.spineSize=model.spine.size();rig.zone=model.zone.data();rig.zoneSize=model.zone.size();
     if(tailWeight(rig,{50,20}).x!=1||tailWeight(rig,{20,20}).x!=0||tailWeight(rig,{45,14}).x!=0)return 7;
     const auto middle=tailWeight(rig,{35,20});if(middle.x<=0||middle.x>=1)return 8;
-    const auto* black=compiled::find("black-cat");
+    const auto* black=plugins::content().baseRig.get();
     if(!black || !black->paints[head] || black->window.left!=0 || black->window.top!=0 ||
        black->window.right!=384 || black->window.bottom!=422)return 9;
     if(!near(tailWeight(*black,{290,249}).x,.30f))return 10;

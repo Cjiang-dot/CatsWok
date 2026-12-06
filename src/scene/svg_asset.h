@@ -1,7 +1,7 @@
 #pragma once
 #include "core/svg_asset.h"
 #include "drawing.h"
-#include "catswok_svg_assets.inc"
+
 #include <iterator>
 #include <type_traits>
 

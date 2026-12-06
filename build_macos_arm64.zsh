@@ -19,13 +19,18 @@ work=$(mktemp -d "$root/.artifacts/build/macos-arm64.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 cxx=(xcrun --sdk macosx clang++ -std=c++17 -O2 -arch arm64 -mmacosx-version-min=11.0 -Isrc)
 "$cxx[@]" src/core/compile_strings.cpp -o "$work/compile_strings"
-"$work/compile_strings" strings "$work/generated" arts/fonts/SourceHanSansCN-Regular.otf licenses/SourceHanSans-OFL.txt arts/core.catplugins/assets/svg
+"$work/compile_strings" strings "$work/generated" arts/fonts/SourceHanSansCN-Regular.otf licenses/SourceHanSans-OFL.txt
 cxx+=("-I$work/generated")
 "$cxx[@]" -c "$work/generated/catswok_fonts.cpp" -o "$work/embedded_fonts.o"
 objects=("$work/embedded_fonts.o")
-for unit in core/game core/i18n core/save core/save_location core/session platform/posix/save_file; do
+for unit in core/content_registry core/plugin_loader core/game core/i18n core/save core/save_location core/session platform/posix/save_file; do
     "$cxx[@]" -c "src/$unit.cpp" -o "$work/${unit:t}.o"
     objects+=("$work/${unit:t}.o")
+done
+mkdir -p "$out"/tools "$work/packs"
+"$cxx[@]" src/core/plugin_tool.cpp "$work/content_registry.o" "$work/plugin_loader.o" "$work/i18n.o" "$work/save_file.o" -o "$out"/tools/plugin_tool
+for pack in arts/*.catplugins; do
+    "$out"/tools/plugin_tool pack "$pack" "$work/packs/$(basename "$pack")"
 done
 products=()
 for mode in "$modes[@]"; do
@@ -38,6 +43,7 @@ for mode in "$modes[@]"; do
     cp src/platform/macos/Info.plist "$app/Contents/"
     mkdir -p "$app/Contents/Resources/licenses"
     cp licenses/SourceHanSans-OFL.txt "$app/Contents/Resources/licenses/"
+    cp "$work"/packs/*.catplugins "$app/Contents/Resources/"
     cp src/platform/macos/CatKitchen.icns "$app/Contents/Resources/"
     plist="$app/Contents/Info.plist"
     index=0
@@ -50,7 +56,7 @@ for mode in "$modes[@]"; do
     done
     if [[ $mode == debug ]]; then plutil -replace CFBundleIdentifier -string org.catswok.DesktopPet.debug "$plist"; fi
     "$cxx[@]" -fobjc-arc "-DCATSWOK_DEBUG_TOOLS=$debugTools" src/platform/macos/main.mm "$objects[@]" \
-        -framework AppKit -framework Foundation -framework CoreGraphics -framework CoreFoundation -framework CoreText \
+        -framework ImageIO -framework AppKit -framework Foundation -framework CoreGraphics -framework CoreFoundation -framework CoreText \
         -o "$app/Contents/MacOS/$name"
     codesign --force --sign - "$app"
     codesign --verify --strict "$app"
@@ -62,6 +68,7 @@ if (( check )); then
         for flag in "$testModes[@]"; do
             fixture="$work/${source:t:r}-$flag"
             mkdir "$fixture"
+            cp "$work"/packs/*.catplugins "$fixture/"
             "$cxx[@]" "-DCATSWOK_DEBUG_TOOLS=$flag" "$source" "$objects[@]" -o "$fixture/check"
             "$fixture/check" "$fixture"
         done

@@ -343,28 +343,4 @@ inline Model parse(const Node& root,const std::string& name){
     return m;
 }
 inline Model parse(const std::string& text,const std::string& name){return parse(document(text),name);}
-inline void emit(std::ostream& o,const std::vector<Model>& models){
-    o.imbue(std::locale::classic());o<<std::setprecision(9)<<std::showpoint;
-    o<<"#pragma once\n#include \"core/character.h\"\n#include \"catswok_svg_assets.inc\"\nnamespace character::compiled {\n";
-    auto point=[&](Point p){o<<"{"<<p.x<<"f,"<<p.y<<"f}";};
-    for(std::size_t i=0;i<models.size();++i){const auto& m=models[i];
-        for(const auto& pair:{std::make_pair("spine",&m.spine),std::make_pair("zone",&m.zone)}){
-            o<<"inline constexpr Point "<<pair.first<<i<<"[]={";for(auto p:*pair.second){point(p);o<<',';}o<<"};\n";
-        }
-        if(!m.pins.empty()){o<<"inline constexpr Pin pins"<<i<<"[]={";for(auto pin:m.pins){o<<"{";point(pin.at);o<<',';point(pin.weight);o<<"},";}o<<"};\n";}
-    }
-    o<<"inline constexpr Skin skins[]={\n";
-    for(std::size_t i=0;i<models.size();++i){const auto& m=models[i];o<<"{\""<<m.name<<"\",{";
-        for(int p=0;p<character::partCount;++p){if(m.paint[p].layers.empty())o<<"nullptr,";
-            else o<<"svg_asset::compiled::find(\"characters/"<<m.name<<"/"<<character::parts[p]<<"\"),";}
-        o<<"},{";for(auto p:m.points){point(p);o<<',';}o<<"},";point(m.radius);auto b=m.window;
-        o<<",{"<<b.left<<"f,"<<b.top<<"f,"<<b.right<<"f,"<<b.bottom<<"f},spine"<<i<<","<<m.spine.size()<<",zone"<<i<<","<<m.zone.size()<<",";
-        if(m.pins.empty())o<<"nullptr";else o<<"pins"<<i;o<<","<<m.pins.size()<<",{{";
-        for(const auto& h:m.highlights){
-            o<<"{";point(h.positions.rest);o<<',';point(h.positions.turned);o<<"},";
-        }
-        o<<"}}},\n";
-    }
-    o<<"};\ninline constexpr const Skin* find(std::string_view name){for(const auto& s:skins)if(s.name==name)return &s;return nullptr;}\n}\n";
-}
 }

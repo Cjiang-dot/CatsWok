@@ -4,6 +4,7 @@
 
 void require(bool pass,const char* message){if(!pass){std::fprintf(stderr,"%s\n",message);std::exit(1);}}
 int main(){
+    auto& r=plugins::content();int riceNoodles=r.local.at(r.find("core:staple/rice-noodle")),wideNoodles=r.local.at(r.find("core:staple/wide-noodle"));
     for(int kind:{riceNoodles,wideNoodles})for(unsigned seed=0;seed<208;++seed){
         const auto rest=art::noodleCurve(kind,seed),bent=art::noodleCurve(kind,seed,{{3,4}});
         float length=0,curve=0;
@@ -15,7 +16,7 @@ int main(){
         require(length>=31.999f && length<=38.001f && curve>8,"Noodles are straight or lost their long-strand silhouette");
         require((bent[6]-rest[6]).length()==0 && (bent[12]-rest[12]).length()>4.9f,"Noodle deformation moves the particle center or leaves the ends rigid");
     }
-    kitchen::Motion motion;art::NoodleVisuals visuals;const auto mask=stapleBit(riceNoodles)|stapleBit(wideNoodles);
+    kitchen::Motion motion;art::NoodleVisuals visuals;Staples mask;mask.items={riceNoodles,wideNoodles};
     visuals.update(motion,mask);float maximum=0;
     for(int i=0;i<70;++i){
         motion.now+=1./120;

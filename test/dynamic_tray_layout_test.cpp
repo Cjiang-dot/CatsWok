@@ -1,0 +1,44 @@
+#include "core/plugin_loader.h"
+#include "scene/layout.h"
+#include <cassert>
+#include <iostream>
+int main(int argc, char **argv) {
+    assert(argc == 2);
+    Game game(std::filesystem::path(argv[1]) / "tray-profile" / "save.txt");
+    auto original = plugins::snapshot();
+    for (int count : {33, 48, 80}) {
+        auto r = std::make_shared<plugins::ContentRegistry>(*original);
+        for (int i = 33; i < count; ++i) {
+            auto item = r->at(plugins::Kind::ingredient, 0);
+            item.id = "core:ingredient/extra-" + std::to_string(i);
+            item.seasoning = i % 2;
+            r->add({item});
+        }
+        r->finish(true);
+        plugins::install(r);
+        game.registry = r;
+        for (auto h : r->of(plugins::Kind::ingredient)) {
+            game.inventory.ownedIds.insert((*r)[h].id);
+            game.inventory.shownIds.insert((*r)[h].id);
+        }
+        game.inventory.bind();
+        std::set<int> visited;
+        for (int page = 0; page < (count + 47) / 48; ++page) {
+            game.trayPage = page;
+            art::TrayLayout layout(game);
+            auto window = art::sceneLayout(game);
+            assert(layout.pages == (count + 47) / 48 && layout.order.size() <= 48);
+            for (int id : layout.order) {
+                assert(visited.insert(id).second);
+                auto p = layout.trays.at(id).center;
+                float x = art::faceX + (p.x - art::faceX) * .92f, y = 240 + (p.y - 218) * .92f;
+                assert(x + window.offsetX > 0 && x + window.offsetX < window.width && y + window.offsetY > 0 &&
+                       y + window.offsetY < window.height);
+                assert(art::hitTray(game, x, y) == id);
+            }
+            assert(art::hitTray(game, -10000, -10000) == -1);
+        }
+        assert(int(visited.size()) == count);
+    }
+    std::cout << "Tray paging and picking passed for 33, 48 and 80 items\n";
+}

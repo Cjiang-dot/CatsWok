@@ -48,7 +48,7 @@ struct Entry {
     unsigned color = 0xaaaaaa, tint = 0;
     float strength = 0;
     std::set<std::string> tags;
-    int region = -1, group = 2, stride = 1;
+    float trayScale=1.4f; int trayOrder=100; bool sparse=false; unsigned mark=0; int region = -1, group = 2, stride = 1;
     bool fine = false, egg = false, vegetable = false, meat = false, scallion = false;
     Base base = Base::rigid;
 };

@@ -217,41 +217,4 @@ inline Image parse(std::string_view input){
     if(!xml.end() || image.layers.empty())xml.fail("expected painted paths and end of SVG");
     return image;
 }
-inline void emit(std::ostream& out,const std::map<std::string,Image>& images){
-    out.imbue(std::locale::classic());
-    out<<"#pragma once\nnamespace svg_asset::compiled {\n"<<std::setprecision(9)<<std::showpoint;
-    std::size_t ordinal=0;
-    for(const auto& entry:images){
-        out<<"namespace image"<<ordinal++<<" {\n";
-        const auto& layers=entry.second.layers;
-        for(std::size_t i=0;i<layers.size();++i){
-            if(layers[i].commands.empty())continue;
-            out<<"inline constexpr Command path"<<i<<"[]={\n";
-            for(const auto& c:layers[i].commands){
-                constexpr const char* ops[]={"move","line","cubic","close"};
-                out<<"    {Op::"<<ops[static_cast<int>(c.op)]<<",{";
-                for(auto n:c.p)out<<n<<"f,";
-                out<<"}},\n";
-            }
-            out<<"};\n";
-        }
-        out<<"inline constexpr Layer layers[]={\n";
-        for(std::size_t i=0;i<layers.size();++i){
-            const auto& l=layers[i];
-            out<<"    {";
-            if(l.commands.empty())out<<"nullptr";
-            else out<<"path"<<i;
-            out<<","<<l.commands.size()<<","<<l.fill<<","<<l.stroke<<","<<l.width<<"f,"
-               <<l.fillOpacity<<"f,"<<l.strokeOpacity<<"f,"<<(l.fixedAlpha?"true":"false")<<",{";
-            for(auto n:l.ellipse)out<<n<<"f,";
-            out<<"},"<<l.alternateFill<<","<<l.alternateStroke<<","<<(l.miterJoin?"true":"false")<<"},\n";
-        }
-        out<<"};\n}\n";
-    }
-    out<<"inline constexpr Asset assets[]={\n";ordinal=0;
-    for(const auto& [name,image]:images)
-        out<<"    {\""<<name<<"\",image"<<ordinal++<<"::layers,"<<image.layers.size()<<"},\n";
-    out<<"};\nconstexpr const Asset* find(std::string_view name){\n"
-       <<"    for(const auto& asset:assets)if(asset.name==name)return &asset;\n    return nullptr;\n}\n}\n";
-}
 }

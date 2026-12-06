@@ -1,4 +1,5 @@
 #include "core/catmesh_runtime.h"
+#include "core/plugin_loader.h"
 #include <cassert>
 #include <filesystem>
 #include <fstream>
@@ -35,22 +36,21 @@ int main() {
     }
     assert(std::abs(motion.states[0].angle) > 1);
     {
-        const char *dir = "arts/core.catplugins/assets";
         int count = 0;
-        for (auto &f : std::filesystem::recursive_directory_iterator(dir))
-            if (f.path().extension() == ".catmesh") {
-                std::ifstream in(f.path());
-                std::string text{std::istreambuf_iterator<char>(in), {}};
-                bool hat = f.path().stem() == "hat";
-                auto model = parse(text, hat ? Split::automatic : Split::body);
-                for (int i = 0; i < 9; ++i) {
-                    auto frame = evaluate(model, grid(i));
-                    assert(!frame.order.empty());
-                    for (int j : frame.order)
-                        assert(!model.parts[j].preview);
+        for (auto id : {"core", "orange-white-cat", "blue-cream-cat", "alien-cat", "siamese-cat"})
+            for (auto &[path, text] :
+                 plugins::packageFiles(plugins::builtinDirectory() / (std::string(id) + ".catplugins")))
+                if (std::filesystem::path(path).extension() == ".catmesh") {
+                    bool hat = std::filesystem::path(path).stem() == "hat";
+                    auto model = parse(text, hat ? Split::automatic : Split::body);
+                    for (int i = 0; i < 9; ++i) {
+                        auto frame = evaluate(model, grid(i));
+                        assert(!frame.order.empty());
+                        for (int j : frame.order)
+                            assert(!model.parts[j].preview);
+                    }
+                    ++count;
                 }
-                ++count;
-            }
         assert(count == 22);
     }
     std::cout << "Mesh pose, passes and springs passed\n";

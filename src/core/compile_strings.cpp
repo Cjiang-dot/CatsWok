@@ -273,70 +273,6 @@ static void generateFonts(const fs::path& font,const fs::path& license,const fs:
     out<<";\nconst Bytes sourceHanSans{data,sizeof(data)-1};\nconst wchar_t ofl[]=L"<<quoted(ofl)<<";\n}\n";
     out.close();
 }
-static std::string readSvg(const fs::directory_entry& entry, std::uintmax_t limit) {
-    const auto path = entry.path().u8string();
-    if (entry.is_symlink() || !entry.is_regular_file())
-        throw std::runtime_error("expected a regular SVG file: " + path);
-    if (entry.file_size() > limit)
-        throw std::runtime_error("SVG asset exceeds its size limit: " + path);
-    std::ifstream file(entry.path(), std::ios::binary);
-    if (!file) throw std::runtime_error("could not open SVG asset: " + path);
-    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-}
-
-static bool assetSlug(char c) {
-    return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
-}
-
-static void generateSvg(const fs::path& source,const fs::path& output) {
-    std::map<std::string,svg_source::Image> images;
-    std::map<std::string,character_source::Model> characters;
-    for(const auto& entry:fs::recursive_directory_iterator(source)){
-        if(entry.path().extension()!=".svg")continue;
-        const auto filePath=entry.path();
-        auto name=filePath.lexically_relative(source).replace_extension().generic_u8string();
-        if(name.empty() || !std::all_of(name.begin(),name.end(),[](char c){return assetSlug(c) || c=='/';}))
-            throw std::runtime_error("expected lowercase SVG asset path: "+name);
-        const auto svg = readSvg(entry, 64 * 1024);
-        try {
-            images.emplace(name,svg_source::parse(svg));
-        }
-        catch(const std::exception& e){throw std::runtime_error(filePath.u8string()+": "+e.what());}
-    }
-    // Only the master enters the game. Artists can keep editable projects and studies beside it.
-    const auto root = fs::canonical(source).parent_path() / "character";
-    for (const auto& folder : fs::directory_iterator(root)) {
-        if (folder.is_symlink() || !folder.is_directory()) continue;
-        const auto master = folder.path() / "character.svg";
-        if (!fs::exists(master)) continue;
-        const auto key = folder.path().filename().u8string();
-        if (!std::all_of(key.begin(), key.end(), assetSlug))
-            throw std::runtime_error("expected a lowercase character folder name: " + key);
-        const auto svg = readSvg(fs::directory_entry(master), 1024 * 1024);
-        try {
-            auto model = character_source::parse(svg, key);
-            for (int i = 0; i < character::partCount; ++i) {
-                if (model.paint[i].layers.empty()) continue;
-                const auto id = "characters/" + key + "/" + std::string(character::parts[i]);
-                if (!images.emplace(id, model.paint[i]).second)
-                    throw std::runtime_error("duplicate SVG asset: " + id);
-            }
-            characters.emplace(key, std::move(model));
-        } catch (const std::exception& e) {
-            throw std::runtime_error(master.u8string() + ": " + e.what());
-        }
-    }
-    if (characters.empty()) throw std::runtime_error("expected a character master at " + root.u8string() + "/<id>/character.svg");
-    if(images.empty())throw std::runtime_error("no SVG assets found");
-    std::ofstream out(output/"catswok_svg_assets.inc",std::ios::binary);
-    out.exceptions(std::ios::badbit|std::ios::failbit);
-    svg_source::emit(out,images);
-    std::vector<character_source::Model> ordered;
-    for(auto& item:characters)ordered.push_back(std::move(item.second));
-    std::ofstream rigs(output/"catswok_characters.inc",std::ios::binary);rigs.exceptions(std::ios::badbit|std::ios::failbit);
-    character_source::emit(rigs,ordered);rigs.close();
-    out.close();
-}
 #ifdef _WIN32
 int wmain(int argc,wchar_t** argv) {
 #else
@@ -352,8 +288,8 @@ int main(int argc,char** argv) {
             return 0;
         }catch(const std::exception& e){std::cerr<<fs::path(argv[2]).u8string()<<": "<<e.what()<<'\n';return 1;}
     }
-    if(argc!=3 && argc!=5 && argc!=6){std::cerr<<"Usage: compile_strings CATALOG_DIRECTORY OUTPUT_DIRECTORY [FONT_FILE OFL_FILE [SVG_DIRECTORY]]\n";return 2;}
-    try {generate(argv[1],argv[2]);if(argc>=5)generateFonts(argv[3],argv[4],argv[2]);if(argc==6)generateSvg(argv[5],argv[2]);}
+    if(argc!=3 && argc!=5){std::cerr<<"Usage: compile_strings CATALOG_DIRECTORY OUTPUT_DIRECTORY [FONT_FILE OFL_FILE]\n";return 2;}
+    try {generate(argv[1],argv[2]);if(argc>=5)generateFonts(argv[3],argv[4],argv[2]);}
     catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
     return 0;
 }

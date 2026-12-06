@@ -1,6 +1,6 @@
 #pragma once
 #include "core/svg_asset.h"
-#include "catswok_svg_assets.inc"
+#include "core/catmesh_runtime.h"
 #include "core/game.h"
 #include "core/head_projection.h"
 #include "character.h"
@@ -27,41 +27,40 @@ constexpr TrayPlacement traySlot(bool seasoning,int slot,float scale,int count){
     const float y=204.f+row*40.f;
     return {{seasoning?x:380.f-x,y},scale,seasoning?turn:!turn};
 }
-constexpr float trayScale(int id) { return id == salt ? 1.28f : 1.4f; }
-
+inline float trayScale(int id){return ingredient(id).trayScale;}
 struct TrayLayout {
-    std::array<TrayPlacement, ingredientCount> trays{};
-    std::array<int, ingredientCount> order{};
-
-    explicit TrayLayout(ItemMask displayed) {
-        constexpr int first[] = {scallion, soy, salt, chilli, egg, sausage, cilantro, sprouts};
-        std::iota(order.begin(), order.end(), 0);
-        std::copy(std::begin(first), std::end(first), order.begin());
-        int leftCount = 0, rightCount = 0;
-        for (int id : order) {
-            if (displayed & ingredientBit(id)) ++(isSeasoning(id) ? leftCount : rightCount);
+    static constexpr int capacity=48;
+    std::vector<TrayPlacement> trays;
+    std::vector<int> order;
+    std::vector<bool> visible;
+    int page=0,pages=1;
+    explicit TrayLayout(const Game& game):trays(ingredientCount()),visible(ingredientCount()){
+        for(int i=0;i<ingredientCount();++i){
+            bool left=isSeasoning(i);
+            trays[i]=traySlot(left,0,trayScale(i),1);
+            if(game.displayed(i))order.push_back(i);
         }
-        int left = 0, right = 0;
-        for (int id : order) {
-            const bool seasoning = isSeasoning(id);
-            int slot = 0;
-            if (displayed & ingredientBit(id)) slot = seasoning ? left++ : right++;
-            trays[id] = traySlot(seasoning, slot, trayScale(id), seasoning ? leftCount : rightCount);
-        }
-        std::iota(order.begin(), order.end(), 0);
-        std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return trays[a].center.y < trays[b].center.y; });
+        std::stable_sort(order.begin(),order.end(),[](int a,int b){return ingredient(a).trayOrder<ingredient(b).trayOrder;});
+        pages=std::max(1,(int(order.size())+capacity-1)/capacity);
+        page=std::clamp(game.trayPage,0,pages-1);
+        order.erase(order.begin(),order.begin()+page*capacity);
+        if(order.size()>capacity)order.resize(capacity);
+        int counts[2]{},slots[2]{};
+        for(int i:order)++counts[isSeasoning(i)];
+        for(int i:order){bool left=isSeasoning(i);visible[i]=true;trays[i]=traySlot(left,slots[left]++,trayScale(i),counts[left]);}
+        std::stable_sort(order.begin(),order.end(),[&](int a,int b){return trays[a].center.y<trays[b].center.y;});
     }
 };
-
 struct SceneLayout {int width=art::width,height=art::height,offsetX=0,offsetY=0;};
 inline SceneLayout sceneLayout(const Game& game,bool receiptVisible,character::Bounds window){
-    const TrayLayout layout(game.equipped);
+    const TrayLayout layout(game);
     float left=window.left,right=window.right,top=window.top;
     float bottom=std::max(window.bottom,receiptVisible?520.f:float(height));
-    for(int id=0;id<ingredientCount;++id)if(game.displayed(id)){
+    for(int id:layout.order){
         const auto& p=layout.trays[id];
         left=std::min(left,faceX+(p.center.x-30*p.scale-faceX)*.92f-8);
         right=std::max(right,faceX+(p.center.x+30*p.scale-faceX)*.92f+8);
+        top=std::min(top,240+(p.center.y-30*p.scale-218)*.92f-8);
         bottom=std::max(bottom,240+(p.center.y+30*p.scale-218)*.92f+8);
     }
     const int padding=int(std::ceil(-left));
@@ -71,20 +70,11 @@ inline SceneLayout sceneLayout(const Game& game,bool receiptVisible,character::B
 inline SceneLayout sceneLayout(const Game& game,bool receiptVisible=false,const character::Skin& skin=character::active()){
     return sceneLayout(game,receiptVisible,skin.window);
 }
-// Clockwise around the outside, starting at the left end of the rim.
-inline constexpr auto* trayAsset=svg_asset::compiled::find("serving/ingredient-tray");
-static_assert(trayAsset && trayAsset->count==16 && trayAsset->layers[0].count==7,"ingredient tray SVG layer mismatch");
-inline constexpr auto trayHull=[]{
-    std::array<kitchen::Vec,6> hull{};
-    for(std::size_t i=0;i<hull.size();++i){
-        const auto& p=trayAsset->layers[0].commands[i].p;
-        hull[i]={p[0],p[1]};
-    }
-    return hull;
-}();
-
+// Interaction geometry is independent of the tray illustration.
+inline constexpr std::array<kitchen::Vec,6> trayHull{{{-27,-4},{-9,-14.4f},{27,6.4f},{25,17},{8,27},{-25,7}}};
+inline const svg_asset::Asset* trayArt(){return plugins::content().prop(plugins::Prop::tray).svg.get();}
 inline int hitTray(const Game& game,float sceneX,float sceneY){
-    const TrayLayout layout(game.equipped);
+    const TrayLayout layout(game);
     float x=(sceneX-faceX)/.92f+faceX,y=(sceneY-240)/.92f+218;
     // Frontmost visible box wins at shared edges. Test its actual convex silhouette.
     for(auto it=layout.order.rbegin();it!=layout.order.rend();++it){

@@ -49,14 +49,31 @@ try {
         & c++ -std=c++17 $source -o $generator
         if ($LASTEXITCODE -ne 0) { throw 'Could not build the host catalog compiler.' }
     }
-    & $generator (Join-Path $root 'strings') $generated (Join-Path $root 'arts/fonts/SourceHanSansCN-Regular.otf') (Join-Path $root 'licenses/SourceHanSans-OFL.txt') (Join-Path $root 'arts/core.catplugins/assets/svg')
+    & $generator (Join-Path $root 'strings') $generated (Join-Path $root 'arts/fonts/SourceHanSansCN-Regular.otf') (Join-Path $root 'licenses/SourceHanSans-OFL.txt')
     if ($LASTEXITCODE -ne 0) { throw 'Could not compile the language catalogs and embedded assets.' }
     $flags = @('-std=c++17', '-O2', '-I', (Join-Path $root 'src'), '-I', $generated)
     $libs = @('-static', '-lgdiplus', '-lgdi32', '-lshell32', '-lole32', '-luuid')
-    $objects = foreach ($unit in @('core/game', 'core/i18n', 'core/save', 'core/save_location', 'core/session', 'platform/windows/save_file')) {
+    $objects = foreach ($unit in @('core/content_registry', 'core/plugin_loader', 'core/game', 'core/i18n', 'core/save', 'core/save_location', 'core/session', 'platform/windows/save_file')) {
         $obj = Join-Path $work ([IO.Path]::GetFileName($unit) + '.o')
         Compile ($flags + @('-c', (Join-Path $root "src/$unit.cpp"), '-o', $obj))
         $obj
+    }
+    $tools = Join-Path $out 'tools'
+    New-Item -ItemType Directory -Force -Path $tools | Out-Null
+    $tool = Join-Path $tools 'plugin_tool.exe'
+    $toolSource = Join-Path $root 'src/core/plugin_tool.cpp'
+    Compile ($flags + @('-municode', $toolSource) + $objects + $libs + @('-o', $tool))
+    if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
+        $tool = Join-Path $work 'plugin_tool'
+        $hostSources = @('core/content_registry', 'core/plugin_loader', 'core/i18n', 'platform/posix/save_file') |
+            ForEach-Object { Join-Path $root "src/$_.cpp" }
+        & c++ @flags $toolSource @hostSources -o $tool
+        if ($LASTEXITCODE -ne 0) { throw 'Could not build the host plugin packer.' }
+    }
+    $packs = @(Get-ChildItem (Join-Path $root 'arts/*.catplugins'))
+    foreach ($pack in $packs) {
+        & $tool pack $pack.FullName (Join-Path $work $pack.Name)
+        if ($LASTEXITCODE -ne 0) { throw "Plugin packaging failed for $($pack.Name)." }
     }
     $fontObject = Join-Path $work 'embedded_fonts.o'
     Compile ($flags + @('-c', (Join-Path $generated 'catswok_fonts.cpp'), '-o', $fontObject))
@@ -91,6 +108,9 @@ try {
             $env:TEMP, $env:TMP = $oldTemp, $oldTmp
             Pop-Location
         }
+    }
+    foreach ($pack in $packs) {
+        Copy-Item -LiteralPath (Join-Path $work $pack.Name) -Destination $out
     }
     $notices = Join-Path $out 'licenses'
     New-Item -ItemType Directory -Force -Path $notices | Out-Null
