@@ -46,8 +46,18 @@ int main() {
                     for (int i = 0; i < 9; ++i) {
                         auto frame = evaluate(model, grid(i));
                         assert(!frame.order.empty());
-                        for (int j : frame.order)
+                        bool front = false, behind = false;
+                        for (int j : frame.order) {
                             assert(!model.parts[j].preview);
+                            front |= model.parts[j].pass == Pass::front;
+                            behind |= model.parts[j].pass == Pass::behind;
+                        }
+                        assert(front);
+                        if (hat && (path.find("/fish-hood/") != std::string::npos ||
+                                    path.find("/shark-hood/") != std::string::npos ||
+                                    path.find("/straw-hat/") != std::string::npos ||
+                                    path.find("/recovery-cone/") != std::string::npos))
+                            assert(behind);
                     }
                     ++count;
                 }

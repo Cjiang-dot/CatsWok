@@ -596,6 +596,13 @@ inline void split(Model &m, const Index &ids, Split mode) {
         }
         return false;
     };
+    // A group stored after its painted descendants is a tree record. Split just
+    // above the preview's last path so interleaved backings stay behind the face.
+    for (int i = preview - 1; i >= 0; --i)
+        if (!m.parts[i].paths.empty() && within(i, "preview_cat")) {
+            preview = i + 1;
+            break;
+        }
     for (int i = 0; i < int(m.parts.size()); ++i) {
         auto &p = m.parts[i];
         p.groupBack = within(i, "accessory_back");
