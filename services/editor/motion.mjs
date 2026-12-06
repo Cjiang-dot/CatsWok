@@ -1,4 +1,4 @@
-import {add, sub, mix, mul, clamp, distance, segmentDistance} from "./geometry.mjs";
+import {add, sub, mix, mul, clamp, segmentDistance} from "./geometry.mjs";
 
 export const radians = Math.PI / 180;
 export const curve = () => ({type:0, c1:[.25,.1], c2:[.75,.9]});
@@ -131,23 +131,34 @@ function phase(id) {
     return (hash >>> 0) % 6283 / 1000;
 }
 
+export const demoDuration = 7.5;
+export function demoAngle(seconds) {
+    if (seconds <= 0 || seconds >= 4) return [0,0];
+    return [Math.sin(seconds*.78),Math.sin(seconds*1.11)*.9];
+}
+
 export class Springs {
     states = new Map();
     last = null;
 
     reset() {
         this.states.clear();
+        this.jump();
+    }
+
+    jump() {
+        // A discontinuous pose change has no velocity. Keep the current spring displacement.
         this.last = null;
     }
 
-    step(project, angle, dt, time) {
-        const delta = sub(angle,this.last ?? angle);
+    step(project, angle, dt, time, jumped = false) {
+        const delta = sub(angle,jumped ? angle : this.last ?? angle);
         this.last = angle;
         if (dt <= 0) return;
-        // Picking a different monitor jumps the head without imparting velocity.
-        const velocity = distance(delta,[0,0]) > .12 ? [0,0] : mul(delta,1/dt);
+        const span = clamp(dt,1/240,.05);
+        const velocity = mul(delta,1/span);
         const activity = Math.min(1,Math.hypot(...velocity)/1.5);
-        const span = Math.min(.05,dt), steps = Math.ceil(span/.008), h = span/steps;
+        const steps = Math.ceil(span/.008), h = span/steps;
         const rig = evaluateBones(project);
         const active = new Map();
         for (const [id,{rest}] of rig) {

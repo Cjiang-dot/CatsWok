@@ -238,11 +238,13 @@ export function showTimeline(s,redraw) {
     const play = button(s.playing === "clip" ? t.pause : t.play,() => {
         if (s.time >= s.clip.duration) s.seek(0);
         s.playing = s.playing === "clip" ? "" : "clip";
+        s.springs.jump();
         s.refresh(false);
     },s.playing === "clip" ? "pause" : "play",true);
     const autoplay = field(t.autoKey,input(s.autoKey,v => {s.autoKey = v;}));
     const seek = time => {
         s.playing = "";
+        s.springs.jump();
         s.seek(clamp(time,0,s.clip.duration));
         updateTime(s);
         showRig(s);

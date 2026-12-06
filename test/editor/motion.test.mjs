@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {readFileSync} from "node:fs";
+import {demoAngle, demoDuration, Springs} from "../../services/editor/motion.mjs";
+import {parseProject} from "../../services/editor/project.mjs";
+
+const apple = parseProject(readFileSync(new URL("../../arts/character/black-cat/apple-hood.catmesh",import.meta.url),"utf8"));
+
+test("the four-second turn and settling interval drive springs at 30, 45 and 60 fps", () => {
+    assert.equal(demoDuration,7.5);
+    assert.deepEqual(demoAngle(-.01),[0,0]);
+    assert.deepEqual(demoAngle(1),[Math.sin(.78),.9*Math.sin(1.11)]);
+    assert.deepEqual(demoAngle(4),[0,0]);
+    const peaks = [];
+    for (const fps of [30,45,60]) {
+        const springs = new Springs();
+        let peak = 0;
+        for (let i = 0; i <= demoDuration*fps; i++) {
+            const time = i/fps;
+            springs.step(apple,demoAngle(time),1/fps,time,i === 4*fps);
+            assert.equal(springs.states.has("stem"),false);
+            for (const [id,state] of springs.states) {
+                const limit = apple.bones.find(b => b.id === id).physics.maxAngle;
+                assert.ok(Math.abs(state.angle) <= limit*1.15+.00001);
+            }
+            if (time < 4) peak = Math.max(peak,Math.abs(springs.states.get("leaf_3").angle));
+        }
+        assert.ok(peak > 8,"motion should excite the leaf beyond idle breathing");
+        assert.ok(Math.abs(springs.states.get("leaf_3").angle)<4);
+        peaks.push(peak);
+    }
+    assert.ok(Math.max(...peaks)-Math.min(...peaks)<1.5);
+});
+
+test("inertia follows world orientation, explicit jumps keep displacement and suppress impulses", () => {
+    const project = {bones:[
+        {id:"parent",parent:"",position:[0,0],rotation:90},
+        {id:"tip",parent:"parent",position:[10,0],rotation:0,physics:{anchored:false,stiffness:90,damping:5,maxAngle:12,drive:1}}
+    ]};
+    function step(x,jumped) {
+        const springs = new Springs();
+        springs.step(project,[0,0],0,0);
+        springs.step(project,[x,0],1/30,1,jumped);
+        return springs;
+    }
+    const right = step(.16,false), left = step(-.16,false);
+    assert.ok(right.states.get("tip").angle>0 && left.states.get("tip").angle<0);
+    assert.deepEqual(step(1,true).states,step(0,false).states);
+    right.jump();
+    assert.ok(right.states.get("tip").angle>0);
+    right.step(project,[-1,0],.0000001,1);
+    assert.ok(Math.abs(right.states.get("tip").angle)<=13.8);
+});

@@ -138,22 +138,45 @@ export function rebuild(project, part) {
     retessellate(part);
 }
 
-export function influence(positions, selected, radius) {
-    const anchors = [...selected].map(i => positions[i]);
-    return positions.map((p,i) => {
-        if (!anchors.length || selected.has(i)) return 1;
-        if (!radius) return 0;
-        const d = Math.min(...anchors.map(q => distance(p,q)));
-        return smooth(clamp(1-d/radius,0,1));
-    });
+export function influence(part, positions, selected, radius) {
+    if (!selected.size) return positions.map(() => 1);
+    if (radius <= 0) return positions.map((_,i) => Number(selected.has(i)));
+    // A mesh has at most 256 vertices. Multi-source Dijkstra keeps disconnected pieces isolated.
+    const adjacent = positions.map(() => new Set());
+    for (const face of part.triangles) {
+        for (const [a,b] of edges(face)) {
+            adjacent[a].add(b);
+            adjacent[b].add(a);
+        }
+    }
+    const distances = positions.map((_,i) => selected.has(i) ? 0 : Infinity);
+    const visited = new Set();
+    while (true) {
+        let current = -1, best = radius;
+        for (let i = 0; i < distances.length; i++) {
+            if (!visited.has(i) && distances[i] < best) {
+                current = i;
+                best = distances[i];
+            }
+        }
+        if (current < 0) break;
+        visited.add(current);
+        for (const next of adjacent[current]) {
+            const length = Math.max(.0001,distance(positions[current],positions[next]));
+            distances[next] = Math.min(distances[next],best+length);
+        }
+    }
+    return distances.map(d => 1-smooth(clamp(d/radius,0,1)));
 }
 
-export function deformation(points, weights, start, current, tool, mirror) {
+export function deformation(part, points, weights, start, current, tool) {
     const movable = points.filter((_,i) => weights[i] === 1);
     const center = mul(movable.reduce(add,zero()),1/movable.length);
     const a = sub(start,center), b = sub(current,center);
-    const rotation = Math.atan2(b[1],b[0])-Math.atan2(a[1],a[0]);
-    const scale = clamp(Math.hypot(...b)/Math.max(.01,Math.hypot(...a)),.02,50);
+    const nearCenter = Math.hypot(...a) < 2;
+    const horizontal = (current[0]-start[0])*.025;
+    const rotation = nearCenter ? horizontal : Math.atan2(b[1],b[0])-Math.atan2(a[1],a[0]);
+    const scale = clamp(nearCenter ? Math.exp(horizontal) : Math.hypot(...b)/Math.hypot(...a),.1,5);
     const deltas = points.map((p,i) => {
         let delta = sub(current,start);
         const [x,y] = sub(p,center);
@@ -164,15 +187,43 @@ export function deformation(points, weights, start, current, tool, mirror) {
         if (tool === "scale") delta = mul([x,y],scale-1);
         return mul(delta,weights[i]);
     });
-    if (mirror) {
-        const box = bounds(points);
-        points.forEach(([x,y],i) => {
+    if (part.mirror) {
+        const rest = part.nodes.map(n => n.rest), box = bounds(rest);
+        const primary = deltas.slice();
+        rest.forEach(([x,y],i) => {
             if (!weights[i]) return;
-            const j = points.findIndex(q => distance(q,[box.left+box.right-x,y]) < .25);
-            if (j >= 0 && weights[j] < weights[i]) deltas[j] = [-deltas[i][0],deltas[i][1]];
+            const target = [box.left+box.right-x,y];
+            let j = -1, best = .25;
+            rest.forEach((q,k) => {
+                const d = distance(q,target);
+                if (d < best) { j = k; best = d; }
+            });
+            if (j >= 0 && weights[j] < weights[i]) deltas[j] = [-primary[i][0],primary[i][1]];
         });
     }
     return deltas;
+}
+
+// A drag is evaluated from its starting pose. Share paths, rest coordinates and triangles
+// so rendering can reuse the original barycentric bindings on every frame.
+export function dragProject(project, id, mode, clipId) {
+    const affected = p => p.id === id || p.parent === id;
+    if (mode === "animation") {
+        const ids = new Set(project.parts.filter(affected).map(p => p.id));
+        const animations = project.animations.map(clip => {
+            if (clip.id !== clipId) return clip;
+            const deforms = clip.deforms.map(track => ids.has(track.part)
+                ? {...track, keys:track.keys.map(key => ({...key}))} : track);
+            return {...clip,deforms};
+        });
+        return {...project,animations};
+    }
+    const parts = project.parts.map(p => {
+        if (!affected(p)) return p;
+        const nodes = p.nodes.map(n => ({...n,pose:n.pose.slice()}));
+        return {...p,nodes,angleKeys:p.angleKeys.map(k => ({...k}))};
+    });
+    return {...project,parts};
 }
 
 function setOffsets(part, view, mode, deltas) {

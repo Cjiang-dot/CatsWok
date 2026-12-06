@@ -28,6 +28,8 @@ function surface(binding, [yaw,pitch]) {
     };
 }
 
+const angleMeshes = new WeakMap();
+
 function angleWeights(part, angle) {
     const direct = part.angleKeys.find(k => same(k.angle,angle));
     if (direct) return [[direct,1]];
@@ -38,7 +40,14 @@ function angleWeights(part, angle) {
         if (i < 0) i = points.push(key.angle)-1;
         keys[i] = key;
     }
-    const {ids,weights} = locate(points,triangulate(points),angle);
+    // Only the key coordinates define this triangulation. Offsets change throughout a drag.
+    let cached = angleMeshes.get(part.triangles);
+    if (!cached || cached.points.length !== points.length ||
+        points.some(([x,y],i) => x !== cached.points[i][0] || y !== cached.points[i][1])) {
+        cached = {points:points.map(p => [...p]),triangles:triangulate(points)};
+        angleMeshes.set(part.triangles,cached);
+    }
+    const {ids,weights} = locate(points,cached.triangles,angle);
     return ids.flatMap((id,i) => keys[id] && weights[i] > 1e-6 ? [[keys[id],weights[i]]] : []);
 }
 

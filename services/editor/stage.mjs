@@ -1,8 +1,8 @@
 import {t} from "./messages.mjs";
-import {$, el, status} from "./ui.mjs";
+import {$, el, status, report} from "./ui.mjs";
 import {add, sub, mul, distance, clamp, bounds, same} from "./geometry.mjs";
 import {locked} from "./project.mjs";
-import {connect, insertNode, moveNodes, influence, deformation} from "./mesh.mjs";
+import {connect, insertNode, moveNodes, influence, deformation, dragProject} from "./mesh.mjs";
 import {draw, fit} from "./render.mjs";
 import {transform, inverse, radians, atTime, sample, neutral} from "./motion.mjs";
 import {putFrame} from "./animation.mjs";
@@ -44,9 +44,29 @@ function mesh(ctx, s, nodes, scale) {
     for (const [a,b] of s.part.constraints) {
         ctx.beginPath(); ctx.moveTo(...nodes[a]); ctx.lineTo(...nodes[b]); ctx.stroke();
     }
+    const weights = s.soft && s.nodes.size ? influence(s.part,nodes,s.nodes,s.radius) : null;
+    if (weights) {
+        ctx.save();
+        ctx.strokeStyle = "#14779d";
+        ctx.setLineDash([5/scale,4/scale]);
+        for (const i of s.nodes) {
+            ctx.beginPath();
+            ctx.arc(...nodes[i],s.radius,0,2*Math.PI);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
     for (const [i,p] of nodes.entries()) {
         const selected = s.nodes.has(i);
-        dot(ctx,p,(selected ? 4.4 : 2.8)/scale,selected ? "#ffc450" : "#ebfcff","#006289");
+        const weight = weights?.[i] ?? 0;
+        const tint = weight ? "hsl(" + (195-155*weight) + " 92% 66%)" : "#ebfcff";
+        const fill = selected ? "#ffc450" : tint;
+        const r = (selected ? 4.4 : 2.8)/scale;
+        if (s.part.nodes[i].corner) {
+            ctx.fillStyle = fill;
+            ctx.fillRect(p[0]-r,p[1]-r,2*r,2*r);
+            ctx.strokeRect(p[0]-r,p[1]-r,2*r,2*r);
+        } else dot(ctx,p,r,fill,"#006289");
     }
 }
 function skeleton(ctx, s, view, scale) {
@@ -71,19 +91,33 @@ export class Stage {
     canvas = $("canvas");
     drag = null;
     space = false;
+    touches = new Map();
+    pinch = null;
+    pending = null;
+    moveFrame = 0;
+    previewFrame = 0;
+    nextPreview = 0;
 
     constructor(session, changeAngle) {
         this.s = session;
         this.changeAngle = changeAngle;
-        this.canvas.onpointerdown = e => this.start(e);
-        this.canvas.onpointermove = e => this.move(e);
+        this.canvas.onpointerdown = e => this.press(e);
+        this.canvas.onpointermove = e => this.queueMove(e);
         this.canvas.onpointerup = e => this.end(e,false);
         this.canvas.onpointercancel = e => this.end(e,true);
         this.canvas.onlostpointercapture = e => this.end(e,true);
-        this.canvas.onwheel = e => {
+        this.canvas.addEventListener("wheel",e => {
             e.preventDefault();
-            this.zoom(Math.exp(-e.deltaY*.0015),local(e,this.canvas));
-        };
+            if (this.drag || this.pinch) return;
+            const unit = e.deltaMode === 1 ? 28 : e.deltaMode === 2 ? this.canvas.clientHeight : 1;
+            const factor = Math.exp(-e.deltaY*unit*(e.ctrlKey ? .01 : .0015));
+            if (e.altKey) {
+                session.soft = true;
+                session.radius = clamp(session.radius*factor,1,999);
+                status(t.radius+" · "+Math.round(session.radius));
+                this.draw();
+            } else this.zoom(factor,local(e,this.canvas));
+        },{passive:false});
         for (const [i,name] of views.entries()) {
             const button = el("button");
             button.dataset.view = i;
@@ -95,26 +129,42 @@ export class Stage {
         const update = e => {
             const [x,y] = local(e,pad);
             const axis = (value,size) => clamp(2*(value-12)/(size-24)-1,-1,1);
-            changeAngle([axis(x,pad.clientWidth),axis(y,pad.clientHeight)]);
+            changeAngle([axis(x,pad.clientWidth),axis(y,pad.clientHeight)],e.type === "pointerdown");
         };
         pad.onpointerdown = e => { pad.setPointerCapture(e.pointerId); update(e); };
         pad.onpointermove = e => { if (pad.hasPointerCapture(e.pointerId)) update(e); };
-        const observer = new ResizeObserver(() => requestAnimationFrame(() => {
-            if (!session.project) return;
-            this.draw();
-            this.thumbnails();
-        }));
+        let resizeFrame = 0;
+        const observer = new ResizeObserver(() => {
+            if (resizeFrame) return;
+            resizeFrame = requestAnimationFrame(() => {
+                resizeFrame = 0;
+                if (!session.project) return;
+                this.draw();
+                this.thumbnails();
+            });
+        });
         for (const node of [$("stage"),$("views"),pad]) observer.observe(node);
     }
 
     thumbnails() {
+        this.nextPreview = 0;
+        if (!this.previewFrame) this.previewFrame = requestAnimationFrame(() => this.paintPreviews());
+    }
+
+    paintPreviews() {
+        this.previewFrame = 0;
         const s = this.s;
-        if (!$("views").clientWidth) return;
-        for (const [i,button] of [...$("views").children].entries()) {
+        const views = $("views");
+        if (!views.clientWidth) return;
+        const end = Math.min(this.nextPreview+2,views.children.length);
+        while (this.nextPreview < end) {
+            const i = this.nextPreview++, button = views.children[i];
             const {ctx,w,h} = context(button.firstChild);
             fit(ctx,s.project.asset,w,h,3);
             draw(ctx,s.project,s.view(s.project.monitors[i],false),s.options);
         }
+        if (this.nextPreview < views.children.length)
+            this.previewFrame = requestAnimationFrame(() => this.paintPreviews());
     }
 
     pad() {
@@ -175,7 +225,12 @@ export class Stage {
         }
         $("zoom").value = Math.round(s.zoom*100)+"%";
         $("selection").textContent = s.part.name + "   ·   " + t.nodes + " " + s.nodes.size + " / " + item.nodes.length;
-        this.canvas.style.cursor = this.space || s.tool === "pan" ? "grab" : s.tool === "move" ? "default" : "crosshair";
+        this.setSpace(this.space);
+    }
+
+    setSpace(pressed) {
+        this.space = pressed;
+        this.canvas.style.cursor = pressed || this.s.tool === "pan" ? "grab" : this.s.tool === "move" ? "default" : "crosshair";
     }
 
     zoom(factor, point = this.center) {
@@ -192,11 +247,11 @@ export class Stage {
         const parts = s.project.parts.filter(p => p.boneWeights.some(row => row.some(w => mobile.has(w.bone))));
         if (!parts.length || !this.canvas.clientWidth) return;
         const b = bounds(parts.flatMap(p => this.scene.get(p.id).nodes));
-        const available = Math.min(this.canvas.clientWidth/(b.width+95),this.canvas.clientHeight/(b.height+120));
-        s.zoom = clamp(available*s.zoom/this.scale,1,6);
+        const available = .55*Math.min(this.canvas.clientWidth,this.canvas.clientHeight)/Math.max(1,b.width,b.height);
+        s.zoom = clamp(available*s.zoom/this.scale,.25,6);
         s.pan = [0,0];
         this.draw();
-        s.pan = mul(sub(s.project.asset.center,[b.left+b.width/2,b.top+b.height/2+24]),this.scale);
+        s.pan = mul(sub(s.project.asset.center,[b.left+b.width/2,b.top+b.height/2]),this.scale);
     }
 
     world(screen) {
@@ -211,7 +266,7 @@ export class Stage {
             for (const tip of [false,true]) {
                 const point = transform(world,[tip ? bone.length : 0,0]);
                 const d = distance(point,common.start)*this.scale;
-                if (d < 9) hits.push({bone,tip,d:d+(bone.id === s.boneId ? 0 : 1)});
+                if (d < common.hitRadius) hits.push({bone,tip,d:d+(bone.id === s.boneId ? 0 : 1)});
             }
         }
         if (!hits.length) return false;
@@ -249,12 +304,32 @@ export class Stage {
         d.changed = true;
     }
 
-    start(e) {
-        if (this.drag || e.button > 1) return;
-        const s = this.s, screen = local(e,this.canvas), start = this.world(screen);
+    press(e) {
+        if (!this.s.project || e.button > 1) return;
         this.canvas.focus();
         this.canvas.setPointerCapture(e.pointerId);
-        const common = {pointer:e.pointerId,start,point:start,screen};
+        if (e.pointerType !== "touch") return this.start(e);
+        this.touches.set(e.pointerId,local(e,this.canvas));
+        if (this.touches.size === 1) {
+            // Wait for a move or release so a second finger can start a gesture without editing.
+            this.touchStart = e;
+        } else if (this.touches.size === 2) {
+            this.touchStart = null;
+            this.cancelDrag();
+            this.pinch = {...this.fingers(),zoom:this.s.zoom,pan:this.s.pan};
+        }
+    }
+
+    fingers() {
+        const [a,b] = this.touches.values();
+        return {center:mul(add(a,b),.5),span:Math.max(1,distance(a,b))};
+    }
+
+    start(e) {
+        if (this.drag) return;
+        const s = this.s, screen = local(e,this.canvas), start = this.world(screen);
+        const hitRadius = e.pointerType === "touch" ? 20 : 8;
+        const common = {pointer:e.pointerId,start,point:start,screen,hitRadius};
         if (e.button === 1 || this.space || s.tool === "pan") {
             this.drag = {...common,type:"pan",pan:s.pan};
             return;
@@ -263,7 +338,13 @@ export class Stage {
         if (s.tab === "rig" && s.tool === "move" && this.startBone(common)) return;
         const multi = e.shiftKey || e.metaKey || e.ctrlKey;
         const hit = this.positions.map((p,i) => ({i,d:distance(p,start)*this.scale}))
-            .filter(h => s.mesh && h.d < 8).sort((a,b) => a.d-b.d)[0];
+            .filter(h => s.mesh && h.d < hitRadius).sort((a,b) => a.d-b.d)[0];
+        if (s.tool === "box") {
+            this.drag = {...common,type:"box",original:multi ? new Set(s.nodes) : new Set()};
+            s.nodes = new Set(this.drag.original);
+            this.draw();
+            return;
+        }
         if (s.tool === "addPoint" && s.editable) {
             s.edit(() => { s.nodes = new Set([insertNode(s.project,s.part,this.positions,start)]); });
             return;
@@ -296,15 +377,45 @@ export class Stage {
         if (s.mode === "animation" && (!s.clip || !s.autoKey && !atTime(s.trackKeys("deforms"),s.time))) {
             status(t.needKey,true); return;
         }
-        const weights = influence(this.positions,s.nodes,s.soft ? s.radius : 0);
+        const weights = influence(s.part,this.positions,s.nodes,s.soft ? s.radius : 0);
         this.drag = {...common,type:"nodes",before:s.snapshot(),positions:this.positions,weights,
             project:s.project,changed:false};
     }
 
-    move(e) {
+    queueMove(e) {
+        if (this.touches.has(e.pointerId)) this.touches.set(e.pointerId,local(e,this.canvas));
+        if (!this.pinch && !this.touchStart && this.drag?.pointer !== e.pointerId) return;
+        this.pending = e;
+        if (!this.moveFrame) this.moveFrame = requestAnimationFrame(() => {
+            this.moveFrame = 0;
+            try { this.flushMove(); }
+            catch (error) { this.cancelDrag(); report(error); }
+        });
+    }
+
+    flushMove() {
+        const e = this.pending;
+        this.pending = null;
+        if (this.pinch) {
+            if (this.touches.size < 2) return;
+            const initial = this.pinch, now = this.fingers();
+            const zoom = clamp(initial.zoom*now.span/initial.span,.12,18);
+            const anchor = sub(sub(initial.center,this.center),initial.pan);
+            this.s.pan = sub(sub(now.center,this.center),mul(anchor,zoom/initial.zoom));
+            this.s.zoom = zoom;
+            this.draw();
+            return;
+        }
+        if (this.touchStart) {
+            const first = this.touchStart;
+            this.touchStart = null;
+            this.start(first);
+        }
         const d = this.drag, s = this.s;
-        if (!d || d.pointer !== e.pointerId) return;
+        if (!d || d.pointer !== e?.pointerId) return;
         const screen = local(e,this.canvas);
+        if (d.last && distance(screen,d.last) < .001) return;
+        d.last = screen;
         d.point = this.world(screen);
         if (d.type === "pan") s.pan = add(d.pan,sub(screen,d.screen));
         if (d.type === "box") {
@@ -318,27 +429,50 @@ export class Stage {
         if (d.type === "nodes") {
             if (!d.changed && distance(screen,d.screen)<1) return;
             d.changed = true;
-            // Only the selected cage, its children and active animation can change during a drag.
-            const parts = d.project.parts.map(p => p.id === s.partId || p.parent === s.partId ? structuredClone(p) : p);
-            s.project = {...d.project,parts};
-            if (s.activeClip) s.project.animations = structuredClone(d.project.animations);
-            const deltas = deformation(d.positions,d.weights,d.start,d.point,s.tool,s.part.mirror);
+            s.project = dragProject(d.project,s.partId,s.mode,s.clipId);
+            const deltas = deformation(s.part,d.positions,d.weights,d.start,d.point,s.tool);
             moveNodes(s.project,s.part,s.view(),s.mode,deltas);
         }
         this.draw();
     }
 
-    end(e,cancel) {
+    cancelDrag() {
+        cancelAnimationFrame(this.moveFrame);
+        this.moveFrame = 0;
+        this.pending = null;
         const d = this.drag;
-        if (!d || d.pointer !== e.pointerId) return;
         this.drag = null;
+        if (d?.changed) this.s.restore(d.before);
+        else if (d) this.s.refresh(false);
+    }
+
+    end(e,cancel) {
+        const touch = this.touches.has(e.pointerId);
+        if (!touch && this.drag?.pointer !== e.pointerId) return;
+        cancelAnimationFrame(this.moveFrame);
+        this.moveFrame = 0;
+        try {
+            if (cancel) return this.cancelDrag();
+            // A pointer can be released between animation frames. Commit its final coordinates.
+            if (touch) this.touches.set(e.pointerId,local(e,this.canvas));
+            this.pending = e;
+            this.flushMove();
+        } catch (error) {
+            this.cancelDrag();
+            report(error);
+            return;
+        } finally {
+            this.touches.delete(e.pointerId);
+            this.touchStart = null;
+            if (!this.touches.size) this.pinch = null;
+        }
+        const d = this.drag;
+        this.drag = null;
+        if (!d) return;
         const s = this.s;
         if (d.changed) {
-            if (cancel) s.restore(d.before);
-            else {
-                try { s.commit(d.before); }
-                catch (err) { s.restore(d.before); throw err; }
-            }
+            try { s.commit(d.before); }
+            catch (err) { s.restore(d.before); report(err); }
         } else s.refresh(false);
     }
 }

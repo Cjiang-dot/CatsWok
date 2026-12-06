@@ -5,7 +5,7 @@ import {Stage} from "./stage.mjs";
 import {initLibrary, openLibrary, openFile, pick, save, exportPng} from "./files.mjs";
 import {showLayers, wireAppearance, layerActions} from "./layers.mjs";
 import {showRig, showTimeline, updateTime, putFrame} from "./animation.mjs";
-import {atTime} from "./motion.mjs";
+import {atTime, demoAngle, demoDuration} from "./motion.mjs";
 import {clamp, gridIndex} from "./geometry.mjs";
 import {GROUP} from "./project.mjs";
 
@@ -28,6 +28,7 @@ function panel(name) {
 
 function setTool(tool) {
     s.tool = tool;
+    if (tool === "box") s.mesh = true;
     if (tool === "addPoint" || tool === "connect") {
         s.mesh = true;
         s.nodes.clear();
@@ -36,7 +37,7 @@ function setTool(tool) {
     s.refresh(false);
 }
 
-function changeAngle(angle) {
+function changeAngle(angle, jumped = true) {
     s.playing = "";
     if (s.activeClip && !s.autoKey && !atTime(s.trackKeys("views"),s.time)) {
         status(t.needKey,true);
@@ -44,18 +45,23 @@ function changeAngle(angle) {
         return;
     }
     s.angle = angle;
+    if (jumped) s.springs.jump();
     if (s.activeClip) s.edit(() => putFrame(s,"views"));
     else s.refresh(false);
 }
 
 function togglePlayback(mode) {
+    if (s.playing === "demo") s.angle = [0,0];
     s.playing = s.playing === mode ? "" : mode;
+    s.springs.jump();
     if (s.playing === "demo") {
         s.sway = true;
+        s.angle = [0,0];
         s.springs.reset();
+        stage.draw();
         stage.focusSprings();
     }
-    s.started = performance.now();
+    s.started = null;
     s.refresh(false);
 }
 
@@ -188,30 +194,33 @@ window.addEventListener("keydown",e => {
     if (tool) setTool(tool);
     if (key === "f") actions.fit();
     if (key === "m") actions.mesh();
-    if (key === "o") {s.soft = !s.soft; status(t.soft+" · "+(s.soft ? t.on : t.off));}
+    if (key === "o") {s.soft = !s.soft; stage.draw(); status(t.soft+" · "+(s.soft ? t.on : t.off));}
     if (key === "delete" || key === "backspace") {e.preventDefault(); control("removePoint").click();}
-    if (key === "escape") {s.nodes.clear(); s.playing = ""; refresh(false);}
-    if (key === " ") {e.preventDefault(); stage.space = true; stage.draw();}
+    if (key === "escape") {s.nodes.clear(); s.playing = ""; s.springs.jump(); refresh(false);}
+    if (key === " ") {e.preventDefault(); if (!e.repeat) stage.setSpace(true);}
 });
-window.addEventListener("keyup",e => {if (e.key === " ") {stage.space = false; stage.draw();}});
-window.addEventListener("blur",() => {stage.space = false;});
+window.addEventListener("keyup",e => {if (e.key === " ") stage.setSpace(false);});
+window.addEventListener("blur",() => stage.setSpace(false));
 
 let raf = 0, previous = 0;
 function schedule() {
     if (!raf && (s.playing || s.sway && s.animated)) {
-        previous = performance.now();
+        previous = null;
         raf = requestAnimationFrame(tick);
     }
 }
 function tick(now) {
-    const dt = Math.min(.05,Math.max(0,(now-previous)/1000));
+    const dt = previous === null ? 0 : Math.min(.05,Math.max(0,(now-previous)/1000));
     previous = now;
-    const elapsed = (now-s.started)/1000;
+    if (s.started == null) s.started = now;
+    const elapsed = Math.max(0,(now-s.started)/1000);
     let finished = false;
+    let jumped = false;
     if (s.playing === "clip") {
         let time = s.time+dt;
         if (time >= s.clip.duration) {
             finished = !s.clip.loop;
+            jumped = s.clip.loop;
             time = finished ? s.clip.duration : time%s.clip.duration;
         }
         s.seek(time);
@@ -219,10 +228,11 @@ function tick(now) {
     } else if (s.playing === "turn") {
         s.angle = [Math.sin(elapsed*1.3)*.97,Math.sin(elapsed*1.9)*.82];
     } else if (s.playing === "demo") {
-        s.angle = elapsed < 4 ? [.8*Math.sin(elapsed*Math.PI*2),.32*Math.sin(elapsed*Math.PI*3)] : [0,0];
-        finished = elapsed > 5.5;
+        jumped = elapsed >= 4 && (s.angle[0] !== 0 || s.angle[1] !== 0);
+        s.angle = demoAngle(elapsed);
+        finished = elapsed >= demoDuration;
     }
-    if (s.sway && s.animated) s.springs.step(s.project,s.angle,dt,now/1000);
+    if (!stage.drag && s.sway && s.animated) s.springs.step(s.project,s.angle,dt,now/1000,jumped);
     if (finished) {s.playing = ""; refresh();}
     if (!stage.drag && (s.playing || s.sway && s.animated)) stage.draw();
     raf = s.playing || s.sway && s.animated ? requestAnimationFrame(tick) : 0;

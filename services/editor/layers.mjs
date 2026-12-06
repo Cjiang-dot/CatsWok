@@ -144,8 +144,8 @@ function discardParts(s,ids) {
 }
 
 function options(s) {
-    const soft = field(t.soft,input(s.soft,v => {s.soft = v;}));
-    const radius = field(t.radius,input(s.radius,v => {s.radius = v;},1,999));
+    const soft = field(t.soft,input(s.soft,v => {s.soft = v; s.refresh(false);}));
+    const radius = field(t.radius,input(s.radius,v => {s.radius = v; s.refresh(false);},1,999));
     const mirror = field(t.symmetric,input(s.part.mirror,v => s.edit(() => {s.part.mirror = v;})));
     const reset = button(t.resetBase,() => s.edit(() => {
         for (const n of s.part.nodes) n.setup = zero();

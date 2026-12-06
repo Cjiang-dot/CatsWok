@@ -147,5 +147,6 @@
     off: "36f73d91-9237-550f-accd-e78280197224",
     skin: "564d4b9a-6326-56dc-ad18-fdc7fec0d1b9",
     pin: "2d9e4748-c904-5c01-9879-ee01b24cac9a",
-    resetViews: "ca8dbcdc-f8c9-5770-a187-c9ed28e8b4bb"
+    resetViews: "ca8dbcdc-f8c9-5770-a187-c9ed28e8b4bb",
+    box: "0063b0aa-ab39-5f2d-9176-296994efc113"
 })

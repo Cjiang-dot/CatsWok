@@ -1,6 +1,7 @@
 import {t} from "./messages.mjs";
 
 const paths = {
+    box:"M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M12 3h.1M21 12h.1M12 21h.1M3 12h.1",
     undo:"M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-2",
     redo:"m15 5 5 5-5 5m5-5H10a6 6 0 0 0 0 12h2",
     file:"M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h4",
