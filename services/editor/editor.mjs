@@ -98,6 +98,7 @@ function reflect(button,active) {
 
 function refresh(previews = true) {
     if (!s.project) return;
+    s.drafts?.sync(s);
     $("dirty").textContent = s.dirty ? "●" : "";
     document.title = (s.dirty ? "• " : "")+s.title+" · CatsWok";
     for (const b of all("[data-mode]")) reflect(b,b.dataset.mode === s.mode);

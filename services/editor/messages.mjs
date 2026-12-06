@@ -148,5 +148,10 @@
     skin: "564d4b9a-6326-56dc-ad18-fdc7fec0d1b9",
     pin: "2d9e4748-c904-5c01-9879-ee01b24cac9a",
     resetViews: "ca8dbcdc-f8c9-5770-a187-c9ed28e8b4bb",
-    box: "0063b0aa-ab39-5f2d-9176-296994efc113"
+    box: "0063b0aa-ab39-5f2d-9176-296994efc113",
+    draftUnavailable: "153a7dd3-ad61-54ef-abba-2b00038023f3",
+    drafts: "b1829056-1c19-5c12-a2c7-2bf18a202c0e",
+    recover: "a687686f-0f50-5db7-9a47-503d23e1444f",
+    deleteDraft: "7ce6e23e-2bdc-5b39-aca5-da95cb3eaa23",
+    confirmDeleteDraft: "3f5482be-95fe-5d5d-b149-8c79f9b69886"
 })

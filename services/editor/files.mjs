@@ -1,10 +1,12 @@
 import {t} from "./messages.mjs";
-import {$, status} from "./ui.mjs";
+import {$, button, dialog, el, row, status} from "./ui.mjs";
+import {Drafts} from "./drafts.mjs";
 import {maxBytes, parseProject, serialize} from "./project.mjs";
 import {draw, fit} from "./render.mjs";
 
 export const views = [t.upLeft,t.upView,t.upRight,t.leftView,t.front,t.rightView,t.downLeft,t.downView,t.downRight];
-const types = [{description:"CatKitchenMesh",accept:{"application/json":[".catmesh"]}}];
+const binary = "application/octet-stream";
+const types = [{description:"CatKitchenMesh",accept:{[binary]:[".catmesh"]}}];
 
 async function get(path) {
     const response = await fetch(path);
@@ -18,22 +20,49 @@ export async function initLibrary(s) {
     s.models = await Promise.all(Array.from({length:5},async (_,i) =>
         parseProject(await (await get("/models/"+i)).text())));
     for (const [i,model] of s.models.entries()) $("skin").add(new Option(model.name,String(i)));
+    s.drafts = new Drafts(() => status(t.draftUnavailable,true));
+    const drafts = await s.drafts.open();
     await openLibrary(s,"0");
+    if (drafts.length) offerRecovery(s,drafts);
 }
 
-function replace(s,project,title,slot,handle) {
+function offerRecovery(s,drafts) {
+    const rows = drafts.map(draft => {
+        const recover = button(t.recover,() => {
+            const project = parseProject(draft.text);
+            $("dialog").close();
+            replace(s,project,draft.title,"local",null,draft);
+        });
+        const discard = button(t.deleteDraft,() => {
+            if (!confirm(t.confirmDeleteDraft)) return;
+            s.drafts.remove(draft.id);
+            line.remove();
+            if (!$("dialogBody").querySelector(".draft")) $("dialog").close();
+        },"trash",true);
+        const line = row(el("span","",draft.title+" · "+new Date(draft.updated).toLocaleString()),recover,discard);
+        line.classList.add("draft");
+        return line;
+    });
+    dialog(t.drafts,...rows);
+}
+
+function replace(s,project,title,slot,handle,draft = null) {
     if (s.dirty && !confirm(t.discard)) {
         $("library").value = s.slot;
         return;
     }
     s.load(project,title,handle);
+    if (draft) {
+        s.saved = null;
+        s.drafts.resume(draft);
+    }
     s.slot = slot;
     $("library").querySelector("[value=local]")?.remove();
     if (slot === "local") $("library").add(new Option(title,slot));
     $("library").value = slot;
     $("search").value = "";
-    s.refresh();
     status(t.ready);
+    s.refresh();
 }
 
 export async function openLibrary(s,slot) {
@@ -61,8 +90,12 @@ function download(blob,name) {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href),30000);
+    document.body.append(a);
+    try { a.click(); }
+    finally {
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href),30000);
+    }
 }
 
 export async function save(s,as) {
@@ -77,7 +110,7 @@ export async function save(s,as) {
             const stream = await handle.createWritable();
             try { await stream.write(text); await stream.close(); }
             catch (e) { await stream.abort().catch(() => {}); throw e; }
-        } else download(new Blob([text],{type:"application/json"}),s.title);
+        } else download(new Blob([text],{type:binary}),s.title);
         if (s.request !== request) return;
         if (handle) {
             s.title = handle.name;

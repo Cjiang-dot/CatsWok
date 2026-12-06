@@ -68,6 +68,7 @@ section { padding:15px 16px; border-top:1px solid var(--line) }
 .swatch input::-webkit-color-swatch-wrapper { padding:0 }
 .swatch input::-webkit-color-swatch { border:0 }
 .swatch input::-moz-color-swatch { border:0 }
+.draft span { flex:1; overflow-wrap:anywhere }
 .swatch input:not([type=color]) { width:90px; border:0; text-transform:uppercase; font-family:ui-monospace,monospace }
 .two { display:grid; grid-template-columns:1fr 1fr; gap:10px }
 .two label,.stack>label:not(.check),.field { display:flex; flex-direction:column; gap:5px; color:var(--muted); font-size:12px }
@@ -122,8 +123,7 @@ kbd { color:var(--mint); font-family:inherit }
 #timeline .track { display:grid; grid-template-columns:76px 1fr 29px; align-items:center; gap:6px; color:var(--muted); font-size:12px }
 .track .rail { position:relative; height:21px; margin:0 8px; background:linear-gradient(transparent 48%,#454c57 48% 54%,transparent 54%); cursor:pointer }
 .track .rail::after { content:""; position:absolute; left:var(--time); height:100%; border-left:1px solid #ffbf62; pointer-events:none }
-.track .rail button { position:absolute; top:50%; width:11px; height:11px; min-height:0; padding:0; transform:translate(-50%,-50%) rotate(45deg); background:var(--mint); border-radius:2px; border:1px solid #182d26 }
-.track .rail button { touch-action:none; cursor:ew-resize }
+.track .rail button { position:absolute; top:50%; width:11px; height:11px; min-height:0; padding:0; transform:translate(-50%,-50%) rotate(45deg); background:var(--mint); border-radius:2px; border:1px solid #182d26; touch-action:none; cursor:ew-resize }
 .track .rail button::after { content:""; position:absolute; inset:-6px }
 .track>button { min-height:23px; padding:2px }
 #rig .stack h2 { margin:3px 0 }
