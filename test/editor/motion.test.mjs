@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {demoAngle, demoDuration, Springs} from "../../services/editor/motion.mjs";
 import {parseProject} from "../../services/editor/project.mjs";
 
-const apple = parseProject(readFileSync(new URL("../../arts/character/black-cat/apple-hood.catmesh",import.meta.url),"utf8"));
+const apple = parseProject(readFileSync(new URL("../../arts/core.catplugins/assets/hat/apple-hood/hat.catmesh",import.meta.url),"utf8"));
 
 test("the four-second turn and settling interval drive springs at 30, 45 and 60 fps", () => {
     assert.equal(demoDuration,7.5);

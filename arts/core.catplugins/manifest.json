@@ -1,0 +1,1002 @@
+{
+  "format": 1,
+  "author": {
+    "name": "Chujiang",
+    "url": "https://github.com/Cjiang-dot/CatsWok"
+  },
+  "pack": {
+    "id": "core",
+    "version": "1.0.0",
+    "license": "MIT",
+    "name": "pack",
+    "description": "about"
+  },
+  "ingredients": [
+    {
+      "id": "scallion",
+      "name": "ingredient.scallion",
+      "price": 0,
+      "color": "#9DB981",
+      "morsel": "assets/svg/ingredients/scallion.svg",
+      "shelf": "seasoning",
+      "physicalKind": "solid",
+      "tags": [
+        "scallion"
+      ],
+      "tasteRegion": "neighborhood",
+      "description": "ingredient.scallion.description"
+    },
+    {
+      "id": "egg",
+      "name": "ingredient.egg",
+      "price": 20,
+      "color": "#EBC470",
+      "morsel": "assets/svg/ingredients/egg.svg",
+      "shelf": "ingredient",
+      "physicalKind": "solid",
+      "tags": [
+        "egg"
+      ],
+      "tasteRegion": "custom",
+      "description": "ingredient.egg.description"
+    },
+    {
+      "id": "salt",
+      "name": "ingredient.salt",
+      "price": 10,
+      "color": "#E5E6D9",
+      "morsel": "assets/svg/ingredients/salt.svg",
+      "shelf": "seasoning",
+      "physicalKind": "powder",
+      "tags": [
+        "salt"
+      ],
+      "tasteRegion": "neighborhood",
+      "description": "ingredient.salt.description"
+    },
+    {
+      "id": "chilli",
+      "name": "ingredient.chilli",
+      "price": 30,
+      "color": "#C9785C",
+      "morsel": "assets/svg/ingredients/chilli.svg",
+      "shelf": "seasoning",
+      "physicalKind": "solid",
+      "tags": [
+        "chilli",
+        "spicy"
+      ],
+      "tasteRegion": "spice",
+      "description": "ingredient.chilli.description"
+    },
+    {
+      "id": "soy",
+      "name": "ingredient.soy",
+      "price": 40,
+      "color": "#70452D",
+      "morsel": "assets/svg/ingredients/soy.svg",
+      "shelf": "seasoning",
+      "physicalKind": "wet",
+      "tags": [
+        "soy"
+      ],
+      "tasteRegion": "coast",
+      "description": "ingredient.soy.description",
+      "wetStyle": "liquid",
+      "spoon": "assets/svg/utensils/spoon-soy.svg",
+      "tintEffect": {
+        "color": "#D2A16A",
+        "strength": 0.11
+      }
+    },
+    {
+      "id": "cilantro",
+      "name": "ingredient.cilantro",
+      "price": 20,
+      "color": "#8CA774",
+      "morsel": "assets/svg/ingredients/cilantro.svg",
+      "shelf": "ingredient",
+      "physicalKind": "solid",
+      "tags": [
+        "cilantro",
+        "vegetable"
+      ],
+      "tasteRegion": "custom",
+      "description": "ingredient.cilantro.description"
+    },
+    {
+      "id": "sprouts",
+      "name": "ingredient.sprouts",
+      "price": 30,
+      "color": "#E6D5A3",
+      "morsel": "assets/svg/ingredients/sprouts.svg",
+      "shelf": "ingredient",
+      "physicalKind": "solid",
+      "tags": [
+        "sprouts",
+        "vegetable"
+      ],
+      "tasteRegion": "custom",
+      "description": "ingredient.sprouts.description"
+    },
+    {
+      "id": "sausage",
+      "name": "ingredient.sausage",
+      "price": 50,
+      "color": "#BD7969",
+      "morsel": "assets/svg/ingredients/sausage.svg",
+      "shelf": "ingredient",
+      "physicalKind": "solid",
+      "tags": [
+        "sausage",
+        "meat"
+      ],
+      "tasteRegion": "custom",
+      "description": "ingredient.sausage.description"
+    },
+    {
+      "id": "soybean-paste",
+      "name": "ingredient.soybean-paste",
+      "price": 55,
+      "color": "#865A2D",
+      "morsel": "assets/svg/ingredients/soybean-paste.svg",
+      "shelf": "seasoning",
+      "physicalKind": "wet",
+      "tags": [
+        "soybean-paste"
+      ],
+      "tasteRegion": "north",
+      "description": "ingredient.soybean-paste.description",
+      "wetStyle": "paste",
+      "spoon": "assets/svg/utensils/spoon-soybean-paste.svg",
+      "tintEffect": {
+        "color": "#986334",
+        "strength": 0.12
+      }
+    },
+    {
+      "id": "spice13",
+      "name": "ingredient.spice13",
+      "price": 45,
+      "color": "#B5A184",
+      "morsel": "assets/svg/ingredients/spice13.svg",
+      "shelf": "seasoning",
+      "physicalKind": "powder",
+      "tags": [
+        "spice13"
+      ],
+      "tasteRegion": "north",
+      "description": "ingredient.spice13.description"
+    },
+    {
+      "id": "vinegar",
+      "name": "ingredient.vinegar",
+      "price": 45,
+      "color": "#44261E",
+      "morsel": "assets/svg/ingredients/vinegar.svg",
+      "shelf": "seasoning",
+      "physicalKind": "wet",
+      "tags": [
+        "vinegar"
+      ],
+      "tasteRegion": "north",
+      "description": "ingredient.vinegar.description",
+      "wetStyle": "liquid",
+      "spoon": "assets/svg/utensils/spoon-vinegar.svg"
+    },
+    {
+      "id": "dark-soy",
+      "name": "ingredient.dark-soy",
+      "price": 55,
+      "color": "#30201A",
+      "morsel": "assets/svg/ingredients/dark-soy.svg",
+      "shelf": "seasoning",
+      "physicalKind": "wet",
+      "tags": [
+        "dark-soy"
+      ],
+      "tasteRegion": "coast",
+      "description": "ingredient.dark-soy.description",
+      "wetStyle": "liquid",
+      "spoon": "assets/svg/utensils/spoon-dark-soy.svg",
+      "tintEffect": {
+        "color": "#986334",
+        "strength": 0.2
+      }
+    },
+    {
+      "id": "garlic",
+      "name": "ingredient.garlic",
+      "price": 30,
+      "color": "#E9DEB0",
+      "morsel": "assets/svg/ingredients/garlic.svg",
+      "shelf": "seasoning",
+      "physicalKind": "solid",
+      "tags": [
+        "garlic"
+      ],
+      "tasteRegion": "yangtze",
+      "description": "ingredient.garlic.description"
+    },
+    {
+      "id": "chili-oil",
+      "name": "ingredient.chili-oil",
+      "price": 65,
+      "color": "#D46727",
+      "morsel": "assets/svg/ingredients/chili-oil.svg",
+      "shelf": "seasoning",
+      "physicalKind": "wet",
+      "tags": [
+        "chili-oil",
+        "spicy"
+      ],
+      "tasteRegion": "spice",
+      "description": "ingredient.chili-oil.description",
+      "wetStyle": "oil",
+      "tintEffect": {
+        "color": "#C65C2C",
+        "strength": 0.13
+      }
+    },
+    {
+      "id": "pickled-pepper",
+      "name": "ingredient.pickled-pepper",
+      "price": 55,
+      "color": "#D8CF9A",
+      "morsel": "assets/svg/ingredients/pickled-pepper.svg",
+      "shelf": "seasoning",
+      "physicalKind": "solid",
+      "tags": [
+        "pickled-pepper",
+        "spicy"
+      ],
+      "tasteRegion": "spice",
+      "description": "ingredient.pickled-pepper.description"
+    },
+    {
+      "id": "pepper-powder",
+      "name": "ingredient.pepper-powder",
+      "price": 50,
+      "color": "#958063",
+      "morsel": "assets/svg/ingredients/pepper-powder.svg",
+      "shelf": "seasoning",
+      "physicalKind": "powder",
+      "tags": [
+        "pepper-powder",
+        "spicy"
+      ],
+      "tasteRegion": "spice",
+      "description": "ingredient.pepper-powder.description"
+    },
+    {
+      "id": "oyster",
+      "name": "ingredient.oyster",
+      "price": 60,
+      "color": "#5D3720",
+      "morsel": "assets/svg/ingredients/oyster.svg",
+      "shelf": "seasoning",
+      "physicalKind": "wet",
+      "tags": [
+        "oyster"
+      ],
+      "tasteRegion": "coast",
+      "description": "ingredient.oyster.description",
+      "wetStyle": "paste",
+      "spoon": "assets/svg/utensils/spoon-oyster.svg",
+      "tintEffect": {
+        "color": "#986334",
+        "strength": 0.1
+      }
+    },
+    {
+      "id": "lard",
+      "name": "ingredient.lard",
+      "price": 60,
+      "color": "#EEE9D7",
+      "morsel": "assets/svg/ingredients/lard.svg",
+      "shelf": "seasoning",
+      "physicalKind": "wet",
+      "tags": [
+        "lard"
+      ],
+      "tasteRegion": "yangtze",
+      "description": "ingredient.lard.description",
+      "wetStyle": "lard"
+    },
+    {
+      "id": "chinese-chive",
+      "name": "ingredient.chinese-chive",
+      "price": 35,
+      "color": "#CFD38D",
+      "morsel": "assets/svg/ingredients/chinese-chive.svg",
+      "shelf": "ingredient",
+      "physicalKind": "solid",
+      "tags": [
+        "chinese-chive",
+        "vegetable"
+      ],
+      "tasteRegion": "custom",
+      "description": "ingredient.chinese-chive.description"
+    },
+    {
+      "id": "cabbage",
+      "name": "ingredient.cabbage",
+      "price": 30,
+      "color": "#AED18E",
+      "morsel": "assets/svg/ingredients/cabbage.svg",
+      "shelf": "ingredient",
+      "physicalKind": "solid",
+      "tags": [
+        "cabbage",
+        "vegetable"
+      ],
+      "tasteRegion": "custom",
+      "description": "ingredient.cabbage.description"
+    },
+    {
+      "id": "greens",
+      "name": "ingredient.greens",
+      "price": 30,
+      "color": "#558661",
+      "morsel": "assets/svg/ingredients/greens.svg",
+      "shelf": "ingredient",
+      "physicalKind": "solid",
+      "tags": [
+        "greens",
+        "vegetable"
+      ],
+      "tasteRegion": "custom",
+      "description": "ingredient.greens.description"
+    },
+    {
+      "id": "beef",
+      "name": "ingredient.beef",
+      "price": 95,
+      "color": "#965F49",
+      "morsel": "assets/svg/ingredients/beef.svg",
+      "shelf": "ingredient",
+      "physicalKind": "solid",
+      "tags": [
+        "beef",
+        "meat"
+      ],
+      "tasteRegion": "custom",
+      "description": "ingredient.beef.description"
+    },
+    {
+      "id": "pork",
+      "name": "ingredient.pork",
+      "price": 65,
+      "color": "#C28B76",
+      "morsel": "assets/svg/ingredients/pork.svg",
+      "shelf": "ingredient",
+      "physicalKind": "solid",
+      "tags": [
+        "pork",
+        "meat"
+      ],
+      "tasteRegion": "custom",
+      "description": "ingredient.pork.description"
+    },
+    {
+      "id": "belly",
+      "name": "ingredient.belly",
+      "price": 75,
+      "color": "#C58C78",
+      "morsel": "assets/svg/ingredients/belly.svg",
+      "shelf": "ingredient",
+      "physicalKind": "solid",
+      "tags": [
+        "belly",
+        "meat"
+      ],
+      "tasteRegion": "custom",
+      "description": "ingredient.belly.description"
+    },
+    {
+      "id": "sausage-dice",
+      "name": "ingredient.sausage-dice",
+      "price": 55,
+      "color": "#AC5449",
+      "morsel": "assets/svg/ingredients/sausage-dice.svg",
+      "shelf": "ingredient",
+      "physicalKind": "solid",
+      "tags": [
+        "sausage-dice",
+        "meat"
+      ],
+      "tasteRegion": "custom",
+      "description": "ingredient.sausage-dice.description"
+    },
+    {
+      "id": "ham",
+      "name": "ingredient.ham",
+      "price": 45,
+      "color": "#D88E86",
+      "morsel": "assets/svg/ingredients/ham.svg",
+      "shelf": "ingredient",
+      "physicalKind": "solid",
+      "tags": [
+        "ham",
+        "meat"
+      ],
+      "tasteRegion": "custom",
+      "description": "ingredient.ham.description"
+    },
+    {
+      "id": "shrimp",
+      "name": "ingredient.shrimp",
+      "price": 100,
+      "color": "#E3B6A0",
+      "morsel": "assets/svg/ingredients/shrimp.svg",
+      "shelf": "ingredient",
+      "physicalKind": "solid",
+      "tags": [
+        "shrimp",
+        "seafood"
+      ],
+      "tasteRegion": "custom",
+      "description": "ingredient.shrimp.description"
+    },
+    {
+      "id": "hairy-crab",
+      "name": "ingredient.hairy-crab",
+      "price": 150,
+      "color": "#D37B47",
+      "morsel": "assets/svg/ingredients/hairy-crab.svg",
+      "shelf": "ingredient",
+      "physicalKind": "solid",
+      "tags": [
+        "hairy-crab",
+        "seafood"
+      ],
+      "tasteRegion": "custom",
+      "description": "ingredient.hairy-crab.description"
+    },
+    {
+      "id": "swimming-crab",
+      "name": "ingredient.swimming-crab",
+      "price": 150,
+      "color": "#DB8C55",
+      "morsel": "assets/svg/ingredients/swimming-crab.svg",
+      "shelf": "ingredient",
+      "physicalKind": "solid",
+      "tags": [
+        "swimming-crab",
+        "seafood"
+      ],
+      "tasteRegion": "custom",
+      "description": "ingredient.swimming-crab.description"
+    },
+    {
+      "id": "pickled-beans",
+      "name": "ingredient.pickled-beans",
+      "price": 45,
+      "color": "#7A8855",
+      "morsel": "assets/svg/ingredients/pickled-beans.svg",
+      "shelf": "ingredient",
+      "physicalKind": "solid",
+      "tags": [
+        "pickled-beans",
+        "vegetable"
+      ],
+      "tasteRegion": "custom",
+      "description": "ingredient.pickled-beans.description"
+    },
+    {
+      "id": "preserved-mustard",
+      "name": "ingredient.preserved-mustard",
+      "price": 40,
+      "color": "#AF9258",
+      "morsel": "assets/svg/ingredients/preserved-mustard.svg",
+      "shelf": "ingredient",
+      "physicalKind": "solid",
+      "tags": [
+        "preserved-mustard",
+        "vegetable"
+      ],
+      "tasteRegion": "custom",
+      "description": "ingredient.preserved-mustard.description"
+    },
+    {
+      "id": "intestine",
+      "name": "ingredient.intestine",
+      "price": 100,
+      "color": "#B88C66",
+      "morsel": "assets/svg/ingredients/intestine.svg",
+      "shelf": "ingredient",
+      "physicalKind": "solid",
+      "tags": [
+        "intestine",
+        "meat"
+      ],
+      "tasteRegion": "custom",
+      "description": "ingredient.intestine.description"
+    },
+    {
+      "id": "offal",
+      "name": "ingredient.offal",
+      "price": 110,
+      "color": "#8B6350",
+      "morsel": "assets/svg/ingredients/offal.svg",
+      "shelf": "ingredient",
+      "physicalKind": "solid",
+      "tags": [
+        "offal",
+        "meat"
+      ],
+      "tasteRegion": "custom",
+      "description": "ingredient.offal.description"
+    }
+  ],
+  "staples": [
+    {
+      "id": "rice",
+      "name": "staple.rice",
+      "price": 0,
+      "stride": 1,
+      "countsAsNonRiceBase": false,
+      "renderMode": "rigid",
+      "icon": "assets/svg/staples/rice.svg",
+      "description": "staple.rice.description",
+      "morsel": "assets/svg/staples/wok-rice.svg"
+    },
+    {
+      "id": "instant-noodles",
+      "name": "staple.instant-noodles",
+      "price": 20,
+      "stride": 3,
+      "countsAsNonRiceBase": true,
+      "renderMode": "rigid",
+      "icon": "assets/svg/staples/instant-noodles.svg",
+      "description": "staple.instant-noodles.description",
+      "morsel": "assets/svg/staples/instant-noodles.svg"
+    },
+    {
+      "id": "rice-noodle",
+      "name": "staple.rice-noodle",
+      "price": 50,
+      "stride": 6,
+      "countsAsNonRiceBase": true,
+      "renderMode": "strand",
+      "icon": "assets/svg/staples/rice-noodle.svg",
+      "description": "staple.rice-noodle.description",
+      "strandStyle": "assets/svg/staples/rice-noodle.svg"
+    },
+    {
+      "id": "wide-noodle",
+      "name": "staple.wide-noodle",
+      "price": 70,
+      "stride": 8,
+      "countsAsNonRiceBase": true,
+      "renderMode": "ribbon",
+      "icon": "assets/svg/staples/wide-noodle.svg",
+      "description": "staple.wide-noodle.description",
+      "strandStyle": "assets/svg/staples/wide-noodle.svg"
+    },
+    {
+      "id": "rice-cake",
+      "name": "staple.rice-cake",
+      "price": 100,
+      "stride": 7,
+      "countsAsNonRiceBase": true,
+      "renderMode": "rigid",
+      "icon": "assets/svg/staples/rice-cake.svg",
+      "description": "staple.rice-cake.description",
+      "morsel": "assets/svg/staples/rice-cake.svg"
+    },
+    {
+      "id": "pancake",
+      "name": "staple.pancake",
+      "price": 35,
+      "stride": 4,
+      "countsAsNonRiceBase": true,
+      "renderMode": "rigid",
+      "icon": "assets/svg/staples/pancake.svg",
+      "description": "staple.pancake.description",
+      "morsel": "assets/svg/staples/pancake.svg"
+    }
+  ],
+  "props": [
+    {
+      "id": "foam-box",
+      "name": "prop.foam-box",
+      "asset": "assets/svg/serving/foam-box.svg"
+    },
+    {
+      "id": "ingredient-tray",
+      "name": "prop.ingredient-tray",
+      "asset": "assets/svg/serving/ingredient-tray.svg"
+    },
+    {
+      "id": "locked-dish",
+      "name": "prop.locked-dish",
+      "asset": "assets/svg/serving/locked-dish.svg"
+    },
+    {
+      "id": "sweat-drop",
+      "name": "prop.sweat-drop",
+      "asset": "assets/svg/effects/sweat-drop.svg"
+    },
+    {
+      "id": "receipt-sparkle",
+      "name": "prop.receipt-sparkle",
+      "asset": "assets/svg/effects/receipt-sparkle.svg"
+    },
+    {
+      "id": "wok-handle",
+      "name": "prop.wok-handle",
+      "asset": "assets/svg/woks/handle.svg"
+    },
+    {
+      "id": "spoon-plain",
+      "name": "prop.spoon-plain",
+      "asset": "assets/svg/utensils/spoon-plain.svg"
+    }
+  ],
+  "characters": [
+    {
+      "id": "black-cat",
+      "name": "character.black-cat",
+      "mode": "svg-rig",
+      "asset": "assets/character/black-cat/character.svg",
+      "description": "character.black-cat.description"
+    },
+    {
+      "id": "orange",
+      "name": "character.orange",
+      "price": 420,
+      "description": "character.orange.description",
+      "mode": "svg-rig",
+      "asset": "assets/character/black-cat/character.svg",
+      "alternate": true
+    },
+    {
+      "id": "alien-cat",
+      "name": "character.alien-cat",
+      "asset": "assets/character/alien-cat/character.catmesh",
+      "mode": "catmesh",
+      "armMode": "builtin-ik",
+      "armPalette": {
+        "fill": "#A4C687",
+        "stroke": "#151313",
+        "paw": "#FFF2DE"
+      }
+    },
+    {
+      "id": "siamese-cat",
+      "name": "character.siamese-cat",
+      "asset": "assets/character/siamese-cat/character.catmesh",
+      "mode": "catmesh",
+      "armMode": "builtin-ik",
+      "armPalette": {
+        "fill": "#60453A",
+        "stroke": "#151313",
+        "paw": "#FFF2DE"
+      }
+    },
+    {
+      "id": "orange-white-cat",
+      "name": "character.orange-white-cat",
+      "asset": "assets/character/orange-white-cat/character.catmesh",
+      "mode": "catmesh",
+      "armMode": "builtin-ik",
+      "armPalette": {
+        "fill": "#EDAA67",
+        "stroke": "#151313",
+        "paw": "#FFF2DE"
+      }
+    },
+    {
+      "id": "blue-cream-cat",
+      "name": "character.blue-cream-cat",
+      "asset": "assets/character/blue-cream-cat/character.catmesh",
+      "mode": "catmesh",
+      "armMode": "builtin-ik",
+      "armPalette": {
+        "fill": "#9C9ABA",
+        "stroke": "#151313",
+        "paw": "#FFF2DE"
+      }
+    },
+    {
+      "id": "black-cat-mesh",
+      "name": "character.black-cat-mesh",
+      "asset": "assets/character/black-cat/character.catmesh",
+      "mode": "catmesh",
+      "armMode": "builtin-ik",
+      "armPalette": {
+        "fill": "#262423",
+        "stroke": "#151313",
+        "paw": "#FFF2DE"
+      }
+    }
+  ],
+  "woks": [
+    {
+      "id": "iron",
+      "name": "wok.iron",
+      "mode": "svg-wok",
+      "asset": "assets/svg/woks/iron.svg",
+      "tier": 0,
+      "description": "wok.iron.description"
+    },
+    {
+      "id": "cream",
+      "name": "wok.cream",
+      "price": 150,
+      "description": "wok.cream.description",
+      "mode": "svg-wok",
+      "asset": "assets/svg/woks/cream.svg",
+      "tier": 1
+    },
+    {
+      "id": "aged",
+      "name": "wok.aged",
+      "price": 0,
+      "description": "wok.aged.description",
+      "giftRegion": 2,
+      "mode": "svg-wok",
+      "asset": "assets/svg/woks/aged.svg",
+      "tier": 2
+    },
+    {
+      "id": "iron-mesh",
+      "name": "wok.iron-mesh",
+      "asset": "assets/wok/iron/wok.catmesh",
+      "mode": "catmesh",
+      "tier": 0,
+      "cosmeticSkinFor": "core:wok/iron"
+    },
+    {
+      "id": "cream-mesh",
+      "name": "wok.cream-mesh",
+      "asset": "assets/wok/cream/wok.catmesh",
+      "mode": "catmesh",
+      "tier": 1,
+      "cosmeticSkinFor": "core:wok/cream"
+    },
+    {
+      "id": "aged-mesh",
+      "name": "wok.aged-mesh",
+      "asset": "assets/wok/aged/wok.catmesh",
+      "mode": "catmesh",
+      "tier": 2,
+      "cosmeticSkinFor": "core:wok/aged"
+    }
+  ],
+  "spatulas": [
+    {
+      "id": "steel",
+      "name": "spatula.steel",
+      "asset": "assets/svg/utensils/steel-spatula.svg",
+      "tier": 0,
+      "gripAnchor": [
+        0,
+        0
+      ],
+      "description": "spatula.steel.description"
+    },
+    {
+      "id": "wood",
+      "name": "spatula.wood",
+      "price": 100,
+      "description": "spatula.wood.description",
+      "asset": "assets/svg/utensils/wood-spatula.svg",
+      "tier": 1,
+      "gripAnchor": [
+        0,
+        0
+      ],
+      "scaleX": 1
+    },
+    {
+      "id": "wide",
+      "name": "spatula.wide",
+      "price": 0,
+      "description": "spatula.wide.description",
+      "giftRegion": 4,
+      "asset": "assets/svg/utensils/wide-spatula.svg",
+      "tier": 2,
+      "gripAnchor": [
+        0,
+        0
+      ],
+      "scaleX": 1.18
+    },
+    {
+      "id": "steel-mesh",
+      "name": "spatula.steel-mesh",
+      "asset": "assets/spatula/steel/spatula.catmesh",
+      "mode": "catmesh",
+      "tier": 0,
+      "cosmeticSkinFor": "core:spatula/steel",
+      "gripAnchor": [
+        191,
+        218
+      ],
+      "scaleX": 1
+    },
+    {
+      "id": "wood-mesh",
+      "name": "spatula.wood-mesh",
+      "asset": "assets/spatula/wood/spatula.catmesh",
+      "mode": "catmesh",
+      "tier": 1,
+      "cosmeticSkinFor": "core:spatula/wood",
+      "gripAnchor": [
+        191,
+        218
+      ],
+      "scaleX": 1
+    },
+    {
+      "id": "wide-mesh",
+      "name": "spatula.wide-mesh",
+      "asset": "assets/spatula/wide/spatula.catmesh",
+      "mode": "catmesh",
+      "tier": 2,
+      "cosmeticSkinFor": "core:spatula/wide",
+      "gripAnchor": [
+        191,
+        218
+      ],
+      "scaleX": 1
+    }
+  ],
+  "hats": [
+    {
+      "id": "pumpkin-cap",
+      "name": "hat.pumpkin-cap",
+      "price": 180,
+      "description": "hat.pumpkin-cap.description",
+      "mode": "svg-pair",
+      "slot": "hat",
+      "style": "pumpkin",
+      "front": "assets/svg/accessories/pumpkin-cap.svg"
+    },
+    {
+      "id": "fish-hood",
+      "name": "hat.fish-hood",
+      "price": 220,
+      "description": "hat.fish-hood.description",
+      "mode": "svg-pair",
+      "slot": "hat",
+      "style": "fish",
+      "front": "assets/svg/accessories/fish-snout.svg",
+      "back": "assets/svg/accessories/fish-hood-back.svg",
+      "detail": "assets/svg/accessories/fish-band.svg"
+    },
+    {
+      "id": "recovery-cone",
+      "name": "hat.recovery-cone",
+      "price": 180,
+      "description": "hat.recovery-cone.description",
+      "mode": "svg-pair",
+      "slot": "hat",
+      "style": "cone",
+      "front": "assets/svg/accessories/recovery-cone.svg"
+    },
+    {
+      "id": "scallion-hood",
+      "name": "hat.scallion-hood",
+      "price": 0,
+      "description": "hat.scallion-hood.description",
+      "giftRegion": 0,
+      "mode": "svg-pair",
+      "slot": "hat",
+      "style": "scallion",
+      "front": "assets/svg/accessories/scallion-hood.svg"
+    },
+    {
+      "id": "chili-crown",
+      "name": "hat.chili-crown",
+      "price": 0,
+      "description": "hat.chili-crown.description",
+      "giftRegion": 1,
+      "mode": "svg-pair",
+      "slot": "hat",
+      "style": "chili",
+      "front": "assets/svg/accessories/chili-crown.svg"
+    },
+    {
+      "id": "crab-crown",
+      "name": "hat.crab-crown",
+      "price": 0,
+      "description": "hat.crab-crown.description",
+      "giftRegion": 3,
+      "mode": "svg-pair",
+      "slot": "hat",
+      "style": "crab",
+      "front": "assets/svg/accessories/crab-crown.svg"
+    },
+    {
+      "id": "recovery-cone-mesh",
+      "name": "hat.recovery-cone-mesh",
+      "asset": "assets/hat/recovery-cone/hat.catmesh",
+      "mode": "catmesh",
+      "slot": "hat",
+      "layerSplit": "auto-preview"
+    },
+    {
+      "id": "pumpkin-cap-mesh",
+      "name": "hat.pumpkin-cap-mesh",
+      "asset": "assets/hat/pumpkin-cap/hat.catmesh",
+      "mode": "catmesh",
+      "slot": "hat",
+      "layerSplit": "auto-preview"
+    },
+    {
+      "id": "chili-crown-mesh",
+      "name": "hat.chili-crown-mesh",
+      "asset": "assets/hat/chili-crown/hat.catmesh",
+      "mode": "catmesh",
+      "slot": "hat",
+      "layerSplit": "auto-preview"
+    },
+    {
+      "id": "scallion-hood-mesh",
+      "name": "hat.scallion-hood-mesh",
+      "asset": "assets/hat/scallion-hood/hat.catmesh",
+      "mode": "catmesh",
+      "slot": "hat",
+      "layerSplit": "auto-preview"
+    },
+    {
+      "id": "duck-hood",
+      "name": "hat.duck-hood",
+      "asset": "assets/hat/duck-hood/hat.catmesh",
+      "mode": "catmesh",
+      "slot": "hat",
+      "layerSplit": "auto-preview"
+    },
+    {
+      "id": "straw-hat",
+      "name": "hat.straw-hat",
+      "asset": "assets/hat/straw-hat/hat.catmesh",
+      "mode": "catmesh",
+      "slot": "hat",
+      "layerSplit": "auto-preview"
+    },
+    {
+      "id": "apple-hood",
+      "name": "hat.apple-hood",
+      "asset": "assets/hat/apple-hood/hat.catmesh",
+      "mode": "catmesh",
+      "slot": "hat",
+      "layerSplit": "auto-preview"
+    },
+    {
+      "id": "fried-egg",
+      "name": "hat.fried-egg",
+      "asset": "assets/hat/fried-egg/hat.catmesh",
+      "mode": "catmesh",
+      "slot": "hat",
+      "layerSplit": "auto-preview"
+    },
+    {
+      "id": "crab-crown-mesh",
+      "name": "hat.crab-crown-mesh",
+      "asset": "assets/hat/crab-crown/hat.catmesh",
+      "mode": "catmesh",
+      "slot": "hat",
+      "layerSplit": "auto-preview"
+    },
+    {
+      "id": "shark-hood",
+      "name": "hat.shark-hood",
+      "asset": "assets/hat/shark-hood/hat.catmesh",
+      "mode": "catmesh",
+      "slot": "hat",
+      "layerSplit": "auto-preview"
+    },
+    {
+      "id": "fish-hood-mesh",
+      "name": "hat.fish-hood-mesh",
+      "asset": "assets/hat/fish-hood/hat.catmesh",
+      "mode": "catmesh",
+      "slot": "hat",
+      "layerSplit": "auto-preview"
+    }
+  ]
+}

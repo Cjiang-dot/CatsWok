@@ -67,26 +67,16 @@
 !/arts/fonts/
 !/arts/fonts/SourceHanSansCN-Regular.otf
 
-# SVG art.
-!/arts/svg/
-!/arts/svg/utensils/
-!/arts/svg/utensils/*.svg
-!/arts/svg/ingredients/
-!/arts/svg/ingredients/*.svg
-!/arts/character/
-!/arts/character/*/
-!/arts/character/*/character.svg
-!/arts/character/*/*.catmesh
-!/arts/svg/woks/
-!/arts/svg/woks/*.svg
-!/arts/svg/accessories/
-!/arts/svg/accessories/*.svg
-!/arts/svg/staples/
-!/arts/svg/staples/*.svg
-!/arts/svg/serving/
-!/arts/svg/serving/*.svg
-!/arts/svg/effects/
-!/arts/svg/effects/*.svg
+# Built-in plugin sources. Distribution archives belong in build/.
+!/arts/core.catplugins/
+!/arts/core.catplugins/manifest.json
+!/arts/core.catplugins/strings/
+!/arts/core.catplugins/strings/*.yaml
+!/arts/core.catplugins/assets/
+!/arts/core.catplugins/assets/**/
+!/arts/core.catplugins/assets/**/*.svg
+!/arts/core.catplugins/assets/**/*.catmesh
+!/arts/core.catplugins/assets/**/*.png
 
 # Editable SVG templates for artists.
 !/templates/

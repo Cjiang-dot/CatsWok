@@ -34,13 +34,14 @@ int main() {
         assert(std::isfinite(s.speed) && std::abs(s.angle) <= 16.1 + 1e-6);
     }
     assert(std::abs(motion.states[0].angle) > 1);
-    if (const char *dir = std::getenv("CATSWOK_MESH_FIXTURES")) {
+    {
+        const char *dir = "arts/core.catplugins/assets";
         int count = 0;
         for (auto &f : std::filesystem::recursive_directory_iterator(dir))
             if (f.path().extension() == ".catmesh") {
                 std::ifstream in(f.path());
                 std::string text{std::istreambuf_iterator<char>(in), {}};
-                bool hat = f.path().stem() == "apple-hood";
+                bool hat = f.path().stem() == "hat";
                 auto model = parse(text, hat ? Split::automatic : Split::body);
                 for (int i = 0; i < 9; ++i) {
                     auto frame = evaluate(model, grid(i));
@@ -50,7 +51,7 @@ int main() {
                 }
                 ++count;
             }
-        assert(count == 6);
+        assert(count == 22);
     }
     std::cout << "Mesh pose, passes and springs passed\n";
 }

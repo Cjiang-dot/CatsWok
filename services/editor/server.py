@@ -17,6 +17,7 @@ else:
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+CORE = ROOT / "arts/core.catplugins"
 MAX_PROJECT_BYTES = 16 * 1024 * 1024
 # The numeric skin field in older hood projects uses this order.
 FITTING_SKINS = ("black-cat", "orange-white-cat", "alien-cat", "blue-cream-cat", "siamese-cat")
@@ -103,11 +104,11 @@ def entry_name(item):
 def library(extra):
     # Open only explicitly selected archives. Browser requests address entries by index.
     projects = {}
-    paths = (ROOT / "arts/character").glob("*/*.catmesh")
-    for path in sorted(paths, key=lambda p: (p.parent.name != "black-cat", p)):
+    paths = (CORE / "assets").glob("*/*/*.catmesh")
+    for path in sorted(paths, key=lambda p: (p.parent.name != "apple-hood", p)):
         if path.is_file() and not path.is_symlink():
             data = path.read_bytes()
-            projects[json.loads(data)["name"]] = data
+            projects[path.stem + "/" + json.loads(data)["name"]] = data
     if extra:
         with ZipFile(extra) as archive:
             for item in archive.infolist():
@@ -137,7 +138,7 @@ def routes(extra, translations=None):
     files["/"] = files["/index.html"]
     files["/messages.mjs"] = ("text/javascript", compile_messages(translations))
     for i, folder in enumerate(FITTING_SKINS):
-        path = ROOT / "arts/character" / folder / "character.catmesh"
+        path = CORE / "assets/character" / folder / "character.catmesh"
         files[f"/models/{i}"] = ("application/json", path.read_bytes())
     projects = library(extra)
     files["/projects"] = ("application/json", json.dumps(list(projects)).encode())
