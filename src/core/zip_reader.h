@@ -188,22 +188,48 @@ inline Files read(Bytes bytes,Audit audit=nullptr){
     return files;
 }
 
-// Deterministic Store archives keep developer and release package bytes identical.
-inline std::string store(const Files& files){
+// A single fixed-code block with a bounded three-byte dictionary. Limiting
+// matches to 28 bytes keeps even a run of zeros below the reader's ratio cap.
+inline std::string deflate(Bytes data) {
+ std::vector<int> last(65536,-1);
+ std::string out;unsigned bits=0,count=0;
+ auto put=[&](unsigned v,unsigned n){bits|=v<<count;count+=n;while(count>=8){out+=char(bits&255);bits>>=8;count-=8;}};
+ auto code=[&](unsigned v,int n){while(n)put((v>>--n)&1,1);};
+ auto symbol=[&](unsigned n){if(n<144)code(48+n,8);else if(n<256)code(400+n-144,9);else if(n<280)code(n-256,7);else code(192+n-280,8);};
+ auto track=[&](size_t i){unsigned h=(uint8_t(data[i])*251u+uint8_t(data[i+1]))*251u+uint8_t(data[i+2]);int& slot=last[h&65535];int old=slot;slot=int(i);return old;};
+ put(3,3);
+ for(size_t i=0;i<data.size();){
+ int prev=i+2<data.size()?track(i):-1;unsigned n=0;
+ if(prev>=0&&i-size_t(prev)<=32768)while(n<28&&i+n<data.size()&&data[prev+n]==data[i+n])++n;
+ if(n<3){symbol(uint8_t(data[i++]));continue;}
+ unsigned extra=n<=10?0:n<=18?1:2,base=extra==0?3:extra==1?11:19;
+ symbol((extra==0?257:extra==1?265:269)+((n-base)>>extra));put((n-base)&((1u<<extra)-1),extra);
+ unsigned d=unsigned(i-prev-1),shift=0;while((d>>shift)>=4)++shift;
+ code((shift?shift*2:0)+(d>>shift),5);put(d&((1u<<shift)-1),shift);
+ for(unsigned j=1;j<n&&i+j+2<data.size();++j)track(i+j);
+ i+=n;
+ }
+ symbol(256);if(count)out+=char(bits);return out;
+}
+
+inline std::string store(const Files& files,bool compress=false){
     std::string body,central;
     auto put=[](std::string& out,uint32_t v,int n=4){while(n--){out+=char(v&255);v>>=8;}};
     check(files.size()<=fileLimit,"too many entries");
     for(const auto& [name,data]:files){
         path(name);check(body.size()+data.size()<archiveLimit,"archive too large");
+        auto packed=compress?deflate(data):std::string{};
+        bool use=compress&&packed.size()<data.size()&&packed.size()*20>=data.size();
+        const auto& bytes=use?packed:data;
         uint32_t offset=uint32_t(body.size()),crc=crc32(data);
         put(body,0x04034b50);put(central,0x02014b50);put(central,20,2);
         for(auto s:{&body,&central}){
-            put(*s,20,2);put(*s,0);put(*s,0x00210000);
-            put(*s,crc);put(*s,uint32_t(data.size()));put(*s,uint32_t(data.size()));
+            put(*s,20,2);put(*s,0,2);put(*s,use?8:0,2);put(*s,0x00210000);
+            put(*s,crc);put(*s,uint32_t(bytes.size()));put(*s,uint32_t(data.size()));
             put(*s,uint32_t(name.size()),2);put(*s,0,2);
         }
         put(central,0);put(central,0,2);put(central,0);put(central,offset);
-        central+=name;body+=name;body+=data;
+        central+=name;body+=name;body+=bytes;
     }
     uint32_t start=uint32_t(body.size());body+=central;put(body,0x06054b50);put(body,0);
     put(body,uint32_t(files.size()),2);put(body,uint32_t(files.size()),2);

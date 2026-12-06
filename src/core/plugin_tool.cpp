@@ -36,7 +36,7 @@ int main(int argc, char **argv) {
         info.builtin = pack;
         auto result = validate(files, info, {"en-US"});
         if (pack) {
-            auto bytes = zip_reader::store(files);
+            auto bytes = zip_reader::store(files,true);
             json_min::require(archiveFiles(bytes) == files, "archive round trip");
             std::ofstream out(fs::path(argv[3]), std::ios::binary);
             out.exceptions(std::ios::badbit | std::ios::failbit);
