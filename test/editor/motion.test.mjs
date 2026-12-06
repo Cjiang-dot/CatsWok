@@ -6,6 +6,22 @@ import {parseProject} from "../../services/editor/project.mjs";
 
 const apple = parseProject(readFileSync(new URL("../../arts/plugins/core.catplugins/assets/hat/apple-hood/hat.catmesh",import.meta.url),"utf8"));
 
+test("the editor enforces desktop clipping limits even for shared subtrees", () => {
+    const withClips = extra => parseProject(JSON.stringify({...apple,asset:{
+        ...apple.asset,clips:[...apple.asset.clips,...extra]
+    }}));
+    const n = apple.asset.clips.length;
+    const chain = [{op:0}];
+    for (let i=1;i<16;i++) chain.push({op:3,left:n+i-1,right:n});
+    withClips(chain);
+    const bad = error => error.code==="badMask";
+    assert.throws(() => withClips([...chain,{op:3,left:n+15,right:n}]),bad);
+    assert.throws(() => withClips([{op:3,left:n,right:n}]),bad);
+    assert.throws(() => withClips(Array(257).fill({op:0})),bad);
+    const shared = chain.slice(0,11).map((c,i) => i ? {...c,right:c.left} : c);
+    assert.throws(() => withClips(shared),bad);
+});
+
 test("the four-second turn and settling interval drive springs at 30, 45 and 60 fps", () => {
     assert.equal(demoDuration,7.5);
     assert.deepEqual(demoAngle(-.01),[0,0]);

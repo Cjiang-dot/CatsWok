@@ -77,7 +77,7 @@ function rigging(s) {
     });
     const param = (key,min,max) => field(t[key],input(physics[key],v => set(key,v),min,max));
     box.append(field(t.spring,input(!physics.anchored,v => set("anchored",!v))));
-    if (!physics.anchored) box.append(pair(param("stiffness",0,5000),param("damping",0,500)),
+    if (!physics.anchored) box.append(pair(param("stiffness",0,5000),param("damping",0,200)),
         pair(param("maxAngle",0,180),param("drive",-10,10)));
     box.append(row(button(t.resetSway,() => {s.springs.reset(); s.refresh(false);},"reset"),
         button(t.demo,() => document.querySelector('[data-act="demo"]').click(),"wave")));

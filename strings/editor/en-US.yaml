@@ -174,7 +174,7 @@ c6d8980d-b48d-5498-84ff-f266c4b03e57: "Check triangle indices, overlapping verti
 c03ade1a-8239-5787-a46b-56829118c430: "Check for duplicate, missing or disconnected contour vertices."
 17c7a305-d7c6-59d5-9412-36a9959b50ac: "Check view angles for duplicates and match offsets to the mesh vertex count."
 79675cf1-a2e8-5214-ad57-f9185e6c20e6: "Check bone bindings and ensure each bound vertex has a total weight of one."
-97860bca-faa0-5ba1-9326-94cff4060013: "Check mask layers and clipping links for missing or cyclic references."
+97860bca-faa0-5ba1-9326-94cff4060013: "Check mask references for missing layers or cycles. Use at most 256 clips, 16 levels and 1,024 expanded nodes per clip."
 436a6f29-899f-53dd-beba-b12d3b0480ee: "Check the colors, gradient stops and line widths for each view."
 f62eea50-de13-5151-b0e7-ac35d7510453: "Layer order must be an integer from −10000 to 10000."
 04f7df9e-dc7f-54b2-88ab-51b2bcbbb7c3: "Check the number of animations, loop settings and track bindings."

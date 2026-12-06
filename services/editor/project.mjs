@@ -128,21 +128,31 @@ function validatePart(p, parts, bones, clipCount) {
 }
 
 function validateClips(clips, parts) {
-    const done = new Set();
+    const done = new Map();
     function visit(i, depth) {
         number(i,0,clips.length-1,"badMask",true);
-        if (done.has(i)) return;
-        check(depth <= 64,"badMask");
+        check(depth <= 16,"badMask");
+        if (done.has(i)) {
+            const subtree = done.get(i);
+            check(subtree && depth+subtree.height-1<=16,"badMask");
+            return subtree;
+        }
+        done.set(i,null);
         const c = clips[i];
         number(c.op,0,7,"badMask",true);
         if (c.op === 2) check(parts.get(c.mask)?.role === MASK,"badMask");
+        let height = 1, cost = 1;
         if (c.op >= 3) {
-            visit(c.left,depth+1);
-            visit(c.right,depth+1);
+            const a = visit(c.left,depth+1), b = visit(c.right,depth+1);
+            height += Math.max(a.height,b.height);
+            cost += a.cost+b.cost;
+            check(cost<=1024,"badMask");
         }
-        done.add(i);
+        const subtree = {height,cost};
+        done.set(i,subtree);
+        return subtree;
     }
-    clips.forEach((_,i) => visit(i,0));
+    clips.forEach((_,i) => visit(i,1));
 }
 
 function validateAnimation(clip, parts, bones) {
@@ -191,7 +201,8 @@ function validateAnimation(clip, parts, bones) {
 }
 
 export function validate(p) {
-    check(p.format === "CatKitchenMesh" && p.version === 5,"badFormat");
+    check(p.format === "CatKitchenMesh","badFormat");
+    check(p.version === 5,"badVersion");
     check(typeof p.name === "string","badName");
     check(typeof p.asset?.vector === "boolean","badProject");
     number(p.skin,0,4,"badCanvas",true);
@@ -208,7 +219,7 @@ export function validate(p) {
         if (b.physics) {
             check(typeof b.physics.anchored === "boolean","badSpring");
             number(b.physics.stiffness,0,5000,"badSpring");
-            number(b.physics.damping,0,500,"badSpring");
+            number(b.physics.damping,0,200,"badSpring");
             number(b.physics.maxAngle,0,180,"badSpring");
             number(b.physics.drive,-10,10,"badSpring");
         }
@@ -220,7 +231,7 @@ export function validate(p) {
             parent = bones.get(parent).parent;
         }
     }
-    validateClips(list(p.asset.clips,"badMask",0,16384),parts);
+    validateClips(list(p.asset.clips,"badMask",0,256),parts);
     let total = 0;
     for (const part of p.parts) {
         try { validatePart(part,parts,bones,p.asset.clips.length); }
