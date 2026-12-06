@@ -43,8 +43,10 @@ function material(ctx, part, cell, box) {
             // and invert that transform on the outline so the silhouette stays in place.
             const rx = Math.max(.001,box.width/2), ry = Math.max(.001,box.height/2);
             ellipse = new DOMMatrix([rx,0,0,ry,box.left+rx,box.top+ry]);
-            const focus = clamp((paint.focus[0]+paint.focus[1])/2,0,.999);
-            fill = ctx.createRadialGradient(2*paint.start[0]-1,2*paint.start[1]-1,focus,0,0,1);
+            const x = 2*paint.start[0]-1, y = 2*paint.start[1]-1;
+            const distance = Math.hypot(x,y), shrink = .999/Math.max(.999,distance);
+            const focus = clamp((paint.focus[0]+paint.focus[1])/2,0,.999-distance*shrink);
+            fill = ctx.createRadialGradient(x*shrink,y*shrink,Math.max(0,focus),0,0,1);
         }
         for (const [stop,argb] of paint.stops) fill.addColorStop(stop,color(argb,s.fill));
     }
@@ -88,17 +90,44 @@ function paint(ctx, item, view, strokeOnly = false) {
     ctx.globalAlpha = 1;
 }
 
-function surface(ctx) {
-    const canvas = document.createElement("canvas");
-    canvas.width = ctx.canvas.width;
-    canvas.height = ctx.canvas.height;
-    return canvas.getContext("2d");
+const scratch = new WeakMap();
+function surface(ctx, index) {
+    if (!scratch.has(ctx)) scratch.set(ctx,[]);
+    const pool = scratch.get(ctx);
+    let out = pool[index];
+    if (!out) {
+        out = document.createElement("canvas").getContext("2d");
+        // Bound retained memory for documents with many compound masks.
+        if (index < 6) pool[index] = out;
+    }
+    const {canvas} = out;
+    if (canvas.width !== ctx.canvas.width) canvas.width = ctx.canvas.width;
+    if (canvas.height !== ctx.canvas.height) canvas.height = ctx.canvas.height;
+    out.resetTransform();
+    out.globalAlpha = 1;
+    out.globalCompositeOperation = "source-over";
+    out.clearRect(0,0,canvas.width,canvas.height);
+    return out;
 }
 
 // The common clip is an intersection or a cutout. Keep it as a vector clip.
 // Compound unions and XOR use an alpha mask with the same backing scale as the canvas.
 function clipper(ctx, clips, get) {
     const matrix = ctx.getTransform(), cache = new Map();
+    const empties = new Map();
+    let nextSurface = 1;
+    function empty(i) {
+        if (i < 0) return false;
+        if (empties.has(i)) return empties.get(i);
+        const c = clips[i];
+        let result = c.op === 1;
+        if (c.op === 3) result = empty(c.left) || empty(c.right);
+        if (c.op === 4 || c.op === 5) result = empty(c.left) && empty(c.right);
+        if (c.op === 6) result = empty(c.left);
+        if (c.op === 7) result = empty(c.right);
+        empties.set(i,result);
+        return result;
+    }
     const pathContains = (shape,x,y) => ctx.isPointInPath(shape.path,x,y,shape.rule);
     function contains(i,x,y) {
         if (i < 0) return true;
@@ -110,7 +139,7 @@ function clipper(ctx, clips, get) {
     }
     function mask(i) {
         if (cache.has(i)) return cache.get(i);
-        const out = surface(ctx), c = clips[i];
+        const out = surface(ctx,nextSurface++), c = clips[i];
         if (c.op === 0) out.fillRect(0,0,out.canvas.width,out.canvas.height);
         if (c.op === 2) {
             const m = get(c.mask);
@@ -145,6 +174,7 @@ function clipper(ctx, clips, get) {
         return false;
     }
     function draw(item,view) {
+        if (empty(item.clip)) return;
         ctx.save();
         if (clip(item.clip)) {
             paint(ctx,item,view);
@@ -152,7 +182,7 @@ function clipper(ctx, clips, get) {
             return;
         }
         ctx.restore();
-        const layer = surface(ctx);
+        const layer = surface(ctx,0);
         layer.setTransform(matrix);
         paint(layer,item,view);
         layer.resetTransform();
@@ -190,7 +220,8 @@ export function draw(ctx, project, view, options = {}) {
             for (let i = ordered.length-1; i >= 0; i--) {
                 const item = ordered[i], s = item.part.style;
                 if (!eligible(item.part) || !clips.contains(item.clip,x,y)) continue;
-                ctx.lineWidth = Math.max(s.width,6/matrix.a);
+                const dpr = options.pixelRatio ?? globalThis.devicePixelRatio ?? 1;
+                ctx.lineWidth = Math.max(s.width,6*dpr/Math.hypot(matrix.a,matrix.b));
                 if ((s.hasFill && ctx.isPointInPath(item.path,x,y,item.rule)) ||
                     (s.hasStroke && ctx.isPointInStroke(item.path,x,y))) return item.part;
             }
