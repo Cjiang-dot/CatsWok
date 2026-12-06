@@ -429,6 +429,7 @@ struct Assets {
             e.region = choice<int>(
                 j.text("tasteRegion", "custom"),
                 {{"custom", -1}, {"neighborhood", 0}, {"spice", 1}, {"coast", 2}, {"yangtze", 3}, {"north", 4}});
+            e.fine = e.tags.count("garlic") || e.tags.count("fine");
             e.egg = e.tags.count("egg");
             e.vegetable = e.tags.count("vegetable");
             e.meat = e.tags.count("meat") || e.tags.count("seafood");

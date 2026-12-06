@@ -13,14 +13,14 @@ double seconds() { return g_get_monotonic_time() / 1.e6; }
 
 player_files::Location saveLocation() {
     if (const char* dir = g_getenv("CATSWOK_DATA_DIR"); dir && *dir)
-        return {std::filesystem::absolute(dir), {}};
+        return {std::filesystem::absolute(dir)};
     std::filesystem::path data(g_get_user_data_dir());
     if (!data.is_absolute()) {
         const char* home = g_get_home_dir();
         if (!home || !g_path_is_absolute(home)) throw std::runtime_error(msg::userDataDirectoryUnavailable.utf8());
         data = std::filesystem::path(home) / ".local/share";
     }
-    return {data / "CatsWok", data};
+    return {data / "CatsWok"};
 }
 
 unsigned binding(guint sym) {

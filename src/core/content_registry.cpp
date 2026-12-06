@@ -35,6 +35,8 @@ void ContentRegistry::add(const std::vector<Entry> &batch) {
         Handle h = find(e.target);
         if (h == invalid) {
             h = Handle(entries.size());
+            if (e.id == "core:character/black-cat")
+                baseRig = e.rig;
             entries.push_back(e);
             groups[size_t(e.kind)].push_back(h);
         } else {
@@ -62,6 +64,8 @@ void ContentRegistry::finish(bool game) {
     for (size_t i = 0; i < props.size(); ++i)
         props[i] = find(std::string("core:prop/") + propIds[i]);
     defaults = {find("core:character/black-cat"), invalid, find("core:wok/iron"), find("core:spatula/steel")};
+    if (game)
+        require(bool(baseRig), "missing core character rig");
     if (!game)
         return;
     for (auto h : props)
@@ -71,6 +75,9 @@ void ContentRegistry::finish(bool game) {
     require(find("core:staple/rice") != invalid && !of(Kind::ingredient).empty(), "core.catplugins missing food");
 }
 static std::shared_ptr<const ContentRegistry> current;
+bool hasDirectory(const fs::path &dir) {
+    return current && current->directory == dir;
+}
 void install(std::shared_ptr<const ContentRegistry> r) {
     require(bool(r), "empty registry");
     current = std::move(r);

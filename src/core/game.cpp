@@ -5,7 +5,7 @@
 int Game::drawIngredient() {
     const auto preferred = biasPool();
     int inside = 0, outside = 0, alternatives = 0;
-    for (int id = 0; id < ingredientCount; ++id) {
+    for (int id = 0; id < ingredientCount(); ++id) {
         if (!displayed(id)) continue;
         if (preferred[id]) ++inside;
         else ++outside;
@@ -13,8 +13,8 @@ int Game::drawIngredient() {
     }
     const bool pickPreferred = inside > 0 &&
         (outside == 0 || std::bernoulli_distribution(biasChance / 100.0)(random));
-    std::array<int, ingredientCount> weights{};
-    for (int id = 0; id < ingredientCount; ++id) {
+    std::vector<int> weights(ingredientCount());
+    for (int id = 0; id < ingredientCount(); ++id) {
         if (!displayed(id)) continue;
         const bool eligible = inside ? preferred[id] == pickPreferred : (id != batchKind || !alternatives);
         if (eligible) weights[id] = ingredientWeight(id);
@@ -76,7 +76,6 @@ void Game::serve(Action action, int heavyDurationMs) {
     lastSlot = taste::choose(portions, potStaples, action == Action::heavyToss, focusedRegion, regionServings, preferredSlot);
     lastPortions = portions;
     lastStaples = potStaples;
-    lastDish = dishFor(portions, potStaples);
     discovery = regionServings[lastSlot] == 0;
 
     auto& reward = lastReward;

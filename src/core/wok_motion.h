@@ -21,30 +21,30 @@ struct Vec {
 };
 
 inline constexpr int grainCount=208;
-inline int sprinklePieces(int id){return (id==scallion || isPowder(id) || id==garlic)?3:(isWet(id)?2:1);}
+inline int sprinklePieces(int id){return (ingredient(id).scallion || isPowder(id) || ingredient(id).fine)?3:(isWet(id)?2:1);}
 inline bool stacks(int id){return !isWet(id) && !isPowder(id);}
 
 // The camera fits 52 rows even at the lower (takeaway box) position. Retain
 // their order plus one partial row; the quantity itself is never truncated.
 struct ToppingPile {
     static constexpr int perRow=12, rows=52, capacity=(rows+1)*perRow;
-    std::array<unsigned char,capacity> kinds{};
+    std::array<int,capacity> kinds{};
     long long count=0;
     void add(int kind){
-        for(int i=0;i<sprinklePieces(kind);++i)kinds[count++%capacity]=static_cast<unsigned char>(kind);
+        for(int i=0;i<sprinklePieces(kind);++i)kinds[count++%capacity]=static_cast<int>(kind);
     }
     int kind(long long i) const{return kinds[i%capacity];}
-    void restore(const Portions& amounts){
+    void restore(const PortionBag& amounts){
         // Saves keep ingredient totals. Reconstruct the visible rows directly,
         // even for a pot left waiting through many thousands of keystrokes.
         count=0;
-        for(int k=0;k<ingredientCount;++k)if(stacks(k))
+        for(int k=0;k<ingredientCount();++k)if(stacks(k))
             count+=static_cast<long long>(amounts[k])*sprinklePieces(k);
         long long end=0;
-        for(int k=0;k<ingredientCount;++k)if(stacks(k)){
+        for(int k=0;k<ingredientCount();++k)if(stacks(k)){
             long long start=end;
             end+=static_cast<long long>(amounts[k])*sprinklePieces(k);
-            for(long long i=std::max(start,count-capacity);i<end;++i)kinds[i%capacity]=static_cast<unsigned char>(k);
+            for(long long i=std::max(start,count-capacity);i<end;++i)kinds[i%capacity]=static_cast<int>(k);
         }
     }
 };
@@ -75,7 +75,7 @@ inline PileSpot toppingSpot(long long i,long long bottom,long long count,
 
 struct Sprinkle {
     double start = -100;
-    int variety = scallion;
+    int variety = 0;
     long long firstPiece=0;
     bool landed=true, forBox=false;
 };
@@ -126,11 +126,12 @@ struct Motion {
     std::array<Grain,grainCount> grains{};
     std::array<FoodPiece,ToppingPile::capacity> pieces{};
     unsigned pours=0;
-    Portions visible{};
+    PortionBag visible{};
     ToppingPile toppings,boxedToppings;
     long long landedPieces=0,mixedPieces=0;
-    int handTray[2]={scallion,egg},scoopKind=soy;
-    double landedAt[ingredientCount]{},scoopStart=-100;
+    int handTray[2]={0,0},scoopKind=0;
+    std::vector<double> landedAt=std::vector<double>(ingredientCount(),-100);
+    double scoopStart=-100;
 
     Motion() : Motion(std::random_device{}()) {}
     explicit Motion(std::minstd_rand::result_type seed) : pileRandom(seed) {
@@ -243,7 +244,7 @@ struct Motion {
         shapeRicePile({});
         for(auto& g:grains){g.phase=GrainPhase::resting;g.opacity=1;g.deposited=false;g.fresh=true;g.flatTower=false;placeAtRest(g);}
     }
-    void restorePot(const Portions& amounts,int cookedTosses=0,int worked=0,int target=0,bool qualified=false){
+    void restorePot(const PortionBag& amounts,int cookedTosses=0,int worked=0,int target=0,bool qualified=false){
         lastPan=pan;panStep={};
         tossing=heavyReady=heavyFinalToss=completedHeavy=false;lastEffort=lastHeavyMove=-100;resetStroke();
         resetRibbon();
@@ -350,7 +351,7 @@ struct Motion {
             pull={};pullTime=pullSampleTime=0;
         }
     }
-    void season(double time,int id=scallion){
+    void season(double time,int id=0){
         activity=time;
         if(id<0){if(!tossing)resetStroke();return;}
         bool left=isSeasoning(id);cat.key(time,left);

@@ -3,6 +3,8 @@
 #include <cstdlib>
 
 using namespace kitchen;
+static int food(std::string id){return plugins::content().local.at(plugins::content().find("core:ingredient/"+id));}
+const int egg=food("egg"),sausage=food("sausage"),scallion=food("scallion"),salt=food("salt"),soy=food("soy");
 
 bool grounded(const Grain& grain){
     return grain.phase==GrainPhase::resting || grain.phase==GrainPhase::settling;
@@ -104,7 +106,7 @@ void finishHeavyByHand(Motion& motion){
 }
 
 void checkHeavyFinish(){
-    Motion motion;Portions ingredients{};ingredients[sausage]=336;motion.restorePot(ingredients);
+    Motion motion;PortionBag ingredients{};ingredients[sausage]=336;motion.restorePot(ingredients);
     require(motion.pileTop()<motion.eyeLine && motion.isHeavy(),"Tall pile is not recognised above the eyes");
     for(int i=0;i<20;++i)advance(motion,{i%2?12.f:-12.f,0});
     require(motion.heavyTarget>=5.f/3 && motion.heavyTarget<=5,"Heavy duration exceeds the agreed range");
@@ -127,11 +129,11 @@ void checkHeavyFinish(){
 }
 
 void checkNormalFollow(){
-    for(int ingredient=0;ingredient<ingredientCount;++ingredient){
+    for(int ingredient=0;ingredient<ingredientCount();++ingredient){
         for(int amount:{1,8,24}){
             Motion riceOnly;
             Motion withFood=riceOnly;
-            Portions portions{};portions[ingredient]=amount;
+            PortionBag portions{};portions[ingredient]=amount;
             withFood.restorePot(portions);
             require(!withFood.isHeavy(),"Normal follow fixture is unexpectedly heavy");
             for(Vec move:{Vec{2,0},Vec{3,1},Vec{1,2},Vec{-2,-1},Vec{-3,0},Vec{},Vec{}}){
@@ -144,7 +146,7 @@ void checkNormalFollow(){
 
 void checkFreshAndCookedMotion(){
     Motion fresh;
-    Portions portions{};portions[egg]=16;portions[sausage]=8;
+    PortionBag portions{};portions[egg]=16;portions[sausage]=8;
     fresh.restorePot(portions,1);
     Motion cooked=fresh;
     for(auto& g:fresh.grains)g.fresh=true;
@@ -176,7 +178,7 @@ void checkFreshAndCookedMotion(){
 }
 
 void checkHeavyHeight(){
-    Motion low;Portions portions{};portions[sausage]=96;low.restorePot(portions);
+    Motion low;PortionBag portions{};portions[sausage]=96;low.restorePot(portions);
     require(low.pileTop()>low.eyeLine && !low.isHeavy(),"Ingredient count triggers heavy mode below the eyes");
     portions={};portions[salt]=10000;portions[soy]=10000;
     low.restorePot(portions);
@@ -202,7 +204,7 @@ void checkHeavyHeight(){
 }
 
 void checkHeavyTowerSway(){
-    Motion motion;Portions portions{};portions[sausage]=336;motion.restorePot(portions);
+    Motion motion;PortionBag portions{};portions[sausage]=336;motion.restorePot(portions);
     const float height=motion.pieces[335].grain.layer;
     float topSway=0,baseSway=0;
     for(int i=0;i<50;++i){
@@ -228,12 +230,12 @@ void checkHeavyTowerSway(){
 }
 
 void checkFlatPilesAndBoxing(){
-    Motion normal;Portions small{};small[egg]=16;normal.restorePot(small);
+    Motion normal;PortionBag small{};small[egg]=16;normal.restorePot(small);
     require(!normal.isHeavy(),"Flat normal pile fixture unexpectedly enters heavy mode");
     for(int i=0;i<16;++i)
         require(normal.pieces[i].grain.restOffset.y==0,"Fresh ingredients retain independent front/back offsets");
 
-    Motion motion;Portions portions{};portions[egg]=336;motion.restorePot(portions);
+    Motion motion;PortionBag portions{};portions[egg]=336;motion.restorePot(portions);
     auto checkPlane=[&](){
         float riceDepth=0;
         for(const auto& g:motion.grains){
@@ -262,7 +264,7 @@ void checkFlatPilesAndBoxing(){
 }
 
 void checkRibbonBending(){
-    Motion motion;Portions portions{};portions[egg]=336;motion.restorePot(portions);
+    Motion motion;PortionBag portions{};portions[egg]=336;motion.restorePot(portions);
     float curvature=0,travel=0;bool reversed=false;
     for(int frame=0;frame<150;++frame){
         advance(motion,{float(6*std::sin(frame*.19f)),0});
@@ -284,7 +286,7 @@ void checkRibbonBending(){
 
 void checkHeavyStapleContinuity(){
     for(int cooked:{0,1}){
-        Motion motion;Portions portions{};portions[egg]=16;portions[sausage]=8;motion.restorePot(portions,cooked);
+        Motion motion;PortionBag portions{};portions[egg]=16;portions[sausage]=8;motion.restorePot(portions,cooked);
         auto& top=motion.pieces[23].grain;top.z=240;
         std::array<Vec,grainCount> before{};
         for(int i=0;i<grainCount;++i)before[i]=motion.project(motion.grains[i]);
@@ -349,7 +351,7 @@ void checkGravityAfterRest(bool topping,Vec direction){
 
 void checkPileAfterGentleStir(){
     Motion motion;
-    Portions portions{};portions[egg]=16;portions[sausage]=8;
+    PortionBag portions{};portions[egg]=16;portions[sausage]=8;
     motion.restorePot(portions);
     for(int i=0;i<10;++i)advance(motion,{10,0},.04f);
     advance(motion,{-36,0},.025f);
@@ -377,7 +379,7 @@ void checkPileAfterGentleStir(){
 void checkFollowDuringFlight(bool withIngredients){
     Motion motion;
     if(withIngredients){
-        Portions portions{};portions[egg]=16;portions[sausage]=8;motion.restorePot(portions);
+        PortionBag portions{};portions[egg]=16;portions[sausage]=8;motion.restorePot(portions);
     }
     for(int i=0;i<10;++i)advance(motion,{10,0},.04f);
     advance(motion,{-36,0},.025f);

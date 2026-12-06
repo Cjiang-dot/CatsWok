@@ -54,21 +54,21 @@ static bool concurrentWriterBlocked(const player_files::Location& target, char* 
 int main(int argc, char** argv) {
 #ifndef _WIN32
     if (argc == 3 && std::string_view(argv[1]) == "--lock-probe")
-        return profileIsLocked({argv[2], {}}) ? 0 : 1;
+        return profileIsLocked({argv[2]}) ? 0 : 1;
 #endif
     if (argc != 2) return 2;
-    const fs::path root = fs::path(argv[1]) / "migration";
+    const fs::path root = fs::path(argv[1]) / "profiles";
     if (fs::exists(root)) return 2;
     const auto legacy = root / "CatKitchen";
     writeCoins(legacy / "save.txt", 4);
     writeCoins(legacy / "previews/v0.1.5/save.txt", 5);
     writeCoins(legacy / "previews/v0.1.6/save.txt", 6);
-    const player_files::Location target{root / "Saved Games/CatsWok", root};
+    const player_files::Location target{root / "Saved Games/CatsWok"};
     {
-        player_files::Profile isolated({root / "isolated", {}});
+        player_files::Profile isolated({root / "isolated"});
         require(isolated.save == root / "isolated/save.txt" && !fs::exists(isolated.save), "isolated profile imported player data");
         player_files::Profile profile(target);
-        require(profile.save == target.directory / "save.txt" && coinsAt(profile.save) == 6, "newest preview did not migrate");
+        require(profile.save == target.directory / "save.txt" && !fs::exists(profile.save), "new profile must start fresh");
         require(concurrentWriterBlocked(target, argv[0]), "another player instance acquired the active save");
         writeCoins(profile.save, 10);
     }
@@ -77,9 +77,9 @@ int main(int argc, char** argv) {
         player_files::Profile current(target);
         require(coinsAt(current.save) == 10 && coinsAt(legacy / "previews/v0.1.6/save.txt") == 6, "reopening changed an existing save");
     }
-    player_files::Profile upgraded({root / "Application Support/org.catswok.DesktopPet", root});
-    require(coinsAt(upgraded.save) == 9 && coinsAt(root / "CatsWok/save.txt") == 9, "previous release did not take precedence");
-    player_files::Profile xdg({root / "CatsWok", root});
+    player_files::Profile upgraded({root / "Application Support/org.catswok.DesktopPet"});
+    require(!fs::exists(upgraded.save) && coinsAt(root / "CatsWok/save.txt") == 9, "profile directories must stay independent");
+    player_files::Profile xdg({root / "CatsWok"});
     require(coinsAt(xdg.save) == 9, "existing XDG save changed");
     const auto blocked = root / "blocked" / "save.txt";
     writeCoins(blocked / "original", 11);

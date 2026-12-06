@@ -45,10 +45,10 @@ std::filesystem::path knownFolder(REFKNOWNFOLDERID id, DWORD flags) {
 
 player_files::Location saveLocation() {
     if (const auto* dir = _wgetenv(L"CATSWOK_DATA_DIR"); dir && *dir)
-        return {std::filesystem::absolute(dir), {}};
+        return {std::filesystem::absolute(dir)};
     auto games = knownFolder(FOLDERID_SavedGames, KF_FLAG_CREATE);
     if (games.empty()) throw std::runtime_error(msg::savedGamesUnavailable.utf8());
-    return {games / L"CatsWok", knownFolder(FOLDERID_LocalAppData, KF_FLAG_DONT_VERIFY)};
+    return {games / L"CatsWok"};
 }
 
 struct Surface {

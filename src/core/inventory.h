@@ -1,0 +1,68 @@
+#pragma once
+#include "food_catalog.h"
+
+struct EquippedSlots {
+    std::string character = "core:character/black-cat", hat, wok = "core:wok/iron", spatula = "core:spatula/steel";
+    std::string &at(plugins::Kind k) {
+        switch (k) {
+        case plugins::Kind::character:
+            return character;
+        case plugins::Kind::hat:
+            return hat;
+        case plugins::Kind::wok:
+            return wok;
+        case plugins::Kind::spatula:
+            return spatula;
+        default:
+            throw std::logic_error("invalid slot");
+        }
+    }
+};
+struct Inventory {
+    std::set<std::string> ownedIds, shownIds;
+    EquippedSlots equipped;
+    std::array<plugins::Handle, 4> resolved{};
+    std::vector<bool> owned, shown;
+    int wokTier = 1, spatulaTier = 1;
+    void bind() {
+        using namespace plugins;
+        auto &r = content();
+        owned.assign(r.entries.size(), false);
+        shown.assign(ingredientCount(), false);
+        wokTier = spatulaTier = 1;
+        for (auto &id : ownedIds)
+            if (auto h = r.find(id); h != invalid)
+                owned[h] = true;
+        for (Handle h = 0; h < r.entries.size(); ++h) {
+            auto &e = r[h];
+            if (e.free) {
+                owned[h] = true;
+                ownedIds.insert(e.id);
+            }
+            if (!owned[h] || !e.cosmeticSkinFor.empty())
+                continue;
+            if (e.kind == Kind::wok)
+                wokTier = std::max(wokTier, 1 + e.tier);
+            if (e.kind == Kind::spatula)
+                spatulaTier = std::max(spatulaTier, 1 + e.tier);
+        }
+        for (auto &id : shownIds)
+            if (auto h = r.find(id); h != invalid && owned[h] && r[h].kind == Kind::ingredient)
+                shown[r.local[h]] = true;
+        for (size_t i = 0; i < 4; ++i) {
+            auto k = Kind(i);
+            auto h = r.find(equipped.at(k));
+            resolved[i] = h != invalid && r[h].kind == k && owned[h] ? h : r.defaults[i];
+        }
+    }
+    plugins::Handle slot(plugins::Kind kind) const { return resolved.at(size_t(kind)); }
+    bool wearing(plugins::Handle h) const {
+        auto &r = plugins::content();
+        auto k = r[h].kind;
+        return k == plugins::Kind::ingredient ? shown[r.local[h]] : slot(k) == h;
+    }
+    void reset(plugins::Kind k) {
+        equipped.at(k) = EquippedSlots{}.at(k);
+        bind();
+    }
+};

@@ -45,7 +45,7 @@ int main(int argc, char** argv) {
     require(kitchen::applyTool(session, ToolAction::restart, 6., [] { return true; }) == ToolResult::applied,
             "confirmed reset");
     kitchen::Session restored(file);
-    require(restored.game.coins == 0 && restored.game.progress == 0 && restored.game.portions == Portions{},
+    require(restored.game.coins == 0 && restored.game.progress == 0 && restored.game.portions == PortionBag{},
             "reload reset game");
     std::puts(kitchen::debugTools ? "DEBUG player tools passed." : "Distribution player tools passed.");
 }

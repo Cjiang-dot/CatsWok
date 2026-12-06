@@ -56,7 +56,7 @@ bool Session::step(double now, const FrameInput& input) {
     if (!game.paused) {
         syncEquipment();
         motion.cat.idleSides = 0;
-        for (int id = 0; id < ingredientCount; ++id) {
+        for (int id = 0; id < ingredientCount(); ++id) {
             if (game.displayed(id)) motion.cat.idleSides |= isSeasoning(id) ? 1u : 2u;
         }
         if (input.gazeFromEyes) motion.cat.lookAt(input.gazeFromEyes->x, input.gazeFromEyes->y);

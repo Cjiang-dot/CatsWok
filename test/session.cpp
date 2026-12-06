@@ -17,6 +17,7 @@ int main(int argc, char** argv) {
     const auto file = std::filesystem::path(argv[1]) / "session.txt";
     if (std::filesystem::exists(file)) return 2;
     Session session(file);
+    int scallion=plugins::content().local.at(plugins::content().find("core:ingredient/scallion"));
     double now = 1.;
     session.startClock(now);
     session.season(now);
@@ -42,13 +43,17 @@ int main(int argc, char** argv) {
     check(restored.restart(now) && restored.game.coins == 0 && !restored.game.paused, "reset persisted game");
     check(Session(file).game.coins == 0, "reopen reset save");
 
-    std::ofstream(file) << "coins 231\ninput_gesture 468\npot 0 6\n";
-    Session legacy(file);
-    check(legacy.game.coins == 231 && legacy.game.portions[scallion] == 6 &&
-          legacy.game.controls.gesture == MouseGesture::uniform, "load legacy save");
-    check(legacy.motion.visible == legacy.game.portions, "restore in-progress pot");
+    restored.game.coins=231;
+    restored.game.portions[scallion]=6;
+    restored.game.controls.gesture=MouseGesture::uniform;
+    restored.game.dirty=true;
+    check(restored.game.save(), "save active pot");
+    Session reopened(file);
+    check(reopened.game.coins == 231 && reopened.game.portions[scallion] == 6 &&
+          reopened.game.controls.gesture == MouseGesture::uniform, "load reopened save");
+    check(reopened.motion.visible == reopened.game.portions, "restore in-progress pot");
 
-    legacy.game.file = file / "unwritable";
-    check(!legacy.restart(now) && legacy.game.coins == 231, "failed reset preserves progress");
+    reopened.game.file = file / "unwritable";
+    check(!reopened.restart(now) && reopened.game.coins == 231, "failed reset preserves progress");
     std::puts("Session input, landing, payout, persistence, pause and reset passed.");
 }

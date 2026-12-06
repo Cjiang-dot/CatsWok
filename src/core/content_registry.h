@@ -49,7 +49,7 @@ struct Entry {
     float strength = 0;
     std::set<std::string> tags;
     int region = -1, group = 2, stride = 1;
-    bool egg = false, vegetable = false, meat = false, scallion = false;
+    bool fine = false, egg = false, vegetable = false, meat = false, scallion = false;
     Base base = Base::rigid;
 };
 struct PackInfo {
@@ -69,6 +69,7 @@ struct Preference {
     bool enabled = true;
 };
 struct ContentRegistry {
+    std::shared_ptr<const character::Skin> baseRig;
     std::vector<PackInfo> packs;
     std::vector<Preference> preferences;
     std::filesystem::path directory;
@@ -92,6 +93,7 @@ struct ContentRegistry {
 };
 // Desktop hosts share one immutable snapshot. Reload happens between input events.
 const ContentRegistry &content();
+bool hasDirectory(const std::filesystem::path&);
 void install(std::shared_ptr<const ContentRegistry>);
 std::shared_ptr<const ContentRegistry> snapshot();
 } // namespace plugins

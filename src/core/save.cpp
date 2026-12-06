@@ -1,154 +1,229 @@
-#include "core/messages.h"
 #include "game.h"
+#include "plugin_loader.h"
 #include "save_file.h"
 #include <fstream>
-#include <sstream>
-#include <stdexcept>
-
-Game::Game(std::filesystem::path path, bool loadExisting):file(std::move(path)){
-    for(int i=0;i<recipeCount;++i)firstStaples[i]=recipeStaples(i);
-    std::ifstream input;if(loadExisting)input.open(file);const bool existing=input.is_open();
-    if(loadExisting && !existing && std::filesystem::exists(file))throw std::runtime_error(msg::saveUnreadable.utf8());
-    economyVersion=existing?0:3;codexVersion=existing?0:2;dirty=!existing;
-    std::string line;int heavyTiming=1;bool hasOwnedStaples=false;
-    while(std::getline(input,line)){
-        std::istringstream row(line);std::string key;std::int64_t value=0;
-        if(!(row>>key>>value))continue;
-        if(key=="preferred_slot")preferredSlot=value>=0 && value<taste::count?int(value):-1;
-        else if(key=="bias_chance")biasChance=biasRates[biasIndex(int(value))];
-        else if(key=="input_toss_mode")controls.toss=value==2?TossControl::both:(value==1?TossControl::keyboard:TossControl::mouse);
-        else if(key=="input_key_vk")controls.key.vk=value>0 && value<255?unsigned(value):0x20;
-        else if(key=="input_key_scan")controls.key.scan=unsigned(std::clamp<std::int64_t>(value,0,255));
-        else if(key=="input_key_flags")controls.key.flags=unsigned(value)&6;
-        else if(key=="input_mouse_add")controls.mouseAdd=unsigned(value)&7;
-        else if(key=="input_gesture"){
-            controls.gesture=value<500?MouseGesture::uniform:MouseGesture::slowFast;
-            dirty|=value!=0 && value!=1000;
-        }
-        else if(key=="codex_version")codexVersion=int(value);
-        else if(key=="focused_region")focusedRegion=value>=0 && value<5?int(value):-1;
-        else if(key=="region_page")regionPage=int(std::clamp<std::int64_t>(value,0,4));
-        else if(key=="claimed_region_rewards")claimedRegionRewards=unsigned(value)&31;
-        else if(key=="aroma_bank")aromaBank=int(std::clamp<std::int64_t>(value,0,INT_MAX));
-        else if(key=="last_slot")lastSlot=value>=0 && value<taste::count?int(value):-1;
-        else if(key=="region_entry" && value>=0 && value<taste::count){
-            const int id=int(value);std::int64_t n=0;unsigned staples=1;row>>n>>staples;
-            regionServings[id]=int(std::clamp<std::int64_t>(n,0,INT_MAX));regionStaples[id]=(staples&allStaples)?staples&allStaples:1;
-            for(auto& portion:regionFirst[id]){std::int64_t amount=0;if(!(row>>amount))break;portion=int(std::clamp<std::int64_t>(amount,0,INT_MAX));}
-        }else if(key=="economy_version")economyVersion=int(std::clamp<std::int64_t>(value,0,INT_MAX));
-        else if(key=="owned_staples"){
-            ownedStaples=0;hasOwnedStaples=true;
-            do{if(value>=0 && value<stapleCount)ownedStaples|=stapleBit(int(value));}while(row>>value);
-        }else if(key=="cosmetic_rewards")cosmeticRewards=unsigned(value)&allCosmeticRewards;
-        else if(key=="secret_spicy_unlocked")secretSpicyUnlocked=value==1;
-        else if(key=="secret_spicy_staples")firstSpicyStaples=unsigned(value)&allStaples;
-        else if(key=="secret_spicy_portions"){
-            for(auto& n:firstSpicyRecipe){std::int64_t amount=0;if(!(row>>amount))break;n=int(std::clamp<std::int64_t>(amount,0,INT_MAX));}
-        }else if(key=="progress")progress=int(std::clamp<std::int64_t>(value,0,batchSize));
-        else if(key=="coins")coins=std::max<std::int64_t>(0,value);
-        else if(key=="owned")owned=ItemMask(value);
-        else if(key=="equipped")equipped=ItemMask(value);
-        else if(key=="scale")scale=int(std::clamp<std::int64_t>(value,65,140));
-        else if(key=="x" && value>=INT_MIN && value<=INT_MAX)x=int(value);
-        else if(key=="y" && value>=INT_MIN && value<=INT_MAX)y=int(value);
-        else if(key=="paused")paused=value==1;
-        else if(key=="tosses")tosses=int(std::clamp<std::int64_t>(value,0,INT_MAX));
-        else if(key=="heavyWorked")heavyWorked=int(std::clamp<std::int64_t>(value,0,5000));
-        else if(key=="heavyTarget")heavyTarget=value?int(std::clamp<std::int64_t>(value,1000,5000)):0;
-        else if(key=="heavyTiming")heavyTiming=int(std::clamp<std::int64_t>(value,1,2));
-        else if(key=="heavyQualified")heavyQualified=value==1;
-        else if(key=="favorite")favorite=value>=0 && value<ingredientCount?int(value):-1;
-        else if(key=="blend")blend=int(std::clamp<std::int64_t>(value,0,90));
-        else if(key=="lastDish")lastDish=value>=0 && value<recipeCount?int(value):-1;
-        else if(key=="batchKind")batchKind=value>=0 && value<ingredientCount?int(value):-1;
-        else if(key=="remaining")remaining=int(std::clamp<std::int64_t>(value,0,3));
-        else if(key=="selectedStaples")selectedStaples=unsigned(value)&allStaples;
-        else if(key=="potStaples")potStaples=unsigned(value)&allStaples;
-        else if(key=="lastStaples")lastStaples=unsigned(value)&allStaples;
-        else if(key=="stapleMode")stapleMode=StapleMode(std::clamp<std::int64_t>(value,0,2));
-        else if(key=="stapleCursor")stapleCursor=int(std::clamp<std::int64_t>(value,0,stapleCount-1));
-        else if(key=="targetRecipe")targetRecipe=value>=0 && value<recipeCount?int(value):-1;
-        else if(key=="kitchenTab")kitchenTab=int(std::clamp<std::int64_t>(value,0,5));
-        else if(key=="entryStaples" && value>=0 && value<recipeCount){
-            unsigned mask=1;if(row>>mask)firstStaples[int(value)]=mask&allStaples;
-        }else if(key=="pot" || (key=="entry" && value>=0 && value<recipeCount)){
-            auto& amounts=key=="pot"?portions:firstRecipe[int(value)];
-            if(key=="entry"){int n=0;row>>n;servings[int(value)]=std::max(0,n);}
-            // Older saves have eight ingredients on each line. Missing
-            // columns stay zero; never read into the next save record.
-            for(auto& n:amounts){std::int64_t amount=0;if(!(row>>amount))break;n=int(std::clamp<std::int64_t>(amount,0,INT_MAX));}
-        }
-    }
-    if(input.bad())throw std::runtime_error(msg::saveReadIncomplete.utf8());
-    const int refund=((owned&2)?50:0)+((owned&4)?70:0)+((owned&retiredFrogHat)?80:0);
-    if(refund){coins=std::min(coins,std::numeric_limits<std::int64_t>::max()-refund)+refund;dirty=true;}
-    ItemMask valid=0;for(const auto& item:catalog)valid|=item.mask;
-    if(!(owned&ingredientBit(scallion)))equipped|=ingredientBit(scallion);
-    owned=(owned&valid)|ingredientBit(scallion);equipped&=owned;
-    if(!displayed(favorite))favorite=-1;
-    if(!selectedStaples)selectedStaples=1;if(!potStaples)potStaples=1;if(!lastStaples)lastStaples=1;
-    if(heavyTiming<2 && heavyTarget>0){
-        heavyWorked=std::min(5000,(heavyWorked*5+1)/3);heavyTarget=std::min(5000,(heavyTarget*5+1)/3);dirty=true;
-    }
-    heavyWorked=std::min(heavyWorked,heavyTarget);
-    if(existing && !hasOwnedStaples){
-        ownedStaples|=selectedStaples|potStaples;
-        if(lastDish>=0)ownedStaples|=lastStaples;
-        for(int i=0;i<recipeCount;++i)if(servings[i])ownedStaples|=firstStaples[i];
-        dirty=true;
-    }
-    if(economyVersion<3){economyVersion=3;dirty=true;}
-    if(existing && codexVersion<2)ownedStaples|=selectedStaples|potStaples;
-    ownedStaples=(ownedStaples&allStaples)|stapleBit(rice);
-    selectedStaples&=ownedStaples;if(!selectedStaples)selectedStaples=stapleBit(rice);
-    potStaples&=ownedStaples;if(!potStaples)potStaples=stapleBit(rice);
-    if(!firstSpicyStaples)firstSpicyStaples=stapleBit(rice);
-    unsigned earned=secretSpicyUnlocked?chiliHoodReward:0;
-    for(int i=0;i<recipeCount;++i)if(servings[i])earned|=recipeRewards[i].cosmetic;
-    if((cosmeticRewards|earned)!=cosmeticRewards){cosmeticRewards|=earned;dirty=true;}
-    if(codexVersion<2){
-        for(int old=0;old<recipeCount;++old)if(servings[old]){
-            const int id=taste::migration[old];
-            if(!regionServings[id]){regionFirst[id]=firstRecipe[old];regionStaples[id]=firstStaples[old];}
-            regionServings[id]=int(std::min<long long>(INT_MAX,1LL*regionServings[id]+servings[old]));
-        }
-        if(lastDish>=0)lastSlot=taste::migration[lastDish];
-        codexVersion=2;targetRecipe=-1;dirty=true;
-    }
-    for(int r=0;r<5;++r)if(claimedRegionRewards&(1u<<r))owned|=taste::gifts[r];
+namespace {
+using namespace plugins;
+using J = json_min::Value;
+using json_min::require;
+std::shared_ptr<const ContentRegistry> bindDirectory(const fs::path &file) {
+    auto dir = file.parent_path();
+    if (!hasDirectory(dir))
+        initialize(dir);
+    return snapshot();
 }
-
-bool Game::save(){
-    if(!dirty)return true;
-    std::ostringstream out;
-    out<<"format 4\neconomy_version "<<economyVersion<<"\nowned_staples";
-    for(int i=0;i<stapleCount;++i)if(ownsStaple(i))out<<' '<<i;
-    out<<"\ncosmetic_rewards "<<cosmeticRewards<<"\nsecret_spicy_unlocked "<<secretSpicyUnlocked
-       <<"\nsecret_spicy_staples "<<firstSpicyStaples<<"\nsecret_spicy_portions 0";
-    for(int n:firstSpicyRecipe)out<<' '<<n;
-    out<<"\nprogress "<<progress<<"\ncoins "<<coins<<"\nowned "<<owned<<"\nequipped "<<equipped
-       <<"\nscale "<<scale<<"\nx "<<x<<"\ny "<<y<<"\npaused "<<paused
-       <<"\nheavyWorked "<<heavyWorked<<"\nheavyTarget "<<heavyTarget<<"\nheavyTiming 2\nheavyQualified "<<heavyQualified
-       <<"\ntosses "<<tosses<<"\nfavorite "<<favorite<<"\nblend "<<blend<<"\nlastDish "<<lastDish
-       <<"\nbatchKind "<<batchKind<<"\nremaining "<<remaining
-       <<"\nselectedStaples "<<selectedStaples<<"\npotStaples "<<potStaples<<"\nlastStaples "<<lastStaples
-       <<"\nstapleMode "<<int(stapleMode)<<"\nstapleCursor "<<stapleCursor
-       <<"\ntargetRecipe "<<targetRecipe<<"\nkitchenTab "<<kitchenTab<<"\npot 0";
-    for(int n:portions)out<<' '<<n;out<<'\n';
-    for(int i=0;i<recipeCount;++i)if(servings[i]){
-        out<<"entry "<<i<<' '<<servings[i];for(int n:firstRecipe[i])out<<' '<<n;
-        out<<"\nentryStaples "<<i<<' '<<firstStaples[i]<<'\n';
+std::string stable(const J &v, bool optional = false) {
+    auto id = v.str();
+    require((optional && id.empty()) || validId(id), "invalid content ID");
+    return id;
+}
+J ids(const std::set<std::string> &set) {
+    J::Array out;
+    for (auto &id : set)
+        out.emplace_back(id);
+    return out;
+}
+std::set<std::string> ids(const J &v) {
+    std::set<std::string> out;
+    for (auto &x : v.list())
+        out.insert(stable(x));
+    return out;
+}
+int local(const std::string &id, Kind k) {
+    auto &r = content();
+    auto h = r.find(id);
+    return h != invalid && r[h].kind == k ? r.local[h] : -1;
+}
+J bag(const PortionBag &p) {
+    J out = J::Object{};
+    for (auto &[id, n] : p.missing)
+        out[id] = n;
+    for (int i = 0; i < ingredientCount(); ++i)
+        if (p[i])
+            out[ingredient(i).id] = p[i];
+    return out;
+}
+PortionBag bag(const J &v) {
+    PortionBag p;
+    for (auto &[id, x] : v.object()) {
+        require(validId(id), "bad portion ID");
+        int i = local(id, Kind::ingredient), n = int(x.integer(0, INT_MAX));
+        if (i < 0)
+            p.missing[id] = n;
+        else
+            p[i] = n;
     }
-    out<<"codex_version 2\nfocused_region "<<focusedRegion<<"\nregion_page "<<regionPage
-       <<"\nclaimed_region_rewards "<<claimedRegionRewards<<"\naroma_bank "<<aromaBank<<"\nlast_slot "<<lastSlot<<'\n';
-    out<<"input_toss_mode "<<int(controls.toss)<<"\ninput_key_vk "<<controls.key.vk<<"\ninput_key_scan "<<controls.key.scan
-       <<"\ninput_key_flags "<<controls.key.flags<<"\ninput_mouse_add "<<controls.mouseAdd<<"\ninput_gesture "<<(controls.gesture==MouseGesture::uniform?0:1000)<<'\n';
-    out<<"preferred_slot "<<preferredSlot<<"\nbias_chance "<<biasChance<<'\n';
-    for(int i=0;i<taste::count;++i)if(regionServings[i]){
-        out<<"region_entry "<<i<<' '<<regionServings[i]<<' '<<regionStaples[i];
-        for(int n:regionFirst[i])out<<' '<<n;out<<'\n';
+    return p;
+}
+J bases(const Staples &b) {
+    auto saved = b.missing;
+    if (!b.fallback)
+        for (int i : b.items)
+            saved.insert(staple(i).id);
+    return ids(saved);
+}
+Staples bases(const J &v) {
+    Staples b;
+    b.items.clear();
+    for (auto &id : ids(v)) {
+        int i = local(id, Kind::staple);
+        if (i < 0)
+            b.missing.insert(id);
+        else
+            b.items.push_back(i);
     }
-    if(!out || !player_files::writeAtomic(file,out.str()))return false;
-    dirty=false;
+    std::sort(b.items.begin(), b.items.end());
+    if (b.items.empty()) {
+        b.fallback = !b.missing.empty();
+        b.items.push_back(local("core:staple/rice", Kind::staple));
+    }
+    return b;
+}
+int readIndex(const J &j, Kind k, std::string &missing) {
+    auto id = stable(j, true);
+    int i = local(id, k);
+    if (i < 0)
+        missing = id;
+    return i;
+}
+void backup(const fs::path &file) {
+    auto target = file.parent_path() / "save.legacy.bak";
+    for (int i = 1; fs::exists(target); ++i)
+        target = file.parent_path() / ("save.legacy." + std::to_string(i) + ".bak");
+    fs::rename(file, target);
+}
+} // namespace
+Game::Game(fs::path path, bool loadExisting) : registry(bindDirectory(path)), file(std::move(path)) {
+    inventory.shownIds.insert("core:ingredient/scallion");
+    inventory.bind();
+    dirty = true;
+    if (!loadExisting || !fs::exists(file))
+        return;
+    if (!fs::is_regular_file(file) || fs::file_size(file) > 32 * zip_reader::MiB)
+        throw std::runtime_error(msg::invalidSaveFile.utf8());
+    std::ifstream in(file, std::ios::binary);
+    if (!in)
+        throw std::runtime_error(msg::saveUnreadable.utf8());
+    std::string data{std::istreambuf_iterator<char>(in), {}};
+    in.close();
+    auto first = data.find_first_not_of(" \t\r\n");
+    if (first == data.npos || data[first] != '{') {
+        backup(file);
+        if (!save())
+            throw std::runtime_error(msg::invalidSaveFile.utf8());
+        return;
+    }
+    auto v = json_min::parse(data, true);
+    if (v.at("format").integer() != 5) {
+        backup(file);
+        if (!save())
+            throw std::runtime_error(msg::invalidSaveFile.utf8());
+        return;
+    }
+    auto number = [&](const char *k, int lo = 0, int hi = INT_MAX) { return int(v.at(k).integer(lo, hi)); };
+    inventory.ownedIds = ids(v.at("owned"));
+    inventory.shownIds = ids(v.at("shown"));
+    for (int i = 0; i < 4; ++i)
+        inventory.equipped.at(Kind(i)) = stable(v.at("equipped").at(kinds[i]), true);
+    inventory.bind();
+    coins = v.at("coins").integer(0);
+    progress = number("progress", 0, batchSize);
+    scale = number("scale", 65, 140);
+    x = number("x", INT_MIN);
+    y = number("y", INT_MIN);
+    paused = v.boolean("paused");
+    heavyTarget = number("heavyTarget");
+    heavyWorked = number("heavyWorked");
+    heavyQualified = v.boolean("heavyQualified");
+    tosses = number("tosses");
+    blend = number("blend", 0, 90);
+    favorite = readIndex(v.at("favorite"), Kind::ingredient, missingFavorite);
+    batchKind = readIndex(v.at("batch"), Kind::ingredient, missingBatch);
+    remaining = number("remaining");
+    portions = bag(v.at("pot"));
+    lastPortions = bag(v.at("lastPot"));
+    selectedStaples = bases(v.at("selected"));
+    potStaples = bases(v.at("bases"));
+    lastStaples = bases(v.at("lastBases"));
+    stapleCursor = std::max(0, readIndex(v.at("cursor"), Kind::staple, missingCursor));
+    stapleMode = StapleMode(number("mode", 0, 2));
+    kitchenTab = number("tab", 0, 5);
+    trayPage = number("trayPage");
+    focusedRegion = number("region", -1, 4);
+    regionPage = number("page", 0, 4);
+    lastSlot = number("lastSlot", -1, taste::count - 1);
+    preferredSlot = number("preferred", -1, taste::count - 1);
+    biasChance = biasRates[biasIndex(number("bias"))];
+    claimedRegionRewards = unsigned(number("claimed", 0, 31));
+    aromaBank = number("aroma");
+    controls.toss = TossControl(number("tossMode", 0, 2));
+    controls.key = {unsigned(number("vk", 0, 65535)), unsigned(number("scan", 0, 65535)),
+                    unsigned(number("flags", 0, 65535))};
+    controls.mouseAdd = unsigned(number("mouse", 0, 7));
+    controls.gesture = MouseGesture(number("gesture", 0, 1));
+    for (auto &record : v.at("dishes").list(0, taste::count)) {
+        int i = int(record.at("slot").integer(0, taste::count - 1));
+        regionServings[i] = int(record.at("count").integer(1, INT_MAX));
+        regionFirst[i] = bag(record.at("pot"));
+        regionStaples[i] = bases(record.at("bases"));
+    }
+    dirty = false;
+}
+bool Game::save() {
+    if (!dirty)
+        return true;
+    J v;
+    v["format"] = 5;
+    v["owned"] = ids(inventory.ownedIds);
+    v["shown"] = ids(inventory.shownIds);
+    for (int i = 0; i < 4; ++i)
+        v["equipped"][std::string(kinds[i])] = inventory.equipped.at(Kind(i));
+    v["coins"] = coins;
+    v["progress"] = progress;
+    v["scale"] = scale;
+    v["x"] = x;
+    v["y"] = y;
+    v["paused"] = paused;
+    v["heavyTarget"] = heavyTarget;
+    v["heavyWorked"] = heavyWorked;
+    v["heavyQualified"] = heavyQualified;
+    v["tosses"] = tosses;
+    v["blend"] = blend;
+    v["favorite"] = favorite < 0 ? missingFavorite : ingredient(favorite).id;
+    v["batch"] = batchKind < 0 ? missingBatch : ingredient(batchKind).id;
+    v["remaining"] = remaining;
+    v["pot"] = bag(portions);
+    v["lastPot"] = bag(lastPortions);
+    v["selected"] = bases(selectedStaples);
+    v["bases"] = bases(potStaples);
+    v["lastBases"] = bases(lastStaples);
+    v["cursor"] = missingCursor.empty() ? staple(stapleCursor % stapleCount()).id : missingCursor;
+    v["mode"] = int(stapleMode);
+    v["tab"] = kitchenTab;
+    v["trayPage"] = trayPage;
+    v["region"] = focusedRegion;
+    v["page"] = regionPage;
+    v["lastSlot"] = lastSlot;
+    v["preferred"] = preferredSlot;
+    v["bias"] = biasChance;
+    v["claimed"] = int(claimedRegionRewards);
+    v["aroma"] = aromaBank;
+    v["tossMode"] = int(controls.toss);
+    v["vk"] = int(controls.key.vk);
+    v["scan"] = int(controls.key.scan);
+    v["flags"] = int(controls.key.flags);
+    v["mouse"] = int(controls.mouseAdd);
+    v["gesture"] = int(controls.gesture);
+    J::Array records;
+    for (int i = 0; i < taste::count; ++i)
+        if (regionServings[i])
+            records.emplace_back(J::Object{{"slot", i},
+                                           {"count", regionServings[i]},
+                                           {"pot", bag(regionFirst[i])},
+                                           {"bases", bases(regionStaples[i])}});
+    v["dishes"] = std::move(records);
+    if (!player_files::writeAtomic(file, v.dump(true) + "\n"))
+        return false;
+    dirty = false;
     return true;
 }

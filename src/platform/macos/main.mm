@@ -15,12 +15,12 @@ static double now() { return NSProcessInfo.processInfo.systemUptime; }
 
 static player_files::Location saveLocation() {
     if (const char* dir = std::getenv("CATSWOK_DATA_DIR"); dir && *dir)
-        return {std::filesystem::absolute(dir), {}};
+        return {std::filesystem::absolute(dir)};
     NSURL* support=[NSFileManager.defaultManager URLForDirectory:NSApplicationSupportDirectory
         inDomain:NSUserDomainMask appropriateForURL:nil create:NO error:nullptr];
     if (!support.fileSystemRepresentation) throw std::runtime_error(msg::applicationSupportUnavailable.utf8());
     std::filesystem::path root(support.fileSystemRepresentation);
-    return {root / "org.catswok.DesktopPet", root};
+    return {root / "org.catswok.DesktopPet"};
 }
 
 static unsigned binding(CGKeyCode key) {

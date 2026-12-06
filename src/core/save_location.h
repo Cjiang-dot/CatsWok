@@ -8,8 +8,6 @@ namespace player_files {
 
 struct Location {
     std::filesystem::path directory;
-    // Previous user-data root. An empty root selects an isolated profile.
-    std::filesystem::path previousData;
 };
 
 struct InUse : std::runtime_error {
@@ -26,7 +24,7 @@ private:
     std::intptr_t handle;
 };
 
-// Keep both editions from writing the same profile during migration or play.
+// Keep both editions from writing the same profile during play.
 class Profile {
     DirectoryLock lock;
 public:
