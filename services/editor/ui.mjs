@@ -101,8 +101,16 @@ export function input(value, change, min, max, step = "any") {
             node.value = value;
             return;
         }
-        try { change(node.type === "checkbox" ? node.checked : node.type === "number" ? node.valueAsNumber : node.value); }
-        catch (e) { report(e); }
+        const next = node.type === "checkbox" ? node.checked : node.type === "number" ? node.valueAsNumber : node.value;
+        try {
+            change(next);
+            value = next;
+            if ($("dialog").open) $("dialogError").textContent = "";
+        } catch (e) {
+            if (node.type === "checkbox") node.checked = value;
+            else node.value = value;
+            report(e);
+        }
     };
     return node;
 }
@@ -119,6 +127,7 @@ export function select(options, value, change) {
 export function dialog(title, ...children) {
     $("dialogTitle").textContent = title;
     $("dialogBody").replaceChildren(...children);
+    $("dialogError").textContent = "";
     if (!$("dialog").open) $("dialog").showModal();
 }
 export function status(text, error = false) {
@@ -126,7 +135,10 @@ export function status(text, error = false) {
     $("status").classList.toggle("error",error);
 }
 export function report(error) {
-    if (error?.name !== "AbortError") status(t.error+" · "+(error?.message ?? String(error)),true);
+    if (error?.name === "AbortError") return;
+    const message = t.error+" · "+(error?.message ?? String(error));
+    if ($("dialog").open) $("dialogError").textContent = message;
+    else status(message,true);
 }
 export function initialize() {
     document.title = "CatsWok · " + t.studio;

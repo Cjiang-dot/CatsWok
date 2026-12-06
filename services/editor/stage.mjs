@@ -125,16 +125,9 @@ export class Stage {
             button.onclick = () => changeAngle([...session.project.monitors[i]]);
             $("views").append(button);
         }
-        const pad = $("pad");
-        const update = e => {
-            const [x,y] = local(e,pad);
-            const axis = (value,size) => clamp(2*(value-12)/(size-24)-1,-1,1);
-            changeAngle([axis(x,pad.clientWidth),axis(y,pad.clientHeight)],e.type === "pointerdown");
-        };
-        pad.onpointerdown = e => { pad.setPointerCapture(e.pointerId); update(e); };
-        pad.onpointermove = e => { if (pad.hasPointerCapture(e.pointerId)) update(e); };
+        this.wirePad($("pad"));
         let resizeFrame = 0;
-        const observer = new ResizeObserver(() => {
+        const resized = () => {
             if (resizeFrame) return;
             resizeFrame = requestAnimationFrame(() => {
                 resizeFrame = 0;
@@ -142,8 +135,48 @@ export class Stage {
                 this.draw();
                 this.thumbnails();
             });
-        });
-        for (const node of [$("stage"),$("views"),pad]) observer.observe(node);
+        };
+        if (window.ResizeObserver) {
+            const observer = new ResizeObserver(resized);
+            for (const node of [$("stage"),$("views"),$("pad")]) observer.observe(node);
+        } else window.addEventListener("resize",resized);
+    }
+
+    wirePad(pad) {
+        let pointer = null, origin, pending, raf = 0;
+        const angle = e => {
+            const [x,y] = local(e,pad);
+            const axis = (value,size) => clamp(2*(value-12)/(size-24)-1,-1,1);
+            return [axis(x,pad.clientWidth),axis(y,pad.clientHeight)];
+        };
+        pad.onpointerdown = e => {
+            if (pointer !== null || !this.s.project) return;
+            pointer = e.pointerId;
+            origin = this.s.angle;
+            pad.setPointerCapture(pointer);
+            this.changeAngle(angle(e),true,true);
+        };
+        pad.onpointermove = e => {
+            if (pointer !== e.pointerId) return;
+            pending = e;
+            if (!raf) raf = requestAnimationFrame(() => {
+                raf = 0;
+                this.changeAngle(angle(pending),false,true);
+            });
+        };
+        // One pad gesture writes one key and one undo entry, including the final position.
+        pad.onpointerup = pad.onpointercancel = pad.onlostpointercapture = e => {
+            if (pointer !== e.pointerId) return;
+            pointer = null;
+            cancelAnimationFrame(raf);
+            raf = 0;
+            if (e.type === "pointerup") this.changeAngle(angle(e),false);
+            else {
+                this.s.angle = origin;
+                this.s.springs.jump();
+                this.s.refresh(false);
+            }
+        };
     }
 
     thumbnails() {
@@ -246,7 +279,10 @@ export class Stage {
         const mobile = new Set(s.project.bones.filter(b => b.physics && !b.physics.anchored).map(b => b.id));
         const parts = s.project.parts.filter(p => p.boneWeights.some(row => row.some(w => mobile.has(w.bone))));
         if (!parts.length || !this.canvas.clientWidth) return;
-        const b = bounds(parts.flatMap(p => this.scene.get(p.id).nodes));
+        const b = bounds(parts.flatMap(p => {
+            const {left,top,right,bottom} = this.scene.get(p.id).box;
+            return [[left,top],[right,bottom]];
+        }));
         const available = .55*Math.min(this.canvas.clientWidth,this.canvas.clientHeight)/Math.max(1,b.width,b.height);
         s.zoom = clamp(available*s.zoom/this.scale,.25,6);
         s.pan = [0,0];

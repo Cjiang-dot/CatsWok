@@ -42,7 +42,7 @@ function eased(c, x) {
 export function sample(keys, time) {
     const i = keys.findIndex(k => k.time > time + 1e-8);
     if (i === 0 || !keys.length) return null;
-    if (i < 0) return keys.at(-1);
+    if (i < 0) return keys[keys.length-1];
     const a = keys[i-1], b = keys[i];
     if (!a.curve) return a;
     const t = eased(a.curve,(time-a.time)/(b.time-a.time));
@@ -132,9 +132,10 @@ function phase(id) {
 }
 
 export const demoDuration = 7.5;
+export const turnAngle = seconds => [Math.sin(seconds*.78),Math.sin(seconds*1.11)*.9];
 export function demoAngle(seconds) {
     if (seconds <= 0 || seconds >= 4) return [0,0];
-    return [Math.sin(seconds*.78),Math.sin(seconds*1.11)*.9];
+    return turnAngle(seconds);
 }
 
 export class Springs {

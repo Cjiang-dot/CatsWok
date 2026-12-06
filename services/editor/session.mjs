@@ -76,7 +76,7 @@ export class Session {
         if (!multi) this.selected.clear();
         if (multi && this.selected.has(id) && this.selected.size > 1) this.selected.delete(id);
         else this.selected.add(id);
-        this.partId = this.selected.has(id) ? id : [...this.selected].at(-1);
+        this.partId = this.selected.has(id) ? id : [...this.selected][this.selected.size-1];
         this.nodes.clear();
     }
 

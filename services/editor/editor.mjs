@@ -5,7 +5,7 @@ import {Stage} from "./stage.mjs";
 import {initLibrary, openLibrary, openFile, pick, save, exportPng} from "./files.mjs";
 import {showLayers, wireAppearance, layerActions} from "./layers.mjs";
 import {showRig, showTimeline, updateTime, putFrame} from "./animation.mjs";
-import {atTime, demoAngle, demoDuration} from "./motion.mjs";
+import {atTime, demoAngle, demoDuration, turnAngle} from "./motion.mjs";
 import {clamp, gridIndex} from "./geometry.mjs";
 import {GROUP} from "./project.mjs";
 
@@ -37,7 +37,7 @@ function setTool(tool) {
     s.refresh(false);
 }
 
-function changeAngle(angle, jumped = true) {
+function changeAngle(angle, jumped = true, preview = false) {
     s.playing = "";
     if (s.activeClip && !s.autoKey && !atTime(s.trackKeys("views"),s.time)) {
         status(t.needKey,true);
@@ -46,6 +46,7 @@ function changeAngle(angle, jumped = true) {
     }
     s.angle = angle;
     if (jumped) s.springs.jump();
+    if (preview) return stage.draw();
     if (s.activeClip) s.edit(() => putFrame(s,"views"));
     else s.refresh(false);
 }
@@ -55,6 +56,8 @@ function togglePlayback(mode) {
     s.playing = s.playing === mode ? "" : mode;
     s.springs.jump();
     if (s.playing === "demo") {
+        if (s.activeClip) s.mode = "base";
+        panel("center");
         s.sway = true;
         s.angle = [0,0];
         s.springs.reset();
@@ -151,7 +154,7 @@ document.addEventListener("click",e => {
     if (tab) { s.tab = tab; refresh(); }
 });
 
-wireAppearance(s);
+wireAppearance(s,() => {stage.draw(); stage.thumbnails();});
 $("showCat").onchange = e => {s.showCat = e.target.checked; refresh();};
 $("skin").onchange = e => s.edit(() => {s.project.skin = +e.target.value;});
 $("sway").onchange = e => {s.sway = e.target.checked; s.springs.reset(); refresh(false);};
@@ -226,7 +229,7 @@ function tick(now) {
         s.seek(time);
         updateTime(s);
     } else if (s.playing === "turn") {
-        s.angle = [Math.sin(elapsed*1.3)*.97,Math.sin(elapsed*1.9)*.82];
+        s.angle = turnAngle(elapsed);
     } else if (s.playing === "demo") {
         jumped = elapsed >= 4 && (s.angle[0] !== 0 || s.angle[1] !== 0);
         s.angle = demoAngle(elapsed);

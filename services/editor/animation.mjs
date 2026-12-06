@@ -1,9 +1,9 @@
 import {t} from "./messages.mjs";
-import {$, button, dialog, el, field, input, row, select, status, tip} from "./ui.mjs";
+import {$, button, dialog, el, field, input, report, row, select, status, tip} from "./ui.mjs";
 import {clamp, zero} from "./geometry.mjs";
-import {blankClip, defaultPhysics, GROUP} from "./project.mjs";
+import {blankClip, clone, defaultPhysics, GROUP, newId} from "./project.mjs";
 import {frame, pose} from "./pose.mjs";
-import {atTime, autoWeights, curve, evaluateBones, inverse, neutral, normalized, putKey, sample, transform} from "./motion.mjs";
+import {atTime, autoWeights, curve, evaluateBones, inverse, neutral, normalized, putKey, sample, trackKeys, transform} from "./motion.mjs";
 
 function pair(a,b) {
     const node = el("div","two");
@@ -14,7 +14,7 @@ function pair(a,b) {
 function createBone(s) {
     const parent = s.bone;
     const bone = {
-        id:crypto.randomUUID(), name:t.bone+" "+(s.project.bones.length+1), parent:parent?.id ?? "",
+        id:newId(), name:t.bone+" "+(s.project.bones.length+1), parent:parent?.id ?? "",
         position:parent ? [parent.length,0] : [...s.project.asset.center], rotation:0, length:32, physics:defaultPhysics()
     };
     s.project.bones.push(bone);
@@ -123,7 +123,7 @@ export function putFrame(s,type,changes = {}) {
         data = {translation:[...v.translation],rotation:v.rotation,scale:[...v.scale],curve:easing};
     }
     if (type === "layers") data = s.view().states.get(s.partId);
-    if (type === "deforms") data = {offsets:structuredClone(values?.offsets ?? s.part.nodes.map(zero)),curve:easing};
+    if (type === "deforms") data = {offsets:clone(values?.offsets ?? s.part.nodes.map(zero)),curve:easing};
     putKey(keys,s.time,{...data,...changes});
     s.track = type;
 }
@@ -156,20 +156,23 @@ export function showRig(s) {
 }
 
 function clipSettings(s) {
-    const c = s.clip;
+    const id = s.clipId;
+    const current = () => s.project.animations.find(clip => clip.id === id);
+    const c = current();
     const change = (key,value) => s.edit(() => {
+        const clip = current();
         if (key === "duration") {
-            const ratio = value/c.duration;
-            const tracks = [c.views,...[...c.bones,...c.layers,...c.deforms].map(track => track.keys)];
+            const ratio = value/clip.duration;
+            const tracks = [clip.views,...[...clip.bones,...clip.layers,...clip.deforms].map(track => track.keys)];
             for (const keys of tracks) for (const k of keys) k.time = Math.min(value,k.time*ratio);
             s.time = Math.min(value,s.time*ratio);
         }
-        c[key] = value;
+        clip[key] = value;
     });
     const remove = button(t.deleteClip,() => {
         $("dialog").close();
         s.edit(() => {
-            s.project.animations.splice(s.project.animations.indexOf(c),1);
+            s.project.animations = s.project.animations.filter(clip => clip.id !== id);
             s.clipId = s.project.animations[0]?.id;
             s.seek(0);
         });
@@ -181,33 +184,95 @@ function clipSettings(s) {
         field(t.loop,input(c.loop,v => change("loop",v))),remove,button(t.done,() => $("dialog").close()));
 }
 
-function keySettings(s,type,k) {
-    const keys = s.trackKeys(type);
-    const fields = [field(t.time,input(k.time,time => s.edit(() => {
-        if (keys.some(other => other !== k && Math.abs(other.time-time)<.0001)) throw Error(t.occupied);
-        k.time = time;
+function moveKey(s,keys,from,time) {
+    s.edit(() => {
+        const key = atTime(keys,from), occupied = atTime(keys,time);
+        if (!key || occupied && occupied !== key) throw Error(t.occupied);
+        key.time = time;
         keys.sort((a,b) => a.time-b.time);
+        s.springs.jump();
         s.seek(time);
-    }),0,s.clip.duration))];
+    });
+}
+
+function keySettings(s,type,time) {
+    // Undo and validation rollback replace the document. Resolve the live key on each edit.
+    const clipId = s.clipId, target = type === "bones" ? s.boneId : s.partId;
+    const keys = () => trackKeys(s.project.animations.find(c => c.id === clipId),type,target);
+    const current = () => atTime(keys(),time);
+    const k = current();
+    const fields = [field(t.time,input(time,next => {
+        moveKey(s,keys(),time,next);
+        time = next;
+    },0,s.clip.duration))];
     if (k.curve) {
         fields.push(field(t.interpolation,select([[0,t.linear],[1,t.hold],[2,t.bezier]],k.curve.type,v => {
-            s.edit(() => {k.curve.type = +v;});
-            keySettings(s,type,k);
+            s.edit(() => {current().curve.type = +v;});
+            keySettings(s,type,time);
         })));
-        if (k.curve.type === 2) for (const c of ["c1","c2"]) {
-            const edit = (i,v) => s.edit(() => {k.curve[c][i] = v;});
-            fields.push(pair(field(c+" X",input(k.curve[c][0],v => edit(0,v),0,1)),
-                field(c+" Y",input(k.curve[c][1],v => edit(1,v),-2,3))));
+        if (k.curve.type === 2) {
+            const set = (name,i,v) => s.edit(() => {current().curve[name][i] = v;});
+            const x1 = input(k.curve.c1[0],v => {set("c1",0,v); x2.min = v;},0,k.curve.c2[0]);
+            const x2 = input(k.curve.c2[0],v => {set("c2",0,v); x1.max = v;},k.curve.c1[0],1);
+            for (const [name,x] of [["c1",x1],["c2",x2]]) {
+                fields.push(pair(field(name+" X",x),field(name+" Y",input(k.curve[name][1],v => set(name,1,v),-2,3))));
+            }
         }
     } else {
-        fields.push(field(t.visible,input(k.visible,v => s.edit(() => {k.visible = v;}))),
-            field(t.order,input(k.order,v => s.edit(() => {k.order = v;}),-10000,10000,1)));
+        fields.push(field(t.visible,input(k.visible,v => s.edit(() => {current().visible = v;}))),
+            field(t.order,input(k.order,v => s.edit(() => {current().order = v;}),-10000,10000,1)));
     }
     fields.push(button(t.deleteKey,() => {
         $("dialog").close();
-        s.edit(() => {keys.splice(keys.indexOf(k),1); s.seek(s.time);});
+        s.edit(() => {
+            const track = keys();
+            const index = track.indexOf(current());
+            if (index >= 0) track.splice(index,1);
+            s.seek(s.time);
+        });
     },"trash"),button(t.done,() => $("dialog").close()));
     dialog(t.key, ...fields);
+}
+
+function draggableKey(node,rail,s,type,time) {
+    let start = null, moved = false;
+    const targetTime = x => {
+        const rect = rail.getBoundingClientRect();
+        const seconds = (x-rect.left)/rect.width*s.clip.duration;
+        return clamp(Math.round(seconds*s.clip.fps)/s.clip.fps,0,s.clip.duration);
+    };
+    node.onpointerdown = e => {
+        if (e.button !== 0) return;
+        s.playing = "";
+        start = e.clientX;
+        moved = false;
+        node.setPointerCapture(e.pointerId);
+    };
+    node.onpointermove = e => {
+        if (start === null || !node.hasPointerCapture(e.pointerId)) return;
+        if (!moved && Math.abs(e.clientX-start)<3) return;
+        moved = true;
+        const next = targetTime(e.clientX);
+        node.style.left = 100*next/s.clip.duration+"%";
+        node.title = next.toFixed(3)+" s";
+    };
+    node.onpointercancel = node.onlostpointercapture = () => {
+        if (start === null) return;
+        start = null;
+        node.style.left = 100*time/s.clip.duration+"%";
+        node.title = node.getAttribute("aria-label");
+    };
+    node.onpointerup = e => {
+        if (start === null) return;
+        moved ||= Math.abs(e.clientX-start)>=3;
+        start = null;
+        if (!moved) return;
+        try { moveKey(s,s.trackKeys(type),time,targetTime(e.clientX)); }
+        catch (error) { report(error); }
+    };
+    node.addEventListener("click",e => {
+        if (moved && e.detail) e.stopImmediatePropagation();
+    },true);
 }
 
 export function updateTime(s) {
@@ -232,6 +297,7 @@ export function showTimeline(s,redraw) {
     const choose = select(s.project.animations.map(c => [c.id,c.name]),s.clipId,id => {
         s.playing = "";
         s.clipId = id;
+        s.springs.jump();
         s.seek(0);
         s.refresh();
     });
@@ -266,9 +332,10 @@ export function showTimeline(s,redraw) {
                 s.track = type;
                 seek(k.time);
                 s.refresh();
-                keySettings(s,type,k);
+                keySettings(s,type,k.time);
             },"",true);
             key.style.left = 100*k.time/s.clip.duration+"%";
+            draggableKey(key,rail,s,type,k.time);
             rail.append(key);
         }
         rail.onclick = e => {
