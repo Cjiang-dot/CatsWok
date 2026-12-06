@@ -17,7 +17,7 @@ export async function plugins(page) {
     await q("#pack-url").fill("javascript:bad");
     // Use the dialog's actual button to exercise localized native validation.
     await q("#pack-submit").click();
-    await page.waitForFunction(() => document.querySelector("#dialogError").textContent.includes("ASCII"));
+    await page.waitForFunction(() => document.querySelector("#dialogError").textContent.includes("https://"));
     await q("#pack-url").fill("https://example.org/art");
     await q("#pack-id").fill("wardrobe");
     const first = await take(() => q("#pack-submit").click());

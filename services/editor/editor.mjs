@@ -15,10 +15,19 @@ const s = new Session();
 const stage = new Stage(s,changeAngle);
 const control = action => document.querySelector('[data-act="'+action+'"]');
 const shortcuts = () => [
-    ["V / R / S",t.transforms],["A / C",t.topology],["Del",t.removePoint],["O",t.soft],
+    ["V / B / R / S",t.transforms],["A / C",t.topology],["Del",t.removePoint],["O",t.soft],
     ["Shift",t.multi],["Space",t.pan],["F",t.fit],["M",t.mesh],["Ctrl / ⌘ G",t.group],
     ["Ctrl / ⌘ Z",t.undo],["Ctrl / ⌘ Shift Z",t.redo],["Ctrl / ⌘ O",t.open],["Ctrl / ⌘ S",t.save]
 ];
+
+const backdropKey = "catswok_editor_backdrop";
+function setBackdrop(name, persist = false) {
+    const valid = ["checker","paper","dark"].includes(name) ? name : "checker";
+    $("stage").dataset.backdrop = valid;
+    for (const b of all(".backdrops button")) reflect(b,b.dataset.backdrop === valid);
+    if (persist) { try { localStorage.setItem(backdropKey,valid); } catch {} }
+}
+try { setBackdrop(localStorage.getItem(backdropKey) || "checker"); } catch { setBackdrop("checker"); }
 
 window.addEventListener("error",e => report(e.error ?? new EditorError("loadFailed")),true);
 window.addEventListener("unhandledrejection",e => report(e.reason));
@@ -88,6 +97,7 @@ const actions = {
         },nine ? "grid" : "export"))),
     fit:() => {s.fit(); stage.draw();},
     plus:() => stage.zoom(1.25), minus:() => stage.zoom(.8),
+    soft:() => {s.soft = !s.soft; s.refresh(false); status(() => t.soft+" · "+(s.soft ? t.on : t.off));},
     mesh:() => {s.mesh = !s.mesh; s.refresh(false);},
     home:() => changeAngle([0,0]),
     play:() => togglePlayback("turn"),
@@ -116,6 +126,8 @@ function refresh(previews = true) {
     $("rig").hidden = s.tab !== "rig";
     $("showCat").checked = s.showCat;
     $("skin").hidden = s.project.asset.vector;
+    if ($("skinRow")) $("skinRow").hidden = s.project.asset.vector;
+    $("skin").disabled = !s.showCat;
     $("skin").value = s.project.skin;
     $("showCat").parentElement.hidden = s.project.asset.vector && !s.project.parts.some(p => p.id === "preview_cat");
     $("sway").checked = s.sway;
@@ -131,6 +143,7 @@ function refresh(previews = true) {
     control("duplicate").disabled ||= s.part.role === GROUP;
     control("removePoint").disabled ||= !s.nodes.size;
     control("ungroup").disabled ||= s.part.role !== GROUP && !s.part.parent;
+    reflect(control("soft"),s.soft);
     reflect(control("mesh"),s.mesh);
     showLayers(s);
     showRig(s);
@@ -160,11 +173,12 @@ window.addEventListener("languagechange",() => {
 document.addEventListener("click",e => {
     const b = e.target.closest("button");
     if (!b || b.disabled || !s.project) return;
-    const {act,mode,tool,tab,panel:target} = b.dataset;
+    const {act,mode,tool,tab,panel:target,backdrop} = b.dataset;
     if (act) {
         try { Promise.resolve(actions[act]()).catch(report); }
         catch (e) { report(e); }
     }
+    if (backdrop) setBackdrop(backdrop,true);
     if (target) panel(target);
     if (tool) setTool(tool);
     if (mode) {
@@ -174,6 +188,7 @@ document.addEventListener("click",e => {
             s.tab = "rig";
             s.seek(s.time);
         } else s.tab = "monitor";
+        status(mode === "base" ? "modeBaseHint" : mode === "view" ? "modeViewHint" : "modeAnimHint");
         refresh();
     }
     if (tab) { s.tab = tab; refresh(); }
@@ -222,11 +237,11 @@ window.addEventListener("keydown",e => {
         return;
     }
     if (e.altKey) return;
-    const tool = {v:"move",r:"rotate",s:"scale",a:"addPoint",c:"connect"}[key];
+    const tool = {v:"move",b:"box",r:"rotate",s:"scale",a:"addPoint",c:"connect"}[key];
     if (tool) setTool(tool);
     if (key === "f") actions.fit();
     if (key === "m") actions.mesh();
-    if (key === "o") {s.soft = !s.soft; stage.draw(); status(() => t.soft+" · "+(s.soft ? t.on : t.off));}
+    if (key === "o") actions.soft();
     if (key === "delete" || key === "backspace") {e.preventDefault(); control("removePoint").click();}
     if (key === "escape") {s.nodes.clear(); s.playing = ""; s.springs.jump(); refresh(false);}
     if (key === " ") {e.preventDefault(); if (!e.repeat) stage.setSpace(true);}

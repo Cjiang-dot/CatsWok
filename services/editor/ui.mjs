@@ -37,7 +37,9 @@ const paths = {
     unlocked:"M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0m-4 8v2",
     right:"m9 5 7 7-7 7", expanded:"m5 9 7 7 7-7",
     keyboard:"M2 5h20v14H2zM5 9h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1M8 15h8",
-    bone:"m4 16 12-12 5-1-1 5L8 20l-5 1zM7 14l3 3"
+    bone:"m4 16 12-12 5-1-1 5L8 20l-5 1zM7 14l3 3",
+    settings:"M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm7.4-2.5.1-1-.1-1 2.1-1.6-2-3.4-2.5 1-1.7-1-.4-2.6h-4l-.4 2.6-1.7 1-2.5-1-2 3.4 2.1 1.6-.1 1 .1 1-2.1 1.6 2 3.4 2.5-1 1.7 1 .4 2.6h4l.4-2.6 1.7-1 2.5 1 2-3.4z",
+    soft:"M12 12m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M12 12m-6.5 0a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0M12 2v1.5M12 20.5V22M2 12h1.5M20.5 12H22"
 };
 
 export const $ = id => document.getElementById(id);
@@ -147,7 +149,7 @@ function numberError(node) {
 }
 export function report(error) {
     if (error?.name === "AbortError") return;
-    const message = () => errors.error+" · "+errorText(errors,error);
+    const message = () => errorText(errors,error);
     if ($("dialog").open) $("dialogError").textContent = message();
     else {
         status(message);

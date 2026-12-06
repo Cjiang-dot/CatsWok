@@ -1,10 +1,32 @@
 import {t} from "./language.mjs";
-import {$, button, dialog, el, field, row, status} from "./ui.mjs";
+import {$, button, dialog, el, field, report, row, status} from "./ui.mjs";
 import {EditorError, asError} from "./errors.mjs";
 import {parseProject, serialize} from "./project.mjs";
 
 const binary = "application/octet-stream";
+const creatorKey = "catswok_editor_creator";
 export const packType = {description:"CatsWok",accept:{[binary]:[".catplugins"]}};
+
+const licenses = [
+    ["CC-BY-NC-4.0","licenseCcByNc","licenseCcByNcDesc"],
+    ["CC-BY-4.0","licenseCcBy","licenseCcByDesc"],
+    ["CC-BY-ND-4.0","licenseCcByNd","licenseCcByNdDesc"],
+    ["CC0-1.0","licenseCc0","licenseCc0Desc"],
+    ["MIT","licenseMit","licenseMitDesc"],
+    ["All-Rights-Reserved","licenseAllRights","licenseAllRightsDesc"]
+];
+
+function savedCreator() {
+    try { return JSON.parse(localStorage.getItem(creatorKey) || "{}"); }
+    catch { return {}; }
+}
+function rememberCreator({author,url,license}) {
+    try { localStorage.setItem(creatorKey,JSON.stringify({author,url,license})); }
+    catch {}
+}
+function toSlug(text) {
+    return text.toLowerCase().replace(/[^a-z0-9-]+/g,"-").replace(/^-+|-+$/g,"").slice(0,48);
+}
 
 export function download(blob,name) {
     const a = document.createElement("a");
@@ -57,14 +79,30 @@ function defaults(s) {
     const p = s.project;
     const key = p.asset.category+"/"+p.name;
     const meta = s.labels?.[key] ?? {};
-    const slug = p.name.toLowerCase().replace(/[^a-z0-9-]+/g,"-").replace(/^-+|-+$/g,"").slice(0,48) || "my-cat";
+    const creator = savedCreator();
+    const slug = toSlug(p.name) || "my-cat";
     const kind = meta.kind || (p.parts.some(x => x.id==="skin") ? "character" : "hat");
-    return {id:slug,asset:slug,version:"1.0.0",license:"MIT",author:"",url:"",kind,
+    return {id:slug,asset:slug,version:"1.0.0",license:creator.license || "CC-BY-NC-4.0",
+        author:creator.author || "",url:creator.url || "",kind,
         zh:p.name,en:p.name,descZh:"",descEn:"",armMode:"builtin-ik",layerSplit:"auto-preview",...meta};
 }
 
-async function write(s,fields,base,as) {
+function normalizeFields(raw) {
+    const out = {...raw};
+    for (const key of ["id","asset","version","author","url","license"]) out[key] = (out[key] ?? "").trim();
+    if (out.url && !/^[a-z][a-z0-9+.-]*:/i.test(out.url) && out.url.includes(".")) out.url = "https://" + out.url;
+    const zh = (out.zh ?? "").trim(), en = (out.en ?? "").trim();
+    out.zh = zh || en;
+    out.en = en || zh;
+    const descZh = (out.descZh ?? "").trim(), descEn = (out.descEn ?? "").trim();
+    out.descZh = descZh || descEn;
+    out.descEn = descEn || descZh;
+    return out;
+}
+
+async function write(s,rawFields,base,as) {
     if (s.saving) return;
+    const fields = normalizeFields(rawFields);
     const request = s.request, text = serialize(s.project);
     const filename = fields.id+".catplugins";
     let handle = as ? null : base?.handle;
@@ -95,6 +133,7 @@ async function write(s,fields,base,as) {
         } else download(blob,filename);
         if (request!==s.request) return;
         fields.version = result.version;
+        rememberCreator(fields);
         s.pack = {archive:result.archive,handle,fields};
         s.title = handle?.name ?? filename;
         s.saved = text;
@@ -110,32 +149,113 @@ export function save(s,as) {
     if (s.pack && !as) return write(s,{...s.pack.fields},s.pack,false);
     let base = s.pack;
     const fields = {...(base?.fields ?? defaults(s))};
-    const grid = el("div","pack-grid");
     const controls = {};
-    function add(key,label,options) {
+    let idTouched = !!base, assetTouched = !!base;
+
+    function section(title) {
+        const box = el("div","pack-section");
+        box.append(el("h3","",title));
+        const grid = el("div","pack-grid");
+        box.append(grid);
+        return {box,grid};
+    }
+
+    function add(grid,key,label,options,placeholder = "") {
         const input = controls[key] = el(options ? "select" : "input");
         if (options) for (const [value,name] of Object.entries(options)) input.add(new Option(name,value));
         input.id = "pack-"+key;
         input.value = fields[key] ?? "";
-        input.oninput = () => { fields[key]=input.value; update(); };
+        if (placeholder) input.placeholder = placeholder;
+        input.oninput = () => {
+            fields[key] = input.value;
+            if (key === "id") idTouched = true;
+            if (key === "asset") assetTouched = true;
+            if (key === "en" && !base) {
+                const slug = toSlug(input.value);
+                if (slug) {
+                    if (!idTouched) controls.id.value = fields.id = slug;
+                    if (!assetTouched) controls.asset.value = fields.asset = slug;
+                }
+            }
+            update();
+        };
         grid.append(field(label,input));
+        return input;
     }
-    add("id",t.packId);
-    add("version",t.packVersion);
-    add("author",t.authorName);
-    add("url",t.authorUrl);
-    add("license",t.packLicense);
-    add("asset",t.assetId);
-    add("kind",t.packKind,{character:t.packCharacter,hat:t.packHat,wok:t.packWok,spatula:t.packSpatula});
-    add("armMode",t.armMode,{"builtin-ik":t.ikArms,"mesh-arms":t.meshArms});
-    add("layerSplit",t.layerSplit,{"auto-preview":t.autoSplit,"front-only":t.frontOnly,"back-only":t.backOnly,groups:t.groupSplit});
-    add("zh",t.nameZh); add("en",t.nameEn); add("descZh",t.descZh); add("descEn",t.descEn);
+
+    const work = section(t.packSectionWork);
+    add(work.grid,"kind",t.packKind,{hat:t.packHat,character:t.packCharacter,wok:t.packWok,spatula:t.packSpatula});
+    add(work.grid,"armMode",t.armMode,{"builtin-ik":t.ikArms,"mesh-arms":t.meshArms});
+    add(work.grid,"layerSplit",t.layerSplit,{"auto-preview":t.autoSplit,"front-only":t.frontOnly,"back-only":t.backOnly,groups:t.groupSplit});
+    add(work.grid,"zh",t.nameZh);
+    add(work.grid,"en",t.nameEn,null,t.packNameEnPlaceholder);
+    add(work.grid,"descZh",t.descZh,null,t.packDescPlaceholder);
+    add(work.grid,"descEn",t.descEn,null,t.packDescPlaceholder);
+
+    const creator = section(t.packSectionCreator);
+    add(creator.grid,"author",t.authorName,null,t.packAuthorPlaceholder);
+    add(creator.grid,"url",t.authorUrl,null,t.packUrlPlaceholder);
+
+    const licenseSelect = el("select");
+    licenseSelect.id = "pack-license-preset";
+    for (const [code,labelKey] of licenses) licenseSelect.add(new Option(t[labelKey],code));
+    licenseSelect.add(new Option(t.licenseCustom,"__custom__"));
+
+    const licenseCustom = controls.license = el("input");
+    licenseCustom.id = "pack-license";
+    licenseCustom.placeholder = t.licenseCustomPlaceholder;
+    const licenseDesc = el("p","license-note");
+
+    function syncLicense(value) {
+        const match = licenses.find(([code]) => code === value);
+        if (match) {
+            licenseSelect.value = match[0];
+            licenseCustom.hidden = true;
+            licenseCustom.value = match[0];
+            licenseDesc.textContent = t[match[2]];
+        } else {
+            licenseSelect.value = "__custom__";
+            licenseCustom.hidden = false;
+            licenseCustom.value = value ?? "";
+            licenseDesc.textContent = t.licenseCustomDesc;
+        }
+    }
+    licenseSelect.onchange = () => {
+        if (licenseSelect.value === "__custom__") {
+            licenseCustom.hidden = false;
+            if (licenses.some(([code]) => code === fields.license)) {
+                licenseCustom.value = fields.license = "";
+            }
+            licenseDesc.textContent = t.licenseCustomDesc;
+            licenseCustom.focus();
+        } else {
+            fields.license = licenseSelect.value;
+            syncLicense(fields.license);
+        }
+    };
+    licenseCustom.oninput = () => { fields.license = licenseCustom.value; };
+    syncLicense(fields.license);
+
+    const licenseField = field(t.packLicense,licenseSelect);
+    licenseField.classList.add("span-2");
+    licenseField.append(licenseCustom,licenseDesc);
+    creator.grid.append(licenseField);
+
+    const ids = section(t.packSectionIds);
+    ids.box.classList.add("pack-ids");
+    ids.grid.classList.add("three");
+    add(ids.grid,"id",t.packId);
+    add(ids.grid,"asset",t.assetId);
+    add(ids.grid,"version",t.packVersion);
+
     function update() {
         controls.armMode.parentElement.hidden = fields.kind!=="character";
         controls.layerSplit.parentElement.hidden = fields.kind!=="hat";
     }
     update();
-    const attached = el("small","",base ? base.fields.id+" "+base.fields.version : "");
+
+    const attached = el("small","pack-attached",base ? t.packAttached+" · "+base.fields.id+" "+base.fields.version : "");
+    attached.hidden = !base;
     const attach = button(t.packAttach,() => {
         const picker = el("input");
         picker.type = "file";picker.accept = ".catplugins";
@@ -144,13 +264,21 @@ export function save(s,as) {
                 const archive = await encode(picker.files[0]);
                 const {meta} = await api("open",{archive});
                 base = {archive,fields:meta};
-                for (const [key,value] of Object.entries(meta)) controls[key].value=fields[key]=value;
+                idTouched = true;
+                for (const [key,value] of Object.entries(meta)) {
+                    fields[key] = value;
+                    if (key === "license") syncLicense(value);
+                    else if (controls[key]) controls[key].value = value;
+                }
                 attached.textContent = t.packAttached+" · "+meta.id+" "+meta.version;
-            } catch (error) { const {report}=await import("./ui.mjs"); report(asError(error,"badPack")); }
+                attached.hidden = false;
+            } catch (error) { report(asError(error,"badPack")); }
         };
         picker.click();
     });
     const submit = button(t.savePack,() => write(s,{...fields},base,as),"save");
     submit.id = "pack-submit";submit.classList.add("primary");
-    dialog(t.packSettings,grid,el("small","pack-hint",t.packHint),attached,row(attach,submit));
+    const footer = row(attach,submit);
+    footer.classList.add("pack-footer");
+    dialog(t.packSettings,work.box,creator.box,ids.box,attached,footer);
 }

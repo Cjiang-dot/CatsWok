@@ -1,7 +1,6 @@
 """Stable catalog IDs shared by browser diagnostics and HTTP error responses."""
 
 ERROR_IDS = {
-    "error": "68cddbe5-144c-535c-b008-c24ab665289d",
     "needKey": "b167c9b7-4f2f-506d-ae13-5c782dd4f8ed",
     "occupied": "64da94a2-2984-5a7d-a962-090e8006027e",
     "locked": "1c61bee0-904b-57b3-a988-43a803338f24",
