@@ -20,6 +20,7 @@ constexpr wchar_t toolsClass[] = L"CatsWok.PlayerTools";
 constexpr UINT trayMessage = WM_APP + 1;
 constexpr UINT shopId = 201, pauseId = 202, passthroughId = 203, resetId = 204, quitId = 205;
 constexpr UINT licenseId = 206, newGameId = 207, scaleId = 400;
+constexpr UINT obsModeId = 410, obsCopyId = 413;
 constexpr UINT toolsRestartId = kitchen::debugTools ? 501 : 504;
 constexpr UINT toolsCoinsId = 502, toolsDescriptionId = 503;
 constexpr UINT_PTR kitchenScrollTimer=2;
@@ -53,14 +54,11 @@ player_files::Location saveLocation() {
 
 struct Surface {
     art::SceneLayout scene;
-    HDC dc = CreateCompatibleDC(nullptr);
+    HDC dc = nullptr;
     HBITMAP bitmap = nullptr;
     HGDIOBJ previous = nullptr;
     void* pixels = nullptr;
     SIZE size{};
-    art::NoodleVisuals noodles;
-    art::PetWindowLayout windowLayout;
-
     ~Surface() {
         clear();
         if (dc) DeleteDC(dc);
@@ -84,6 +82,7 @@ struct Surface {
         info.bmiHeader.biPlanes = 1;
         info.bmiHeader.biBitCount = 32;
         info.bmiHeader.biCompression = BI_RGB;
+        if (!dc) dc = CreateCompatibleDC(nullptr);
         if (!dc) return false;
         bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &pixels, nullptr, 0);
         if (!bitmap) return false;
@@ -95,7 +94,7 @@ struct Surface {
     art::PetViewport viewport() const {
         return {scene, float(size.cx), float(size.cy)};
     }
-    void draw(const Game& game, const art::Motion& motion,int hovered=-1) {
+    void draw(const Game& game,const art::Motion& motion,art::NoodleVisuals& noodles,int hovered=-1) {
         Gdiplus::Bitmap image(size.cx, size.cy, size.cx * 4, PixelFormat32bppPARGB,
             static_cast<BYTE*>(pixels));
         Gdiplus::Graphics graphics(&image);
@@ -153,6 +152,11 @@ struct App {
     HINSTANCE instance;
     kitchen::Session session;
     Surface surface;
+    Surface obsSurface;
+    art::NoodleVisuals noodles;
+    art::PetWindowLayout windowLayout;
+    art::ObsViewport obsViewport;
+    bool sceneReady = false;
     HWND pet = nullptr, shop = nullptr, toolsWindow = nullptr;
     HWND ingredientSearch=nullptr;
     WNDPROC originalSearchProc=nullptr;
@@ -223,9 +227,10 @@ struct App {
             MessageBoxW(owner,desktop::tools::saveError,desktop::tools::title,MB_OK|MB_ICONERROR);
         if(result!=kitchen::ToolResult::applied)return;
         if(action==kitchen::ToolAction::restart) {
-            surface.noodles={};pressed.clear();mouseHeld.clear();havePointer=false;dragging=false;
+            noodles={};pressed.clear();mouseHeld.clear();havePointer=false;dragging=false;
             stopKitchenScroll();kitchenScroll.jump(0);
             if(passThrough)togglePassThrough();
+            setObsMode(session.game.obsMode);
             place(true);
         }
         updateShop();updateTools();
@@ -338,7 +343,9 @@ struct App {
         POINT current{};
         const bool sampled = GetCursorPos(&current) != FALSE;
         if (sampled) {
-            input.gazeFromEyes = surface.viewport().gaze(float(current.x)-session.game.x, float(current.y)-session.game.y);
+            const art::PetViewport viewport{surface.scene,float(surface.scene.width*session.game.scale/100),
+                                                        float(surface.scene.height*session.game.scale/100)};
+            input.gazeFromEyes = viewport.gaze(float(current.x)-session.game.x,float(current.y)-session.game.y);
             if (havePointer && !dragging && !mouseMotionBlocked(current))
                 input.pointerDelta = {float(current.x-pointer.x),float(current.y-pointer.y)};
         }
@@ -350,19 +357,30 @@ struct App {
         pointer = current;
         havePointer = sampled;
         render();
+        if (session.obs.hasClients()) {
+            const auto viewport=obsViewport.update(session.game);
+            obsSurface.scene=viewport.scene;
+            if(obsSurface.resize(int(viewport.width),int(viewport.height))){
+                obsSurface.draw(session.game,session.motion,noodles);
+                session.obs.publishPremultipliedBGRA(static_cast<const std::uint8_t*>(obsSurface.pixels),
+                    obsSurface.size.cx,obsSurface.size.cy,obsSurface.size.cx*4);
+            }
+        }
     }
 
     void syncScene(){
-        const auto next=surface.windowLayout.update(session.game,session.motion);
-        if(surface.bitmap && (next.offsetX!=surface.scene.offsetX || next.offsetY!=surface.scene.offsetY) && session.game.x!=INT_MIN){
+        const auto next=windowLayout.update(session.game,session.motion);
+        if(sceneReady && (next.offsetX!=surface.scene.offsetX || next.offsetY!=surface.scene.offsetY) && session.game.x!=INT_MIN){
             const int shift=int(std::lround((surface.scene.offsetX-next.offsetX)*session.game.scale/100.f));
             const int dy=int(std::lround((surface.scene.offsetY-next.offsetY)*session.game.scale/100.f));
             session.setWindowPosition(session.game.x+shift,session.game.y+dy);
         }
         surface.scene=next;
+        sceneReady=true;
     }
     void render() {
         syncScene();
+        if (session.game.obsMode == kitchen::ObsMode::only) return;
         int width=surface.scene.width*session.game.scale/100;
         int height=surface.scene.height*session.game.scale/100;
         if (!surface.resize(width, height)) return;
@@ -371,7 +389,7 @@ struct App {
             hovered=surface.viewport().ingredientAt(session.game,float(pointer.x)-session.game.x,float(pointer.y)-session.game.y);
             if(hovered>=0 && WindowFromPoint(pointer)!=pet)hovered=-1;
         }
-        surface.draw(session.game, session.motion,hovered);
+        surface.draw(session.game,session.motion,noodles,hovered);
         POINT position{session.game.x, session.game.y}, origin{};
         BLENDFUNCTION blend{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
         UpdateLayeredWindow(pet, nullptr, &position, &surface.size, surface.dc, &origin, 0, &blend, ULW_ALPHA);
@@ -468,6 +486,58 @@ struct App {
         SetWindowLongPtrW(pet, GWL_EXSTYLE, passThrough ? style | WS_EX_TRANSPARENT : style & ~WS_EX_TRANSPARENT);
     }
 
+    void setObsMode(kitchen::ObsMode mode) {
+        const bool ready=session.setObsMode(mode,trayReady);
+        if (session.game.obsMode==kitchen::ObsMode::only) {
+            ShowWindow(pet,SW_HIDE);
+        } else if (!IsWindowVisible(pet)) {
+            render();
+            ShowWindow(pet,SW_SHOWNOACTIVATE);
+        }
+        if (session.game.obsMode==kitchen::ObsMode::off) obsSurface.clear();
+        controls.cancelInput();
+        havePointer=false;
+        dragging=false;
+        if (!ready) MessageBoxW(pet,msg::obsStartFailed,appName,MB_OK|MB_ICONERROR);
+    }
+
+    void copyObsUrl() const {
+        const auto url=session.obs.url();
+        if (url.empty()) return;
+        const std::wstring value(url.begin(),url.end());
+        const auto size=(value.size()+1)*sizeof(wchar_t);
+        auto data=GlobalAlloc(GMEM_MOVEABLE,size);
+        if (!data) return;
+        if (auto buffer=GlobalLock(data)) {
+            std::memcpy(buffer,value.c_str(),size);
+            GlobalUnlock(data);
+            if (OpenClipboard(pet)) {
+                if (EmptyClipboard() && SetClipboardData(CF_UNICODETEXT,data)) data=nullptr;
+                CloseClipboard();
+            }
+        }
+        if (data) GlobalFree(data);
+    }
+
+    void addObsMenu(HMENU root) const {
+        const auto submenu=CreatePopupMenu();
+        if (!submenu) return;
+        for (int i=0;i<int(std::size(msg::obsModes));++i) {
+            const bool unavailable=i==int(kitchen::ObsMode::only) && !trayReady;
+            AppendMenuW(submenu,MF_STRING|(unavailable?MF_GRAYED:0),obsModeId+i,msg::obsModes[i].wide());
+        }
+        CheckMenuRadioItem(submenu,obsModeId,obsCopyId-1,obsModeId+int(session.game.obsMode),MF_BYCOMMAND);
+        AppendMenuW(submenu,MF_SEPARATOR,0,nullptr);
+        const auto url=session.obs.url();
+        AppendMenuW(submenu,MF_STRING|(url.empty()?MF_GRAYED:0),obsCopyId,msg::obsCopyUrl.wide());
+        if (!url.empty()) {
+            const auto label=msg::obsUrlLabel.format(std::wstring(url.begin(),url.end()));
+            AppendMenuW(submenu,MF_STRING|MF_GRAYED,0,label.c_str());
+        }
+        if (!AppendMenuW(root,MF_POPUP,reinterpret_cast<UINT_PTR>(submenu),msg::obsStream.wide()))
+            DestroyMenu(submenu);
+    }
+
     void menu() {
         HMENU root = CreatePopupMenu(), sizes = CreatePopupMenu();
         if (!root || !sizes) {
@@ -485,6 +555,7 @@ struct App {
         AppendMenuW(root, MF_STRING | (passThrough ? MF_CHECKED : 0) | (!trayReady ? MF_GRAYED : 0),
             passthroughId, msg::letAllClicksPassThrough.wide());
         AppendMenuW(root, MF_POPUP, reinterpret_cast<UINT_PTR>(sizes), msg::scale.wide());
+        addObsMenu(root);
         AppendMenuW(root, MF_STRING, resetId, msg::moveToBottomRight.wide());
         AppendMenuW(root, MF_STRING, newGameId, msg::startOver.wide());
         AppendMenuW(root, MF_STRING, licenseId, msg::openSourceLicenses.wide());
@@ -513,6 +584,8 @@ struct App {
         }
         else if (command == newGameId) performTool(kitchen::ToolAction::restart);
         else if (command == passthroughId) togglePassThrough();
+        else if (command >= obsModeId && command < obsCopyId) setObsMode(kitchen::ObsMode(command-obsModeId));
+        else if (command == obsCopyId) copyObsUrl();
         else if (command == quitId) DestroyWindow(pet);
         else if (command == resetId || (command >= scaleId && command < scaleId + std::size(windowScales))) {
             if (command != resetId) {
@@ -717,6 +790,8 @@ LRESULT CALLBACK petProc(HWND window, UINT msg, WPARAM param, LPARAM data) {
     if (!app) return DefWindowProcW(window, msg, param, data);
     if (msg == app->taskbarCreated) {
         app->addTray();
+        if (!app->trayReady && app->session.game.obsMode==kitchen::ObsMode::only)
+            app->setObsMode(kitchen::ObsMode::both);
         return 0;
     }
     switch (msg) {
@@ -780,7 +855,11 @@ LRESULT CALLBACK petProc(HWND window, UINT msg, WPARAM param, LPARAM data) {
 }
 
 int run(HINSTANCE instance) {
-    SetProcessDPIAware();
+    using SetDpiContext=BOOL(WINAPI*)(HANDLE);
+    const auto setDpiContext=reinterpret_cast<SetDpiContext>(
+        GetProcAddress(GetModuleHandleW(L"user32.dll"),"SetProcessDpiAwarenessContext"));
+    if (!setDpiContext || !setDpiContext(reinterpret_cast<HANDLE>(INT_PTR(-4))))
+        SetProcessDPIAware();
     WNDCLASSW type{};
     type.hInstance = instance;
     type.hCursor = LoadCursorW(nullptr, IDC_ARROW);
@@ -803,8 +882,8 @@ int run(HINSTANCE instance) {
 
     app.session.motion.activity = seconds();
     app.place();
-    ShowWindow(app.pet, SW_SHOWNOACTIVATE);
     app.addTray();
+    app.setObsMode(app.session.game.obsMode);
     RAWINPUTDEVICE input[]={{0x01,0x06,RIDEV_INPUTSINK|RIDEV_DEVNOTIFY,app.pet},{0x01,0x02,RIDEV_INPUTSINK|RIDEV_DEVNOTIFY,app.pet}};
     app.rawReady=RegisterRawInputDevices(input,2,sizeof(RAWINPUTDEVICE))!=FALSE;
     if(!app.rawReady)app.rawReady=RegisterRawInputDevices(input,1,sizeof(RAWINPUTDEVICE))!=FALSE;

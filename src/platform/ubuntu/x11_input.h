@@ -47,16 +47,16 @@ public:
         }
     }
 
-    bool pointer(GtkWidget* pet, int& rootX, int& rootY, int& x, int& y) const {
-        auto* window = gtk_widget_get_window(pet);
-        if (!connection || !window) return false;
+    bool pointer(GtkWidget* pet, int originX, int originY, int& rootX, int& rootY, int& x, int& y) const {
+        if (!connection) return false;
         auto* seat = gdk_display_get_default_seat(gtk_widget_get_display(pet));
         auto* pointer = seat ? gdk_seat_get_pointer(seat) : nullptr;
         if (!pointer) return false;
         // GTK reports both the pointer and the window origin in logical pixels.
-        int originX, originY;
         gdk_device_get_position(pointer, nullptr, &rootX, &rootY);
-        gdk_window_get_origin(window, &originX, &originY);
+        if (gtk_widget_get_mapped(pet))
+            gdk_window_get_origin(gtk_widget_get_window(pet), &originX, &originY);
+        if (originX == INT_MIN || originY == INT_MIN) return false;
         x = rootX - originX;
         y = rootY - originY;
         return true;

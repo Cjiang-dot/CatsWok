@@ -69,19 +69,32 @@ struct App {
     X11Input input{gdk_display_get_default()};
     art::NoodleVisuals noodles;
     art::PetWindowLayout windowLayout;
+    art::ObsViewport obsViewport;
+    std::unique_ptr<cairo_surface_t,decltype(&cairo_surface_destroy)> obsSurface{nullptr,cairo_surface_destroy};
     art::SceneLayout scene=art::sceneLayout(session.game);
     GtkWidget *pet=nullptr, *canvas=nullptr, *shop=nullptr, *page=nullptr, *search=nullptr, *menu=nullptr;
     GtkWidget *toolsWindow=nullptr, *toolsDescription=nullptr;
-    guint timer=0;
+    GtkWidget* obsControl=nullptr;
+    GtkStatusIcon* tray=nullptr;
+    guint timer=0,restoreObsTimer=0;
     int pixelWidth=0, pixelHeight=0;
     bool menuOpen=false, modalOpen=false, havePointer=false, inCanvas=false, dragging=false;
     double lastX=0, lastY=0, localX=0, localY=0;
     kitchen::Vec delta{};
     std::set<std::pair<int,unsigned>> pressed;
 
+    ~App() {
+        if(restoreObsTimer)g_source_remove(restoreObsTimer);
+        if(tray){
+            g_signal_handlers_disconnect_by_data(tray,this);
+            g_object_unref(tray);
+        }
+    }
+
     int width() const { return gtk_widget_get_allocated_width(page); }
     int height() const { return gtk_widget_get_allocated_height(page); }
     art::PetViewport viewport() const {
+        if (!gtk_widget_get_mapped(pet)) return {scene,float(pixelWidth),float(pixelHeight)};
         return {scene, float(gtk_widget_get_allocated_width(canvas)), float(gtk_widget_get_allocated_height(canvas))};
     }
     bool shopVisible() const { return gtk_widget_get_visible(shop); }
@@ -94,7 +107,7 @@ struct App {
         if(focused(shop))return gtk_widget_has_focus(search)?desktop::Focus::textField:desktop::Focus::kitchen;
         return desktop::Focus::play;
     }
-    bool localFocus() const { return focused(pet) || focused(shop) || focused(toolsWindow); }
+    bool localFocus() const { return focused(pet) || focused(shop) || focused(toolsWindow) || focused(obsControl); }
     bool overWindow(GtkWidget* widget,int x,int y) const {
         if (!widget || !gtk_widget_get_mapped(widget)) return false;
         int u,v; gdk_window_get_origin(gtk_widget_get_window(widget),&u,&v);
@@ -133,8 +146,10 @@ struct App {
     }
     void tick() {
         int rootX=0,rootY=0,x=0,y=0;
-        const bool sampled=input.pointer(pet,rootX,rootY,x,y);
-        const bool overShop=sampled && (overWindow(shop,rootX,rootY) || overWindow(toolsWindow,rootX,rootY));
+        auto& game=session.game;
+        const bool sampled=input.pointer(pet,game.x,game.y,rootX,rootY,x,y);
+        const bool overShop=sampled && (overWindow(shop,rootX,rootY) || overWindow(toolsWindow,rootX,rootY) ||
+                                       overWindow(obsControl,rootX,rootY));
         input.poll([&](int device,unsigned raw,guint sym,bool down) {
             const unsigned code=binding(sym);
             const auto id=std::make_pair(device,raw);
@@ -158,14 +173,34 @@ struct App {
         const double t=seconds();
         if(session.step(t,frame) && shopVisible()) refresh();
         auto next=windowLayout.update(session.game,session.motion);
-        if((scene.offsetX!=next.offsetX || scene.offsetY!=next.offsetY) && session.game.x!=INT_MIN){
-            const float scale=session.game.scale/100.f;
-            gtk_window_move(GTK_WINDOW(pet),session.game.x+int(std::lround((scene.offsetX-next.offsetX)*scale)),
-                session.game.y+int(std::lround((scene.offsetY-next.offsetY)*scale)));
+        if((scene.offsetX!=next.offsetX || scene.offsetY!=next.offsetY) && game.x!=INT_MIN){
+            const float scale=game.scale/100.f;
+            const int left=game.x+int(std::lround((scene.offsetX-next.offsetX)*scale));
+            const int top=game.y+int(std::lround((scene.offsetY-next.offsetY)*scale));
+            if(game.obsMode==kitchen::ObsMode::only)session.setWindowPosition(left,top);
+            gtk_window_move(GTK_WINDOW(pet),left,top);
         }
         scene=next;
         resizePet();
-        gtk_widget_queue_draw(canvas);
+        if(gtk_widget_get_mapped(pet))gtk_widget_queue_draw(canvas);
+        if(session.obs.hasClients())renderObs();
+    }
+    void renderObs() {
+        const auto view=obsViewport.update(session.game);
+        const int w=int(view.width),h=int(view.height);
+        if(!obsSurface || w!=cairo_image_surface_get_width(obsSurface.get()) ||
+                          h!=cairo_image_surface_get_height(obsSurface.get()))
+            obsSurface.reset(cairo_image_surface_create(CAIRO_FORMAT_ARGB32,w,h));
+        auto* surface=obsSurface.get();
+        if(cairo_surface_status(surface)!=CAIRO_STATUS_SUCCESS)return;
+        auto* context=cairo_create(surface);
+        cairodraw::Graphics graphics(context);
+        graphics.Clear(cairodraw::Color(0,0,0,0));
+        view.draw(graphics,session.game,session.motion,noodles,-1);
+        cairo_destroy(context);
+        cairo_surface_flush(surface);
+        session.obs.publishPremultipliedBGRA(cairo_image_surface_get_data(surface),w,h,
+                                            cairo_image_surface_get_stride(surface));
     }
     bool key(GtkWidget* window,GdkEventKey* event) {
         guint sym=event->keyval;
@@ -250,8 +285,13 @@ struct App {
         havePointer=false;
         return response;
     }
+    GtkWindow* dialogOwner() const {
+        for(auto window:{toolsWindow,shop,obsControl,pet})
+            if(window && gtk_widget_get_visible(window))return GTK_WINDOW(window);
+        return nullptr;
+    }
     void performTool(kitchen::ToolAction action) {
-        auto* owner=GTK_WINDOW(toolsWindow && gtk_widget_get_visible(toolsWindow)?toolsWindow:(shopVisible()?shop:pet));
+        auto* owner=dialogOwner();
         const auto result=controls.tool(action,seconds(),[&] {
             auto* dialog=gtk_message_dialog_new(owner,GTK_DIALOG_MODAL,GTK_MESSAGE_QUESTION,GTK_BUTTONS_NONE,
                 "%s",desktop::tools::confirmMessage.utf8());
@@ -267,7 +307,10 @@ struct App {
             runDialog(error);
         }
         if(result!=kitchen::ToolResult::applied)return;
-        if(action==kitchen::ToolAction::restart){noodles={};pressed.clear();havePointer=false;delta={};}
+        if(action==kitchen::ToolAction::restart){
+            noodles={};pressed.clear();havePointer=false;delta={};
+            setObsMode(session.game.obsMode);
+        }
         refresh();
     }
     void openTools() {
@@ -301,7 +344,127 @@ struct App {
         }
         refresh();gtk_widget_show_all(toolsWindow);gtk_window_present(GTK_WINDOW(toolsWindow));
     }
-    void popup(GdkEventButton* event) {
+    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+    bool trayEmbedded() const { return tray && gtk_status_icon_is_embedded(tray); }
+    void createTray() {
+        tray=gtk_status_icon_new_from_icon_name("applications-games");
+        gtk_status_icon_set_title(tray,msg::appTitle.utf8());
+        gtk_status_icon_set_tooltip_text(tray,msg::appTitle.utf8());
+        g_signal_connect(tray,"popup-menu",G_CALLBACK(+[](GtkStatusIcon* icon,guint button,guint time,App* a){
+            a->preparePopup();
+            gtk_menu_popup(GTK_MENU(a->menu),nullptr,nullptr,gtk_status_icon_position_menu,icon,button,time);
+        }),this);
+        g_signal_connect(tray,"notify::embedded",G_CALLBACK(+[](GObject*,GParamSpec*,App* a){
+            if(!a->restoreObsTimer)a->syncObsVisibility();
+        }),this);
+        gtk_status_icon_set_visible(tray,TRUE);
+    }
+    G_GNUC_END_IGNORE_DEPRECATIONS
+
+    void copyObsUrl() const {
+        const auto url=session.obs.url();
+        if(!url.empty()){
+            auto* clipboard=gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
+            gtk_clipboard_set_text(clipboard,url.c_str(),-1);
+            gtk_clipboard_store(clipboard);
+        }
+    }
+
+    void createObsControl() {
+        obsControl=gtk_window_new(GTK_WINDOW_TOPLEVEL);
+        gtk_window_set_title(GTK_WINDOW(obsControl),msg::obsControlTitle.utf8());
+        gtk_window_set_resizable(GTK_WINDOW(obsControl),FALSE);
+        gtk_container_set_border_width(GTK_CONTAINER(obsControl),12);
+        gtk_widget_add_events(obsControl,GDK_BUTTON_PRESS_MASK);
+        auto* buttons=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);
+        gtk_container_add(GTK_CONTAINER(obsControl),buttons);
+        const auto add=[&](i18n::Message title,void(*action)(GtkButton*,App*)){
+            auto* button=gtk_button_new_with_label(title.utf8());
+            gtk_box_pack_start(GTK_BOX(buttons),button,FALSE,FALSE,0);
+            g_signal_connect(button,"clicked",G_CALLBACK(action),this);
+        };
+        add(msg::obsRestoreDesktop,+[](GtkButton*,App* a){a->setObsMode(kitchen::ObsMode::both);});
+        add(msg::obsCopyUrl,+[](GtkButton*,App* a){a->copyObsUrl();});
+        add(msg::obsModeOff,+[](GtkButton*,App* a){a->setObsMode(kitchen::ObsMode::off);});
+        g_signal_connect(obsControl,"delete-event",G_CALLBACK(+[](GtkWidget*,GdkEvent*,App* a)->gboolean{
+            a->setObsMode(kitchen::ObsMode::both);return TRUE;
+        }),this);
+        g_signal_connect(obsControl,"button-press-event",G_CALLBACK(+[](GtkWidget*,GdkEventButton* e,App* a)->gboolean{
+            if(e->button!=3)return FALSE;
+            a->popup(e);return TRUE;
+        }),this);
+        attachKeys(obsControl);
+    }
+
+    void syncObsVisibility() {
+        if(session.game.obsMode==kitchen::ObsMode::only){
+            // A tray can disappear while streaming (for example when the shell restarts).
+            if(!trayEmbedded()){
+                if(!obsControl)createObsControl();
+                gtk_widget_show_all(obsControl);
+            } else if(obsControl)gtk_widget_hide(obsControl);
+            if(input.x11() && gtk_widget_get_mapped(pet)){
+                int x,y;
+                gdk_window_get_origin(gtk_widget_get_window(pet),&x,&y);
+                session.setWindowPosition(x,y);
+            }
+            gtk_widget_hide(pet);
+        }else{
+            if(obsControl)gtk_widget_hide(obsControl);
+            gtk_widget_show_all(pet);
+        }
+    }
+
+    void setObsMode(kitchen::ObsMode mode,bool restoring=false) {
+        if(restoreObsTimer){
+            g_source_remove(restoreObsTimer);
+            restoreObsTimer=0;
+        }
+        const bool ready=session.setObsMode(mode,!restoring || trayEmbedded());
+        syncObsVisibility();
+        controls.cancelInput();
+        havePointer=inCanvas=dragging=false;
+        delta={};
+        if(session.game.obsMode==kitchen::ObsMode::off)obsSurface.reset();
+        if(!ready){
+            auto* dialog=gtk_message_dialog_new(dialogOwner(),GTK_DIALOG_MODAL,GTK_MESSAGE_ERROR,
+                                               GTK_BUTTONS_CLOSE,"%s",msg::obsStartFailed.utf8());
+            runDialog(dialog);
+        }
+    }
+
+    void addObsMenu() {
+        auto* root=gtk_menu_item_new_with_label(msg::obsStream.utf8());
+        auto* submenu=gtk_menu_new();
+        gtk_menu_item_set_submenu(GTK_MENU_ITEM(root),submenu);
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu),root);
+        GtkRadioMenuItem* group=nullptr;
+        for(int i=0;i<int(std::size(msg::obsModes));++i){
+            auto* item=gtk_radio_menu_item_new_with_label_from_widget(group,msg::obsModes[i].utf8());
+            group=GTK_RADIO_MENU_ITEM(item);
+            gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(item),i==int(session.game.obsMode));
+            g_object_set_data(G_OBJECT(item),"mode",GINT_TO_POINTER(i));
+            gtk_menu_shell_append(GTK_MENU_SHELL(submenu),item);
+            g_signal_connect(item,"activate",G_CALLBACK(+[](GtkCheckMenuItem* selected,App* a){
+                if(gtk_check_menu_item_get_active(selected))
+                    a->setObsMode(kitchen::ObsMode(GPOINTER_TO_INT(g_object_get_data(G_OBJECT(selected),"mode"))));
+            }),this);
+        }
+        gtk_menu_shell_append(GTK_MENU_SHELL(submenu),gtk_separator_menu_item_new());
+        const auto url=session.obs.url();
+        auto* copy=gtk_menu_item_new_with_label(msg::obsCopyUrl.utf8());
+        gtk_widget_set_sensitive(copy,!url.empty());
+        gtk_menu_shell_append(GTK_MENU_SHELL(submenu),copy);
+        g_signal_connect(copy,"activate",G_CALLBACK(+[](GtkMenuItem*,App* a){a->copyObsUrl();}),this);
+        if(!url.empty()){
+            const auto label=msg::obsUrlLabel.format(std::wstring(url.begin(),url.end()));
+            auto* state=gtk_menu_item_new_with_label(cairodraw::utf8(label.c_str()).c_str());
+            gtk_widget_set_sensitive(state,FALSE);
+            gtk_menu_shell_append(GTK_MENU_SHELL(submenu),state);
+        }
+    }
+
+    void preparePopup() {
         if(menu)gtk_widget_destroy(menu);
         menu=gtk_menu_new();
         addItem(msg::kitchenTitle.utf8(),+[](GtkMenuItem*,App* a){a->openShop();});
@@ -320,9 +483,10 @@ struct App {
                 a->resizePet();
             }),this);
         }
+        addObsMenu();
         addItem(msg::startOver.utf8(),+[](GtkMenuItem*,App* a){a->performTool(kitchen::ToolAction::restart);});
         addItem(msg::openSourceLicenses.utf8(),+[](GtkMenuItem*,App* a){
-            auto* dialog=gtk_message_dialog_new(GTK_WINDOW(a->pet),GTK_DIALOG_MODAL,GTK_MESSAGE_OTHER,GTK_BUTTONS_CLOSE,
+            auto* dialog=gtk_message_dialog_new(a->dialogOwner(),GTK_DIALOG_MODAL,GTK_MESSAGE_OTHER,GTK_BUTTONS_CLOSE,
                 "%s",msg::openSourceLicenses.utf8());
             gtk_window_set_title(GTK_WINDOW(dialog),msg::openSourceLicenses.utf8());
             auto* scroll=gtk_scrolled_window_new(nullptr,nullptr);
@@ -340,7 +504,11 @@ struct App {
         addItem(msg::quit.utf8(),+[](GtkMenuItem*,App* a){gtk_widget_destroy(a->pet);});
         g_signal_connect(menu,"deactivate",reinterpret_cast<GCallback>(+[](GtkMenuShell*,App* a){a->menuOpen=false;a->havePointer=false;}),this);
         controls.cancelInput();menuOpen=true;
-        gtk_widget_show_all(menu);gtk_menu_popup_at_pointer(GTK_MENU(menu),reinterpret_cast<GdkEvent*>(event));
+        gtk_widget_show_all(menu);
+    }
+    void popup(GdkEventButton* event) {
+        preparePopup();
+        gtk_menu_popup_at_pointer(GTK_MENU(menu),reinterpret_cast<GdkEvent*>(event));
     }
     void start() {
         pet=gtk_window_new(GTK_WINDOW_TOPLEVEL);
@@ -415,6 +583,17 @@ struct App {
         }),this);
         gtk_widget_show_all(pet);gtk_widget_grab_focus(canvas);
         session.startClock(seconds());
+        if(session.game.obsMode==kitchen::ObsMode::only){
+            // The XEmbed notification is delivered by the GTK main loop.
+            restoreObsTimer=g_timeout_add(150,+[](gpointer data)->gboolean{
+                auto* app=static_cast<App*>(data);
+                app->restoreObsTimer=0;
+                app->setObsMode(app->session.game.obsMode,true);
+                return G_SOURCE_REMOVE;
+            },this);
+        }
+        createTray();
+        if(!restoreObsTimer || trayEmbedded())setObsMode(session.game.obsMode,true);
         timer=g_timeout_add(16,+[](gpointer p)->gboolean{static_cast<App*>(p)->tick();return G_SOURCE_CONTINUE;},this);
     }
 };
@@ -425,6 +604,7 @@ int main(int argc,char** argv) {
     for (const auto* tag=g_get_language_names(); *tag; ++tag) languages.emplace_back(*tag);
     i18n::selectLanguages(languages);
     if(!gtk_init_check(&argc,&argv)){std::fputs(msg::graphicalSessionRequired.utf8(),stderr);return 1;}
+    gdk_set_program_class("CatsWok");
     try {
         const std::string fontRule=std::string("* { font-family: \"")+cairodraw::embeddedFaces().family()+"\", sans-serif; }";
         auto* css=gtk_css_provider_new();

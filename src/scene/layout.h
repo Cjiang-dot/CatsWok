@@ -34,14 +34,15 @@ struct TrayLayout {
     std::vector<int> order;
     std::vector<bool> visible;
     int page=0,pages=1;
-    explicit TrayLayout(const Game& game):trays(ingredientCount()),visible(ingredientCount()){
+    explicit TrayLayout(const Game& game):TrayLayout(game,game.trayPage){}
+    TrayLayout(const Game& game,int requestedPage):trays(ingredientCount()),visible(ingredientCount()){
         for(int i=0;i<ingredientCount();++i){
             bool left=isSeasoning(i);
             trays[i]=traySlot(left,0,trayScale(i),1);
         }
         const auto& sorted=game.inventory.trayOrder;
         pages=std::max(1,(int(sorted.size())+capacity-1)/capacity);
-        page=std::clamp(game.trayPage,0,pages-1);
+        page=std::clamp(requestedPage,0,pages-1);
         order.assign(sorted.begin()+page*capacity,sorted.begin()+std::min(int(sorted.size()),(page+1)*capacity));
         int counts[2]{},slots[2]{};
         for(int i:order)++counts[isSeasoning(i)];
@@ -50,26 +51,59 @@ struct TrayLayout {
     }
 };
 struct SceneLayout {int width=art::width,height=art::height,offsetX=0,offsetY=0;};
-inline SceneLayout sceneLayout(const Game& game,bool receiptVisible,character::Bounds window){
-    const TrayLayout layout(game);
-    float left=window.left,right=window.right,top=window.top;
-    float bottom=std::max(window.bottom,receiptVisible?520.f:float(height));
+inline void includeTrays(character::Bounds& window,const TrayLayout& layout){
     for(int id:layout.order){
         const auto& p=layout.trays[id];
-        left=std::min(left,faceX+(p.center.x-30*p.scale-faceX)*.92f-8);
-        right=std::max(right,faceX+(p.center.x+30*p.scale-faceX)*.92f+8);
-        top=std::min(top,240+(p.center.y-30*p.scale-218)*.92f-8);
-        bottom=std::max(bottom,240+(p.center.y+30*p.scale-218)*.92f+8);
+        window.left=std::min(window.left,faceX+(p.center.x-30*p.scale-faceX)*.92f-8);
+        window.right=std::max(window.right,faceX+(p.center.x+30*p.scale-faceX)*.92f+8);
+        window.top=std::min(window.top,240+(p.center.y-30*p.scale-218)*.92f-8);
+        window.bottom=std::max(window.bottom,240+(p.center.y+30*p.scale-218)*.92f+8);
     }
-    const int padding=int(std::ceil(-left));
-    const int above=int(std::ceil(-top));
-    return {int(std::ceil(right))+padding,int(std::ceil(bottom))+above,padding,above};
+}
+inline SceneLayout frameScene(character::Bounds window){
+    const int padding=int(std::ceil(-window.left));
+    const int above=int(std::ceil(-window.top));
+    return {int(std::ceil(window.right))+padding,int(std::ceil(window.bottom))+above,padding,above};
+}
+inline SceneLayout sceneLayout(const Game& game,bool receiptVisible,character::Bounds window){
+    window.bottom=std::max(window.bottom,receiptVisible?520.f:float(height));
+    includeTrays(window,TrayLayout(game));
+    return frameScene(window);
 }
 inline SceneLayout sceneLayout(const Game& game,bool receiptVisible,const character::Skin& skin){
     return sceneLayout(game,receiptVisible,skin.window);
 }
 inline SceneLayout sceneLayout(const Game& game,bool receiptVisible=false){
     return sceneLayout(game,receiptVisible,character::selected(game));
+}
+
+inline character::Bounds equipmentBounds(const Game& game,const character::Skin& skin){
+    auto window=skin.window;
+    for(auto h:{game.inventory.slot(plugins::Kind::character),game.inventory.slot(plugins::Kind::hat)}){
+        if(h==plugins::invalid)continue;
+        const auto& entry=(*game.registry)[h];
+        if(entry.mesh){
+            const auto b=entry.mesh->bounds;
+            character::include(window,{b.left,b.top},0);
+            character::include(window,{b.right,b.bottom},0);
+        }else if(entry.kind==plugins::Kind::hat && entry.style==plugins::Style::plain){
+            for(auto image:{&entry.art,&entry.back})
+                if(*image)character::include(window,{faceX,eyeY},image->hatRadius()+12);
+        }
+    }
+    return window;
+}
+
+inline SceneLayout obsSceneLayout(const Game& game){
+    const auto& skin=character::selected(game);
+    auto window=equipmentBounds(game,skin);
+    // Reserve ear and head motion up front, including rigs wider or taller than the base cat.
+    window.top-=24.f*std::max({1.f,skin.faceRadius.x/82.f,skin.faceRadius.y/62.f});
+    window.bottom=std::max(window.bottom,520.f);
+    const TrayLayout first(game,0);
+    includeTrays(window,first);
+    for(int page=1;page<first.pages;++page)includeTrays(window,TrayLayout(game,page));
+    return frameScene(window);
 }
 // Interaction geometry is independent of the tray illustration.
 inline constexpr std::array<kitchen::Vec,6> trayHull{{{-27,-4},{-9,-14.4f},{27,6.4f},{25,17},{8,27},{-25,7}}};

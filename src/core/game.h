@@ -10,6 +10,10 @@
 #include <random>
 #include <string>
 
+namespace kitchen {
+enum class ObsMode { off = 0, both = 1, only = 2 };
+}
+
 struct Game {
     static constexpr int batchSize = 100, minimumTosses = 3;
     enum class Action { key, toss, heavyToss };
@@ -278,6 +282,7 @@ struct Game {
     std::filesystem::path file;
     std::int64_t coins = 0;
     int progress = 0, scale = 100, x = INT_MIN, y = INT_MIN;
+    kitchen::ObsMode obsMode = kitchen::ObsMode::off;
     bool paused = false, dirty = false;
 
   private:

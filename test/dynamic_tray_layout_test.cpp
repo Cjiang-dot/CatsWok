@@ -22,11 +22,16 @@ int main(int argc, char **argv) {
             game.inventory.shownIds.insert((*r)[h].id);
         }
         game.inventory.bind();
+        auto broadcast = art::obsSceneLayout(game);
+        assert(broadcast.height - broadcast.offsetY >= 520);
         std::set<int> visited;
         for (int page = 0; page < (count + 47) / 48; ++page) {
             game.trayPage = page;
             art::TrayLayout layout(game);
             auto window = art::sceneLayout(game);
+            const auto output = art::obsSceneLayout(game);
+            assert(output.width == broadcast.width && output.height == broadcast.height &&
+                   output.offsetX == broadcast.offsetX && output.offsetY == broadcast.offsetY);
             assert(layout.pages == (count + 47) / 48 && layout.order.size() <= 48);
             for (int id : layout.order) {
                 assert(visited.insert(id).second);

@@ -103,6 +103,19 @@ void Session::setScale(int percent) {
     game.save();
 }
 
+bool Session::setObsMode(ObsMode mode, bool canHide) {
+    if (mode == ObsMode::only && !canHide) mode = ObsMode::both;
+    const bool ready = mode == ObsMode::off || obs.start();
+    if (!ready) mode = ObsMode::off;
+    if (mode == ObsMode::off) obs.stop();
+    if (game.obsMode != mode) {
+        game.obsMode = mode;
+        game.dirty = true;
+        game.save();
+    }
+    return ready;
+}
+
 void Session::setWindowPosition(int x, int y) {
     if (game.x == x && game.y == y) return;
     game.x = x;
@@ -126,6 +139,7 @@ bool Session::reload(const std::vector<plugins::Preference>& changes){
         Motion reset;
         reset.restorePot(fresh.portions,fresh.tosses,fresh.heavyWorked,fresh.heavyTarget,fresh.heavyQualified);
         double now=motion.now;
+        fresh.obsMode=game.obsMode;
         game=std::move(fresh);motion=std::move(reset);
         syncEquipment();startClock(now);
         return true;
@@ -140,6 +154,7 @@ bool Session::restart(double now) {
     Game fresh(game.file, false);
     if (!fresh.save()) return false;
     game = std::move(fresh);
+    obs.stop();
     motion = Motion{};
     syncEquipment();
     motion.restorePot(game.portions);

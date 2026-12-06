@@ -13,6 +13,42 @@ static NSString* localized(i18n::Message message) {
 
 static double now() { return NSProcessInfo.processInfo.systemUptime; }
 
+class ObsSurface {
+public:
+    void draw(kitchen::Session& session,art::NoodleVisuals& noodles) {
+        const auto viewport = layout.update(session.game);
+        const int width = int(viewport.width), height = int(viewport.height);
+        if (!context || CGBitmapContextGetWidth(context.get()) != std::size_t(width) ||
+            CGBitmapContextGetHeight(context.get()) != std::size_t(height)) {
+            CGColorSpaceRef colorSpace = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+            context.reset(CGBitmapContextCreate(nullptr, width, height, 8, width * 4, colorSpace,
+                CGBitmapInfo(kCGImageAlphaPremultipliedFirst) | kCGBitmapByteOrder32Little));
+            CGColorSpaceRelease(colorSpace);
+        }
+        if (!context) return;
+        auto ctx = context.get();
+        CGContextClearRect(ctx, CGRectMake(0, 0, width, height));
+        [NSGraphicsContext saveGraphicsState];
+        CGContextSaveGState(ctx);
+        CGContextTranslateCTM(ctx, 0, height);
+        CGContextScaleCTM(ctx, 1, -1);
+        NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:ctx flipped:YES];
+        macdraw::Graphics graphics(ctx);
+        viewport.draw(graphics, session.game, session.motion, noodles, -1);
+        CGContextRestoreGState(ctx);
+        [NSGraphicsContext restoreGraphicsState];
+        CGContextFlush(ctx);
+        session.obs.publishPremultipliedBGRA(static_cast<const std::uint8_t*>(CGBitmapContextGetData(ctx)),
+                                            width, height, int(CGBitmapContextGetBytesPerRow(ctx)));
+    }
+
+    void reset() { context.reset(); }
+
+private:
+    art::ObsViewport layout;
+    std::unique_ptr<CGContext, decltype(&CGContextRelease)> context{nullptr, CGContextRelease};
+};
+
 static player_files::Location saveLocation() {
     if (const char* dir = std::getenv("CATSWOK_DATA_DIR"); dir && *dir)
         return {std::filesystem::absolute(dir)};
@@ -72,6 +108,7 @@ static unsigned binding(CGKeyCode key) {
     std::unique_ptr<kitchen::Session> session;
     std::unique_ptr<desktop::Controls> controls;
     art::NoodleVisuals noodles;
+    ObsSurface obsSurface;
     art::PetWindowLayout windowLayout;
     art::SceneLayout scene;
     PetPanel* panel;
@@ -94,6 +131,7 @@ static unsigned binding(CGKeyCode key) {
 - (void)openShop:(id)sender;
 - (void)openTools:(id)sender;
 - (void)performTool:(kitchen::ToolAction)action;
+- (void)setObsMode:(kitchen::ObsMode)mode;
 @end
 
 @implementation PetView
@@ -201,7 +239,7 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
             h->controls->press(binding(key),desktop::Focus::play,now(),0);
     } else {
         const auto p=NSEvent.mouseLocation;
-        if (NSPointInRect(p,h->panel.frame) || (h->shop.visible && NSPointInRect(p,h->shop.frame)) ||
+        if ((h->panel.visible && NSPointInRect(p,h->panel.frame)) || (h->shop.visible && NSPointInRect(p,h->shop.frame)) ||
             (h->toolsPanel.visible && NSPointInRect(p,h->toolsPanel.frame))) return event;
         if (type==kCGEventOtherMouseDown && CGEventGetIntegerValueField(event,kCGMouseEventButtonNumber)!=2) return event;
         unsigned button=type==kCGEventLeftMouseDown?1:(type==kCGEventRightMouseDown?2:4);
@@ -241,7 +279,7 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
     pet=[[PetView alloc] initWithFrame:NSMakeRect(0,0,size.width,size.height)]; pet.host=self; panel.contentView=pet;
     menu=[[NSMenu alloc] initWithTitle:localized(msg::appTitle)]; menu.delegate=self; pet.menu=menu;
     status=[NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength]; status.button.title=localized(msg::wokCat); status.menu=menu;
-    [panel orderFrontRegardless];
+    [self setObsMode:session->game.obsMode];
     [self connectTap];
     __weak KitchenApp* weakSelf=self;
     keyMonitor=[NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown|NSEventMaskKeyUp|NSEventMaskFlagsChanged handler:^NSEvent*(NSEvent* event) {
@@ -293,7 +331,9 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
         auto f=panel.frame; f.origin.x+=(scene.offsetX-next.offsetX)*scale;
         f.origin.y+=f.size.height-size.height+(next.offsetY-scene.offsetY)*scale; f.size=size; [panel setFrame:f display:NO];
     }
-    scene=next; pet.needsDisplay=YES;
+    scene=next;
+    if(panel.visible)pet.needsDisplay=YES;
+    if(session->obs.hasClients())obsSurface.draw(*session,noodles);
 }
 - (void)refreshShop {
     if(shop.visible){[page updateSearch];page.needsDisplay=YES;}
@@ -362,6 +402,27 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
         it.tag=n;it.target=self;it.state=session->game.scale==n?NSControlStateValueOn:NSControlStateValueOff;
     }
     item(localized(msg::scale),nil).submenu=sizes;
+    NSMenu* obsMenu=[[NSMenu alloc] initWithTitle:localized(msg::obsStream)];
+    obsMenu.autoenablesItems=NO;
+    for (int i=0;i<int(std::size(msg::obsModes));++i) {
+        auto mode=[obsMenu addItemWithTitle:localized(msg::obsModes[i]) action:@selector(chooseObsMode:) keyEquivalent:@""];
+        mode.target=self;
+        mode.tag=i;
+        mode.state=int(session->game.obsMode)==i?NSControlStateValueOn:NSControlStateValueOff;
+        mode.enabled=i!=int(kitchen::ObsMode::only) || (status.visible && status.button);
+    }
+    [obsMenu addItem:NSMenuItem.separatorItem];
+    auto copy=[obsMenu addItemWithTitle:localized(msg::obsCopyUrl) action:@selector(copyObsUrl:) keyEquivalent:@""];
+    copy.target=self;
+    const auto url=session->obs.url();
+    copy.enabled=!url.empty();
+    if(!url.empty()){
+        const std::wstring wide(url.begin(),url.end());
+        auto label=[obsMenu addItemWithTitle:macdraw::textString(msg::obsUrlLabel.format(wide).c_str(),-1)
+                                     action:nil keyEquivalent:@""];
+        label.enabled=NO;
+    }
+    item(localized(msg::obsStream),nil).submenu=obsMenu;
     if(!tap)item(localized(msg::enableBackgroundKeys),@selector(permission:));
     item(localized(msg::moveToBottomRight),@selector(reposition:));
     item(localized(msg::startOver),@selector(restart:));
@@ -370,6 +431,27 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
 - (void)pause:(id)sender {controls->togglePause(now());sampled=false;}
 - (void)pass:(id)sender {passThrough=!passThrough;panel.ignoresMouseEvents=passThrough;}
 - (void)resize:(NSMenuItem*)sender {session->setScale(int(sender.tag));}
+- (void)chooseObsMode:(NSMenuItem*)sender { [self setObsMode:kitchen::ObsMode(sender.tag)]; }
+- (void)copyObsUrl:(id)sender {
+    const auto url=session->obs.url();
+    if(url.empty())return;
+    auto clipboard=NSPasteboard.generalPasteboard;
+    [clipboard clearContents];
+    [clipboard setString:[NSString stringWithUTF8String:url.c_str()] forType:NSPasteboardTypeString];
+}
+- (void)setObsMode:(kitchen::ObsMode)mode {
+    const bool ready=session->setObsMode(mode,status.visible && status.button);
+    if(session->game.obsMode==kitchen::ObsMode::only)[panel orderOut:nil];
+    else if(!panel.visible)[panel orderFrontRegardless];
+    if(session->game.obsMode==kitchen::ObsMode::off)obsSurface.reset();
+    controls->cancelInput();
+    sampled=false;
+    if(!ready){
+        NSAlert* alert=[NSAlert new];
+        alert.messageText=localized(msg::obsStartFailed);
+        [alert runModal];
+    }
+}
 - (void)reposition:(id)sender {auto f=NSScreen.mainScreen.visibleFrame;[panel setFrameOrigin:NSMakePoint(NSMaxX(f)-panel.frame.size.width-10,NSMinY(f)+6)];}
 - (void)permission:(id)sender {CGRequestListenEventAccess();[self connectTap];}
 - (void)restart:(id)sender { [self performTool:kitchen::ToolAction::restart]; }
@@ -389,6 +471,7 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
     if(result!=kitchen::ToolResult::applied)return;
     if(action==kitchen::ToolAction::restart) {
         noodles={};sampled=false;
+        [self setObsMode:session->game.obsMode];
         if(passThrough)[self pass:nil];
         [self reposition:nil];
     }

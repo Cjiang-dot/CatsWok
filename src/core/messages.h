@@ -573,4 +573,14 @@ inline constexpr auto trayPage = CATSWOK_MESSAGE("4f75d548-ee07-5c4e-987b-f688d0
 inline constexpr auto pluginPrevious = CATSWOK_MESSAGE("17a79361-021d-5c8a-bc69-72f369ba64a8");
 inline constexpr auto pluginNext = CATSWOK_MESSAGE("49fc7bd9-7075-55b4-83aa-9b9e19b9b421");
 inline constexpr auto pluginMore = CATSWOK_MESSAGE("0c84fb48-341e-5308-8eb4-c3e0d08e2f77");
+inline constexpr auto obsStream = CATSWOK_MESSAGE("8e2a1d46-57b7-553f-98b0-eed4aa7b42ed");
+inline constexpr auto obsModeOff = CATSWOK_MESSAGE("fbb507e6-8dae-53d7-94ae-db455b0ced07");
+inline constexpr auto obsModeBoth = CATSWOK_MESSAGE("e1ec3263-f737-5c3f-996d-517473217285");
+inline constexpr auto obsModeOnly = CATSWOK_MESSAGE("0ecad463-ceb7-5f23-9141-9c8e7adb29bf");
+inline constexpr auto obsCopyUrl = CATSWOK_MESSAGE("ce19199d-f628-531a-99dd-9e5cffcb159f");
+inline constexpr auto obsUrlLabel = CATSWOK_MESSAGE("d69ba726-7f78-5c51-9b15-cc9e5568d482");
+inline constexpr auto obsStartFailed = CATSWOK_MESSAGE("97eb892c-6da8-5288-b6b1-593b599f14d3");
+inline constexpr auto obsControlTitle = CATSWOK_MESSAGE("0349eaba-2101-5383-b338-5e55fc5a3c10");
+inline constexpr auto obsRestoreDesktop = CATSWOK_MESSAGE("2464a35f-3291-5daa-b99d-2c7d1fd7200b");
+inline constexpr i18n::Message obsModes[] = {obsModeOff, obsModeBoth, obsModeOnly};
 }

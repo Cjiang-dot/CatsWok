@@ -1,6 +1,7 @@
 #pragma once
 
 #include "game.h"
+#include "obs_stream.h"
 #include "wok_motion.h"
 #include <optional>
 
@@ -29,11 +30,13 @@ public:
     bool reload(const std::vector<plugins::Preference>& changes);
     void togglePause(double now);
     void setScale(int percent);
+    bool setObsMode(ObsMode mode, bool canHide);
     void setWindowPosition(int x, int y);
     bool preferIngredient(int id);
 
     Game game;
     Motion motion;
+    ObsStream obs;
 
 private:
     void awardAroma();

@@ -25,18 +25,7 @@ public:
         if (previous_ != &skin || body!=body_ || hat!=hat_) {
             body_=body;hat_=hat;
             previous_ = &skin;
-            envelope_ = skin.window;
-            for(auto h:{body,hat})if(h!=plugins::invalid){
-                auto& e=(*game.registry)[h];
-                if(e.mesh){
-                    auto b=e.mesh->bounds;
-                    character::include(envelope_,{b.left,b.top},0);character::include(envelope_,{b.right,b.bottom},0);
-                }else if(e.kind==plugins::Kind::hat&&e.style==plugins::Style::plain){
-                    for(auto a:{&e.art,&e.back})if(*a){
-                        character::include(envelope_,{faceX,eyeY},a->hatRadius()+12);
-                    }
-                }
-            }
+            envelope_ = equipmentBounds(game,skin);
         }
         const auto head = posedHeadBounds(motion, skin);
         envelope_.left = std::min(envelope_.left, head.left);
@@ -118,5 +107,29 @@ struct PetViewport {
         SolidBrush label(rgb(0xFFF8E9));
         g.DrawString(caption.c_str(), -1, &font.font, PointF(x + 6, y + 2), &label);
     }
+};
+
+class ObsViewport {
+public:
+    PetViewport update(const Game& game) {
+        const auto body=game.inventory.slot(plugins::Kind::character);
+        const auto hat=game.inventory.slot(plugins::Kind::hat);
+        if (registry_!=game.registry.get() || body_!=body || hat_!=hat || trays_!=game.inventory.trayOrder) {
+            registry_=game.registry.get();
+            body_=body;
+            hat_=hat;
+            trays_=game.inventory.trayOrder;
+            scene_=obsSceneLayout(game);
+        }
+        const auto scale=std::min({std::max(1.0,game.scale/100.0),8192.0/scene_.width,8192.0/scene_.height});
+        return {scene_,float(std::max(1,int(std::lround(scene_.width*scale)))),
+                float(std::max(1,int(std::lround(scene_.height*scale))))};
+    }
+
+private:
+    const plugins::ContentRegistry* registry_=nullptr;
+    plugins::Handle body_=plugins::invalid,hat_=plugins::invalid;
+    std::vector<int> trays_;
+    SceneLayout scene_;
 };
 }

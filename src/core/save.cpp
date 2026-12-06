@@ -129,6 +129,8 @@ Game::Game(fs::path path, bool loadExisting) : registry(bindDirectory(path)), fi
     coins = v.at("coins").integer(0);
     progress = number("progress", 0, batchSize);
     scale = number("scale", 65, 140);
+    if (const auto* mode = std::get_if<int64_t>(&v.get("obsMode").data); mode && *mode >= 0 && *mode <= 2)
+        obsMode = kitchen::ObsMode(*mode);
     x = number("x", INT_MIN);
     y = number("y", INT_MIN);
     paused = v.boolean("paused");
@@ -181,6 +183,7 @@ bool Game::save() {
     v["coins"] = coins;
     v["progress"] = progress;
     v["scale"] = scale;
+    v["obsMode"] = int(obsMode);
     v["x"] = x;
     v["y"] = y;
     v["paused"] = paused;
