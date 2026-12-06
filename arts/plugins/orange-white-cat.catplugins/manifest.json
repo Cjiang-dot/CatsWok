@@ -6,7 +6,7 @@
   },
   "pack": {
     "id": "orange-white-cat",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "license": "MIT",
     "name": "character.orange-white-cat"
   },
@@ -18,9 +18,9 @@
       "mode": "catmesh",
       "armMode": "builtin-ik",
       "armPalette": {
-        "fill": "#EDAA67",
-        "stroke": "#151313",
-        "paw": "#FFF2DE"
+        "fill": "#F3E7D6",
+        "stroke": "#050405",
+        "paw": "#B7A392"
       },
       "price": 420
     }

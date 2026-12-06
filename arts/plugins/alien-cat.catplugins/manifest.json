@@ -6,7 +6,7 @@
   },
   "pack": {
     "id": "alien-cat",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "license": "MIT",
     "name": "character.alien-cat"
   },
@@ -18,9 +18,9 @@
       "mode": "catmesh",
       "armMode": "builtin-ik",
       "armPalette": {
-        "fill": "#A4C687",
-        "stroke": "#151313",
-        "paw": "#FFF2DE"
+        "fill": "#AEF432",
+        "stroke": "#70BC28",
+        "paw": "#399B35"
       }
     }
   ]

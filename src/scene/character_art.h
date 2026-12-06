@@ -411,7 +411,7 @@ inline void paw(Graphics& g, PointF grip, PointF shoulder, int side, const plugi
         for(size_t i=0;i<asset->count;++i){
             auto layer=asset->layers[i];
             if(layer.fill!=svg_asset::none)layer.fill=body.palette[wrist?2:0];
-            if(layer.stroke!=svg_asset::none)layer.stroke=body.palette[1];
+            if(layer.stroke!=svg_asset::none)layer.stroke=body.palette[wrist?2:1];
             svg_asset::Asset tinted{asset->name,&layer,1};skinPaint(g,&tinted,pose);
         }
     };

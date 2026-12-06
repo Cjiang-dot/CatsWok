@@ -6,7 +6,7 @@
   },
   "pack": {
     "id": "blue-cream-cat",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "license": "MIT",
     "name": "character.blue-cream-cat"
   },
@@ -18,9 +18,9 @@
       "mode": "catmesh",
       "armMode": "builtin-ik",
       "armPalette": {
-        "fill": "#9C9ABA",
-        "stroke": "#151313",
-        "paw": "#FFF2DE"
+        "fill": "#FFEAB7",
+        "stroke": "#201E29",
+        "paw": "#FFEAB7"
       }
     }
   ]

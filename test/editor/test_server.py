@@ -69,6 +69,9 @@ class PluginEditing(unittest.TestCase):
         root = server.ROOT / "arts/plugins/alien-cat.catplugins"
         files = {path.relative_to(root).as_posix(): path.read_bytes()
                  for path in root.rglob("*") if path.is_file()}
+        manifest = json.loads(files["manifest.json"])
+        manifest["pack"]["version"] = "1.0.0"
+        files["manifest.json"] = json.dumps(manifest).encode("ascii")
         data = packs.encode(files)
         info = packs.inspect(data, "character/alien-cat")
         self.payload = dict(archive=base64.b64encode(data).decode("ascii"), project=info["project"],

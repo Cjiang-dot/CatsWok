@@ -6,7 +6,7 @@
   },
   "pack": {
     "id": "core",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "license": "MIT",
     "name": "pack",
     "description": "about"
@@ -672,9 +672,9 @@
       "mode": "catmesh",
       "armMode": "builtin-ik",
       "armPalette": {
-        "fill": "#262423",
-        "stroke": "#151313",
-        "paw": "#FFF2DE"
+        "fill": "#1C181E",
+        "stroke": "#050405",
+        "paw": "#605C5E"
       }
     }
   ],
