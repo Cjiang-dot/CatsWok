@@ -3,6 +3,7 @@ import {
     edges, edgeId, constrain, insideLoop, smooth, zero, turn, segmentDistance, same, cross
 } from "./geometry.mjs";
 import {GROUP, PLANE, locked, newId} from "./project.mjs";
+import {EditorError} from "./errors.mjs";
 import {angleKey, frame, pose, residual} from "./pose.mjs";
 import {normalized, sample, trackKeys, putKey, curve, atTime} from "./motion.mjs";
 
@@ -27,7 +28,7 @@ export function newPart(name, role, center, size = [48,36]) {
 export function groupParts(project, selected, name) {
     const groups = selected.filter(p => p.role === GROUP);
     const members = selected.filter(p => p.role !== GROUP);
-    if (groups.length > 1 || !members.length) throw Error("group");
+    if (groups.length > 1 || !members.length) throw new EditorError("badGroup");
     const group = groups[0] ?? newPart(name,GROUP,project.asset.center);
     if (!groups.length) project.parts.push(group);
     for (const p of members) p.parent = group.id;
@@ -77,7 +78,7 @@ function retessellate(part) {
     let faces = triangulate(points);
     const protectedIds = new Set();
     for (const [a,b] of protectedEdges(part)) {
-        if (!constrain(points,faces,a,b,protectedIds)) throw Error("edge");
+        if (!constrain(points,faces,a,b,protectedIds)) throw new EditorError("connectEdge");
         protectedIds.add(edgeId(a,b));
     }
     if (part.contours.length) {
@@ -94,7 +95,7 @@ export function connect(part, a, b) {
     const faces = part.triangles.map(f => [...f]);
     const fixed = new Set(protectedEdges(part).map(e => edgeId(...e)));
     if (fixed.has(edgeId(a,b))) return;
-    if (!constrain(part.nodes.map(n => n.rest),faces,a,b,fixed)) throw Error("edge");
+    if (!constrain(part.nodes.map(n => n.rest),faces,a,b,fixed)) throw new EditorError("connectEdge");
     part.triangles = faces;
     part.constraints.push([a,b]);
 }
@@ -129,14 +130,15 @@ export function insertNode(project, part, positions, at) {
     const hit = locate(positions,part.triangles,at);
     const rest = part.nodes.map(n => n.rest), index = rest.length;
     let p = weighted(rest,hit);
-    if (!hit.inside || index >= 256) throw Error("node");
+    if (!hit.inside) throw new EditorError("outsideMesh");
+    if (index >= 256) throw new EditorError("nodeLimit");
     const side = edges(hit.ids).find(([a,b]) => segmentDistance(p,rest[a],rest[b])<.02);
     if (side) {
         const [a,b] = side, axis = sub(rest[b],rest[a]), offset = sub(p,rest[a]);
         const t = (axis[0]*offset[0]+axis[1]*offset[1]) / (axis[0]**2+axis[1]**2);
         p = add(rest[a],mul(axis,clamp(t,0,1)));
     }
-    if (rest.some(q => distance(q,p)<.001)) throw Error("node");
+    if (rest.some(q => distance(q,p)<.001)) throw new EditorError("duplicateNode");
     remap(project,part,[...rest,p],rest.map((_,i) => i));
     // Split incident faces locally. Other islands and manually placed diagonals stay intact.
     if (!side) {
@@ -163,7 +165,7 @@ export function insertNode(project, part, positions, at) {
 
 export function removeNodes(project, part, selected) {
     const keep = part.nodes.flatMap((n,i) => n.corner || !selected.has(i) ? [i] : []);
-    if (keep.length < 4 || keep.length === part.nodes.length) throw Error("node");
+    if (keep.length < 4 || keep.length === part.nodes.length) throw new EditorError("removeNode");
     remap(project,part,keep.map(i => part.nodes[i].rest),keep);
     part.constraints = part.constraints.filter(pair => pair.every(i => keep.includes(i))).map(pair => pair.map(i => keep.indexOf(i)));
     part.contours = part.contours.map(loop => loop.map(i => keep.indexOf(i)));
@@ -260,18 +262,18 @@ export function rebuild(project, part) {
     function vertex(point) {
         const i = rest.findIndex(q => same(q,point));
         if (i >= 0) return i;
-        if (rest.length >= 256) throw Error("contours");
+        if (rest.length >= 256) throw new EditorError("nodeLimit");
         return rest.push(point)-1;
     }
     for (const loop of loops) loop.forEach(vertex);
-    if (!rest.length) throw Error("contours");
+    if (!rest.length) throw new EditorError("rebuildContour");
     const inside = p => loops.some(loop => insideLoop(loop,p));
     const outline = loops.flatMap(edges);
     const lines = part.constraints.map(pair => pair.map(i => part.nodes[i].rest))
         .filter(ends => ends.every(p => inside(p) || outline.some(e => segmentDistance(p,...e)<.0001)));
     for (const line of lines) line.forEach(vertex);
     const {contours,constraints} = splitBoundaries(loops,lines,rest,vertex);
-    if (!contours.length || contours.length>32) throw Error("contours");
+    if (!contours.length || contours.length>32) throw new EditorError("rebuildContour");
     const box = bounds(rest), spacing = Math.max(box.width,box.height)/5;
     const nx = Math.ceil(box.width/spacing), ny = Math.ceil(box.height/spacing);
     for (let y = 0; y < ny; y++) {

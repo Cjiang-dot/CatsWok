@@ -3,11 +3,17 @@
 import argparse
 import json
 import re
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import UUID
 from zipfile import ZipFile
+
+if __package__:
+    from .error_ids import ERROR_IDS
+else:
+    from error_ids import ERROR_IDS
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -29,37 +35,57 @@ def catalog(path):
     return result
 
 
-def compile_messages():
-    template = (HERE / "messages.mjs").read_text(encoding="utf-8")
-    catalogs = {p.stem: catalog(p) for p in sorted((ROOT / "strings/editor").glob("*.yaml"))}
-    base = catalogs["en-US"]
-    token = re.compile(r'"([0-9a-f-]{36})"')
-    if set(token.findall(template)) != set(base):
-        raise ValueError("Editor message IDs and en-US.yaml must match")
-    tables = []
-    for locale, entries in catalogs.items():
+def catalogs():
+    sources = {p.stem: catalog(p) for p in sorted((ROOT / "strings/editor").glob("*.yaml"))}
+    base = sources["en-US"]
+    result = {}
+    for locale, entries in sources.items():
         if entries.keys() - base.keys():
             raise ValueError(f"Unknown editor message ID in {locale}")
-        table = token.sub(lambda m: json.dumps(entries.get(m[1]) or base[m[1]]), template)
-        tables.append(f"{json.dumps(locale)}: {table}")
-    return ("const tables = {\n" + ",\n".join(tables) + r"""
-};
-function language(preferences) {
-    const normalize = tag => tag.replace(/_/g,"-").toLowerCase();
-    const locales = Object.keys(tables);
-    for (const tag of preferences) {
-        const wanted = normalize(tag);
-        const exact = locales.find(key => normalize(key) === wanted);
-        if (exact) return exact;
-        const nearby = locales.find(key => normalize(key).split("-")[0] === wanted.split("-")[0]);
-        if (nearby) return nearby;
-    }
-    return "en-US";
-}
-const locale = language(navigator.languages?.length ? navigator.languages : [navigator.language || "en-US"]);
-document.documentElement.lang = locale;
-export const t = tables[locale];
-""").encode()
+        nearby = sources.get("zh-CN", {}) if locale.lower().startswith("zh-") else {}
+        result[locale] = {key: entries.get(key) or nearby.get(key) or value for key, value in base.items()}
+    return result
+
+
+def compile_messages(translations=None):
+    template = (HERE / "messages.mjs").read_text(encoding="utf-8")
+    translations = translations or catalogs()
+    token = re.compile(r'"([0-9a-f-]{36})"')
+    if (set(token.findall(template)) | set(ERROR_IDS.values())) != set(translations["en-US"]):
+        raise ValueError("Editor message IDs and en-US.yaml must match")
+    tables = []
+    for locale, entries in translations.items():
+        labels = token.sub(lambda m: json.dumps(entries[m[1]]), template)
+        errors = {name: entries[key] for name, key in ERROR_IDS.items()}
+        tables.append(f"{json.dumps(locale)}: {{labels: {labels}, errors: {json.dumps(errors)}}}")
+    return ("export const tables = {\n" + ",\n".join(tables) + "\n};\n").encode()
+
+
+def request_locale(headers, locales):
+    # Direct HTTP failures can occur before the editor loads. Honor its saved choice.
+    try:
+        selected = SimpleCookie(headers.get("Cookie", "")).get("catswok_editor_locale")
+        if selected and selected.value in locales:
+            return selected.value
+    except CookieError:
+        pass
+    choices = []
+    for entry in headers.get("Accept-Language", "").split(","):
+        tag, _, weight = entry.strip().partition(";")
+        try:
+            quality = float(weight.strip().partition("=")[2]) if weight else 1
+        except ValueError:
+            continue
+        if 0 < quality <= 1:
+            choices.append((quality, tag.strip().replace("_", "-").lower()))
+    for _, tag in sorted(choices, key=lambda item: -item[0]):
+        for locale in locales:
+            if locale.lower() == tag:
+                return locale
+        for locale in locales:
+            if locale.lower().split("-")[0] == tag.split("-")[0]:
+                return locale
+    return "en-US"
 
 
 def entry_name(item):
@@ -102,14 +128,14 @@ def library(extra):
     return projects
 
 
-def routes(extra):
+def routes(extra, translations=None):
     files = {}
     types = {".html": "text/html", ".mjs": "text/javascript", ".css": "text/css"}
     for path in HERE.iterdir():
         if path.suffix in types and path.is_file():
             files["/" + path.name] = (types[path.suffix], path.read_bytes())
     files["/"] = files["/index.html"]
-    files["/messages.mjs"] = ("text/javascript", compile_messages())
+    files["/messages.mjs"] = ("text/javascript", compile_messages(translations))
     for i, folder in enumerate(FITTING_SKINS):
         path = ROOT / "arts/character" / folder / "character.catmesh"
         files[f"/models/{i}"] = ("application/json", path.read_bytes())
@@ -121,6 +147,20 @@ def routes(extra):
 
 
 class Handler(BaseHTTPRequestHandler):
+    def send_error(self, code, message=None, explain=None):
+        key = {403: "forbidden", 404: "notFound"}.get(code, "requestFailed")
+        locale = request_locale(getattr(self, "headers", {}), self.server.translations)
+        body = self.server.translations[locale][ERROR_IDS[key]].encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Language", locale)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
     def do_GET(self):
         port = self.server.server_port
         if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
@@ -147,7 +187,8 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
-        server.files = routes(args.library)
+        server.translations = catalogs()
+        server.files = routes(args.library, server.translations)
         print(f"http://127.0.0.1:{server.server_port}/", flush=True)
         try:
             server.serve_forever()

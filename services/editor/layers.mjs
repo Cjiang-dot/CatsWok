@@ -1,5 +1,6 @@
-import {t} from "./messages.mjs";
-import {$, button, dialog, el, field, icon, input, row, select, status} from "./ui.mjs";
+import {t} from "./language.mjs";
+import {$, button, dialog, el, field, icon, input, report, row, select, status} from "./ui.mjs";
+import {EditorError} from "./errors.mjs";
 import {GROUP, MASK, clone, locked, newId, partById} from "./project.mjs";
 import {add, clamp, grid, gridIndex, same, sub, zero} from "./geometry.mjs";
 import {angleKey, layerState, pose, frame} from "./pose.mjs";
@@ -12,7 +13,7 @@ function setLayer(s,p,values) {
     if (s.activeClip) {
         const state = layerState(p,s.project.parts.indexOf(p),s.angle,s.clip,s.time);
         const keys = trackKeys(s.clip,"layers",p.id,true);
-        if (!s.autoKey && !atTime(keys,s.time)) throw Error(t.needKey);
+        if (!s.autoKey && !atTime(keys,s.time)) throw new EditorError("needKey");
         putKey(keys,s.time,{...state,...values});
     } else if (s.mode === "view") {
         const key = angleKey(p,s.angle);
@@ -100,7 +101,7 @@ export function wireAppearance(s, preview) {
     for (const id of ["fill","stroke"]) {
         const change = e => {
             const value = e.target.value.replace(/^#/,"");
-            if (!/^[0-9a-f]{6}$/i.test(value)) { showLayers(s); return; }
+            if (!/^[0-9a-f]{6}$/i.test(value)) { showLayers(s); report(new EditorError("badColor")); return; }
             s.edit(() => {s.part.style[id] = parseInt(value,16);});
         };
         let previewing = false;
@@ -119,7 +120,7 @@ export function wireAppearance(s, preview) {
     for (const id of ["width","alpha"]) {
         $(id).onchange = e => {
             const value = e.target.valueAsNumber;
-            if (!Number.isFinite(value)) { showLayers(s); return; }
+            if (!Number.isFinite(value)) { showLayers(s); report(new EditorError("badNumber")); return; }
             s.edit(() => {s.part.style[id] = id === "alpha" ? clamp(value,0,100)/100 : clamp(value,0,40);});
         };
     }
@@ -139,10 +140,10 @@ function reorder(s,direction) {
 
 function discardParts(s,ids) {
     const project = s.project;
-    if (project.parts.some(p => ids.has(p.id) && locked(project,p))) throw Error(t.locked);
-    if (project.asset.clips.some(c => c.op === 2 && ids.has(c.mask))) throw Error(t.usedMask);
+    if (project.parts.some(p => ids.has(p.id) && locked(project,p))) throw new EditorError("locked");
+    if (project.asset.clips.some(c => c.op === 2 && ids.has(c.mask))) throw new EditorError("usedMask");
     project.parts = project.parts.filter(p => !ids.has(p.id));
-    if (!project.parts.length) throw Error(t.lastLayer);
+    if (!project.parts.length) throw new EditorError("lastLayer");
     for (const clip of project.animations) {
         for (const type of ["layers","deforms"]) clip[type] = clip[type].filter(track => !ids.has(track.part));
     }
@@ -168,7 +169,7 @@ function options(s) {
         const points = pose(s.part,frame(s.project,s.angle)).nodes;
         s.clipboard = {id:s.partId,count:points.length,points:[...s.nodes].map(i => [i,points[i]])};
         $("dialog").close();
-        status(t.copied);
+        status("copied");
     });
     copy.disabled = !s.nodes.size;
     const paste = button(t.pasteNodes,() => s.edit(() => {
@@ -186,7 +187,7 @@ export function layerActions(s) {
     return {
         options:() => options(s),
         pin:() => {
-            const slot = select(views.map((name,i) => [i,name]),4,() => {});
+            const slot = select(views.map((key,i) => [i,t[key]]),4,() => {});
             const pin = button(t.apply,() => s.edit(() => {
                 s.project.monitors[+slot.value] = [...s.angle];
                 $("dialog").close();
@@ -212,7 +213,7 @@ export function layerActions(s) {
         },
         group:() => s.edit(() => {
             const parts = s.project.parts.filter(p => s.selected.has(p.id));
-            if (parts.some(p => locked(s.project,p))) throw Error(t.locked);
+            if (parts.some(p => locked(s.project,p))) throw new EditorError("locked");
             const g = groupParts(s.project,parts,t.groupName);
             s.collapsed.delete(g.id);
             s.select(g.id);
@@ -220,7 +221,7 @@ export function layerActions(s) {
         ungroup:() => s.edit(() => {
             if (s.part.role !== GROUP) { s.part.parent = ""; return; }
             const members = s.project.parts.filter(p => p.parent === s.partId);
-            if (members.some(p => locked(s.project,p))) throw Error(t.locked);
+            if (members.some(p => locked(s.project,p))) throw new EditorError("locked");
             for (const child of members) child.parent = "";
             discardParts(s,new Set([s.partId]));
             if (members.length) s.select(members[0].id);
@@ -255,7 +256,7 @@ export function layerActions(s) {
             for (const p of s.project.parts) if (!locked(s.project,p)) mirrorColumn(p,column);
         }),
         copyPose:() => {
-            const source = select(views.map((name,i) => [i,name]),4,() => {});
+            const source = select(views.map((key,i) => [i,t[key]]),4,() => {});
             const every = input(false,() => {});
             dialog(t.copyPose,field(t.from,source),field(t.allLayers,every),button(t.apply,() => s.edit(() => {
                 const from = s.project.monitors[+source.value];

@@ -1,5 +1,6 @@
-import {t} from "./messages.mjs";
-import {$, button, dialog, el, field, input, report, row, select, status, tip} from "./ui.mjs";
+import {t} from "./language.mjs";
+import {$, button, dialog, el, field, input, report, row, select, tip} from "./ui.mjs";
+import {EditorError} from "./errors.mjs";
 import {clamp, zero} from "./geometry.mjs";
 import {blankClip, clone, defaultPhysics, GROUP, newId} from "./project.mjs";
 import {frame, pose} from "./pose.mjs";
@@ -132,7 +133,7 @@ function animationPose(s) {
     const box = el("section","stack");
     const keys = s.trackKeys("bones"), value = sample(keys,s.time) ?? neutral();
     function record(changes) {
-        if (!s.autoKey && !atTime(keys,s.time)) { status(t.needKey,true); showRig(s); return; }
+        if (!s.autoKey && !atTime(keys,s.time)) { report(new EditorError("needKey")); showRig(s); return; }
         s.edit(() => putFrame(s,"bones",changes));
     }
     const axis = (key,i,min,max) => input(+value[key][i].toFixed(4),v => {
@@ -180,14 +181,14 @@ function clipSettings(s) {
     remove.className = "danger";
     dialog(t.clipSettings,field(t.name,input(c.name,v => change("name",v))),
         pair(field(t.duration,input(c.duration,v => change("duration",v),.1,120)),
-            field("FPS",input(c.fps,v => change("fps",v),1,120,1))),
+            field(t.fps,input(c.fps,v => change("fps",v),1,120,1))),
         field(t.loop,input(c.loop,v => change("loop",v))),remove,button(t.done,() => $("dialog").close()));
 }
 
 function moveKey(s,keys,from,time) {
     s.edit(() => {
         const key = atTime(keys,from), occupied = atTime(keys,time);
-        if (!key || occupied && occupied !== key) throw Error(t.occupied);
+        if (!key || occupied && occupied !== key) throw new EditorError("occupied");
         key.time = time;
         keys.sort((a,b) => a.time-b.time);
         s.springs.jump();
@@ -254,7 +255,7 @@ function draggableKey(node,rail,s,type,time) {
         moved = true;
         const next = targetTime(e.clientX);
         node.style.left = 100*next/s.clip.duration+"%";
-        node.title = next.toFixed(3)+" s";
+        node.title = next.toFixed(3)+" "+t.seconds;
     };
     node.onpointercancel = node.onlostpointercapture = () => {
         if (start === null) return;
@@ -278,7 +279,7 @@ function draggableKey(node,rail,s,type,time) {
 export function updateTime(s) {
     if (!s.activeClip || !$("scrub")) return;
     $("scrub").value = s.time;
-    $("clock").value = s.time.toFixed(2)+" / "+s.clip.duration.toFixed(2)+" s";
+    $("clock").value = s.time.toFixed(2)+" / "+s.clip.duration.toFixed(2)+" "+t.seconds;
     $("timeline").style.setProperty("--time",100*s.time/s.clip.duration+"%");
 }
 

@@ -1,4 +1,5 @@
-import {t} from "./messages.mjs";
+import {t} from "./language.mjs";
+import {EditorError} from "./errors.mjs";
 import {$, el, status, report} from "./ui.mjs";
 import {add, sub, mul, distance, clamp, bounds, same} from "./geometry.mjs";
 import {locked} from "./project.mjs";
@@ -101,7 +102,10 @@ export class Stage {
     constructor(session, changeAngle) {
         this.s = session;
         this.changeAngle = changeAngle;
-        this.canvas.onpointerdown = e => this.press(e);
+        this.canvas.onpointerdown = e => {
+            try { this.press(e); }
+            catch (error) { this.cancelDrag(); report(error); }
+        };
         this.canvas.onpointermove = e => this.queueMove(e);
         this.canvas.onpointerup = e => this.end(e,false);
         this.canvas.onpointercancel = e => this.end(e,true);
@@ -114,14 +118,16 @@ export class Stage {
             if (e.altKey) {
                 session.soft = true;
                 session.radius = clamp(session.radius*factor,1,999);
-                status(t.radius+" · "+Math.round(session.radius));
+                status(() => t.radius+" · "+Math.round(session.radius));
                 this.draw();
             } else this.zoom(factor,local(e,this.canvas));
         },{passive:false});
-        for (const [i,name] of views.entries()) {
+        for (const [i,key] of views.entries()) {
             const button = el("button");
             button.dataset.view = i;
-            button.append(el("canvas"),el("span","",name));
+            const label = el("span","",t[key]);
+            label.dataset.label = key;
+            button.append(el("canvas"),label);
             button.onclick = () => changeAngle([...session.project.monitors[i]]);
             $("views").append(button);
         }
@@ -311,7 +317,7 @@ export class Stage {
         s.boneId = bone.id;
         s.refresh(false);
         if (s.activeClip && !s.autoKey && !atTime(s.trackKeys("bones"),s.time)) {
-            status(t.needKey,true);
+            report(new EditorError("needKey"));
             return true;
         }
         const parent = bone.parent ? inverse(rig.get(bone.parent).world) : [1,0,0,1,0,0];
@@ -411,7 +417,7 @@ export class Stage {
         s.refresh(false);
         if (!s.editable) return;
         if (s.mode === "animation" && (!s.clip || !s.autoKey && !atTime(s.trackKeys("deforms"),s.time))) {
-            status(t.needKey,true); return;
+            report(new EditorError("needKey")); return;
         }
         const weights = influence(s.part,this.positions,s.nodes,s.soft ? s.radius : 0);
         this.drag = {...common,type:"nodes",before:s.snapshot(),positions:this.positions,weights,

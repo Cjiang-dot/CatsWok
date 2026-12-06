@@ -31,10 +31,10 @@ export class Drafts {
     write(change) {
         try {
             const tx = this.db.transaction("drafts","readwrite");
-            tx.onabort = this.warn;
+            tx.onabort = () => this.warn(tx.error);
             change(tx.objectStore("drafts"));
-        } catch {
-            this.warn();
+        } catch (error) {
+            this.warn(error);
         }
     }
 

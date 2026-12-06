@@ -1,6 +1,7 @@
 """Run with python3 -B -m unittest discover -s test/editor."""
 import io
 import json
+import re
 from pathlib import Path
 import sys
 import unittest
@@ -43,8 +44,22 @@ class EditorServer(unittest.TestCase):
 
     def test_catalogs_share_complete_uuid_keys(self):
         root = server.ROOT / "strings/editor"
-        self.assertEqual(server.catalog(root / "zh-CN.yaml").keys(), server.catalog(root / "en-US.yaml").keys())
+        zh, en = (server.catalog(root / f"{locale}.yaml") for locale in ["zh-CN", "en-US"])
+        self.assertEqual(zh.keys(), en.keys())
+        for key in zh:
+            self.assertTrue(zh[key] and en[key], key)
+            self.assertCountEqual(re.findall(r"\{\d+\}", zh[key]), re.findall(r"\{\d+\}", en[key]), key)
         server.compile_messages()
+
+    def test_http_errors_follow_manual_choice_and_language_priority(self):
+        locales = ["en-US", "zh-CN"]
+        headers = {"Accept-Language": "en;q=0.2, ZH_hant_TW;q=0.9"}
+        self.assertEqual(server.request_locale(headers, locales), "zh-CN")
+        headers["Cookie"] = "catswok_editor_locale=en-US"
+        self.assertEqual(server.request_locale(headers, locales), "en-US")
+        headers["Cookie"] = "catswok_editor_locale=unknown"
+        self.assertEqual(server.request_locale(headers, locales), "zh-CN")
+        self.assertEqual(server.request_locale({"Accept-Language": "fr,zh;q=0"}, locales), "en-US")
 
 
 if __name__ == "__main__":

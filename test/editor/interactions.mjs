@@ -174,7 +174,7 @@ async function timeline(page) {
     await keys.last().click();
     const fields = q("#dialogBody input"), error = q("#dialogError");
     await change(fields.first(),0);
-    assert.ok(await error.textContent(),"a time collision must trigger rollback");
+    assert.match(await error.textContent(),/已有关键帧/);
     await change(fields.first(),1.25);
     assert.equal(await error.textContent(),"");
     await q("#dialogBody select").selectOption("2");
@@ -191,7 +191,7 @@ async function timeline(page) {
     // Let a non-integer FPS reach project validation to exercise rollback within the same dialog.
     await fields.nth(2).evaluate(n => n.step="any");
     await change(fields.nth(2),29.5);
-    assert.ok(await error.textContent());
+    assert.match(await error.textContent(),/帧率/);
     await change(fields.first(),"Recovered clip");
     await close();
     const clip = (await save(page)).animations.at(-1);

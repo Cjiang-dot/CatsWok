@@ -1,3 +1,5 @@
+import {EditorError} from "./errors.mjs";
+
 export const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 export const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
 export const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
@@ -47,7 +49,7 @@ export function locate(points, triangles, p) {
         }
         if (score >= -0.0001) break;
     }
-    if (!ids) throw Error("triangles");
+    if (!ids) throw new EditorError("badTriangle");
     if (best < -0.0001) {
         const positive = weights.map(w => Math.max(0, w));
         const sum = positive.reduce((a, b) => a + b);

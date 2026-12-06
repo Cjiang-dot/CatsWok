@@ -1,5 +1,6 @@
-import {t} from "./messages.mjs";
-import {$, all, button, dialog, el, icon, initialize, report, status} from "./ui.mjs";
+import {preference, t, useLanguage} from "./language.mjs";
+import {asError, EditorError} from "./errors.mjs";
+import {$, all, button, dialog, el, icon, initialize, localize, report, status} from "./ui.mjs";
 import {Session} from "./session.mjs";
 import {Stage} from "./stage.mjs";
 import {initLibrary, openLibrary, openFile, pick, save, exportPng} from "./files.mjs";
@@ -13,13 +14,14 @@ initialize();
 const s = new Session();
 const stage = new Stage(s,changeAngle);
 const control = action => document.querySelector('[data-act="'+action+'"]');
-const shortcuts = [
+const shortcuts = () => [
     ["V / R / S",t.transforms],["A / C",t.topology],["Del",t.removePoint],["O",t.soft],
     ["Shift",t.multi],["Space",t.pan],["F",t.fit],["M",t.mesh],["Ctrl / ⌘ G",t.group],
     ["Ctrl / ⌘ Z",t.undo],["Ctrl / ⌘ Shift Z",t.redo],["Ctrl / ⌘ O",t.open],["Ctrl / ⌘ S",t.save]
 ];
 
-window.addEventListener("error",e => report(e.error ?? e.message));
+window.addEventListener("error",e => report(e.error ?? new EditorError("loadFailed")),true);
+window.addEventListener("unhandledrejection",e => report(e.reason));
 
 function panel(name) {
     document.querySelector("main").dataset.panel = name;
@@ -39,14 +41,14 @@ function setTool(tool) {
         s.mesh = true;
         s.nodes.clear();
     }
-    status(t[tool]);
+    status(tool);
     s.refresh(false);
 }
 
 function changeAngle(angle, jumped = true, preview = false) {
     s.playing = "";
     if (s.activeClip && !s.autoKey && !atTime(s.trackKeys("views"),s.time)) {
-        status(t.needKey,true);
+        report(new EditorError("needKey"));
         stage.draw();
         return;
     }
@@ -82,7 +84,7 @@ const actions = {
     export:() => dialog(t.export,...[false,true].map(nine =>
         button(nine ? t.sheet : t.png,() => {
             $("dialog").close();
-            return exportPng(s,nine);
+            return exportPng(s,nine).catch(e => report(asError(e,"exportFailed")));
         },nine ? "grid" : "export"))),
     fit:() => {s.fit(); stage.draw();},
     plus:() => stage.zoom(1.25), minus:() => stage.zoom(.8),
@@ -90,7 +92,7 @@ const actions = {
     home:() => changeAngle([0,0]),
     play:() => togglePlayback("turn"),
     demo:() => togglePlayback("demo"),
-    help:() => dialog(t.shortcuts,...shortcuts.map(([key,label]) => {
+    help:() => dialog(t.shortcuts,...shortcuts().map(([key,label]) => {
         const line = el("div","shortcut",label);
         line.append(el("kbd","",key));
         return line;
@@ -139,6 +141,21 @@ function refresh(previews = true) {
 }
 s.refresh = refresh;
 
+function switchLanguage(choice,save) {
+    useLanguage(choice,save);
+    $("language").value = preference;
+    localize();
+    s.refresh(false);
+}
+$("language").value = preference;
+$("language").onchange = e => switchLanguage(e.target.value,true);
+window.addEventListener("languagechange",() => {
+    if (preference !== "auto") return;
+    const update = () => switchLanguage("auto",false);
+    if ($("dialog").open) $("dialog").addEventListener("close",update,{once:true});
+    else update();
+});
+
 document.addEventListener("click",e => {
     const b = e.target.closest("button");
     if (!b || b.disabled || !s.project) return;
@@ -174,7 +191,11 @@ $("file").onchange = e => {
 for (const [i,id] of ["x","y"].entries()) {
     $(id).onchange = e => {
         const angle = [...s.angle];
-        if (Number.isFinite(e.target.valueAsNumber)) angle[i] = clamp(e.target.valueAsNumber,-1,1);
+        if (!Number.isFinite(e.target.valueAsNumber)) {
+            e.target.value = angle[i].toFixed(3);
+            return report(new EditorError("badNumber"));
+        }
+        angle[i] = clamp(e.target.valueAsNumber,-1,1);
         e.target.value = angle[i].toFixed(3);
         changeAngle(angle);
     };
@@ -204,7 +225,7 @@ window.addEventListener("keydown",e => {
     if (tool) setTool(tool);
     if (key === "f") actions.fit();
     if (key === "m") actions.mesh();
-    if (key === "o") {s.soft = !s.soft; stage.draw(); status(t.soft+" · "+(s.soft ? t.on : t.off));}
+    if (key === "o") {s.soft = !s.soft; stage.draw(); status(() => t.soft+" · "+(s.soft ? t.on : t.off));}
     if (key === "delete" || key === "backspace") {e.preventDefault(); control("removePoint").click();}
     if (key === "escape") {s.nodes.clear(); s.playing = ""; s.springs.jump(); refresh(false);}
     if (key === " ") {e.preventDefault(); if (!e.repeat) stage.setSpace(true);}
@@ -248,4 +269,4 @@ function tick(now) {
     raf = s.playing || s.sway && s.animated ? requestAnimationFrame(tick) : 0;
 }
 
-initLibrary(s).catch(report);
+initLibrary(s).catch(e => report(asError(e,"loadFailed")));

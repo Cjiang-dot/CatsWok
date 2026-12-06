@@ -146,7 +146,18 @@
   </main>
   <footer>
     <span class="dot"></span><span id="status" role="status"></span><span class="spacer"></span>
-    <span id="selection"></span><button data-act="help" data-icon="keyboard" data-tip="shortcuts"></button>
+    <span id="selection"></span>
+    <label class="language">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>
+      </svg>
+      <select id="language" data-tip="language">
+        <option value="auto" data-label="automatic"></option>
+        <option value="zh-CN" lang="zh-CN" data-label="simplifiedChinese"></option>
+        <option value="en-US" lang="en-US" data-label="english"></option>
+      </select>
+    </label>
+    <button data-act="help" data-icon="keyboard" data-tip="shortcuts"></button>
   </footer>
   <dialog id="dialog"><form method="dialog">
     <div class="heading"><h2 id="dialogTitle"></h2><div class="spacer"></div><button type="button" data-act="close" data-icon="close" data-tip="close"></button></div>

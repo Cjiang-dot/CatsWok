@@ -1,4 +1,5 @@
-import {t} from "./messages.mjs";
+import {t, errors} from "./language.mjs";
+import {EditorError, errorText} from "./errors.mjs";
 
 const paths = {
     box:"M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M12 3h.1M21 12h.1M12 21h.1M3 12h.1",
@@ -97,8 +98,10 @@ export function input(value, change, min, max, step = "any") {
         node.value = value;
     }
     node.onchange = () => {
-        if (!node.checkValidity() || node.type === "number" && !node.value) {
+        if (!node.validity.valid || node.type === "number" && !node.value) {
+            const error = numberError(node);
             node.value = value;
+            report(error);
             return;
         }
         const next = node.type === "checkbox" ? node.checked : node.type === "number" ? node.valueAsNumber : node.value;
@@ -130,20 +133,40 @@ export function dialog(title, ...children) {
     $("dialogError").textContent = "";
     if (!$("dialog").open) $("dialog").showModal();
 }
-export function status(text, error = false) {
-    $("status").textContent = text;
-    $("status").classList.toggle("error",error);
+let currentStatus = () => "";
+export function status(key) {
+    currentStatus = typeof key === "function" ? key : () => t[key];
+    $("status").classList.remove("error");
+    $("status").textContent = currentStatus();
+}
+function numberError(node) {
+    if (node.validity.rangeUnderflow || node.validity.rangeOverflow)
+        return new EditorError("numberRange",node.min,node.max);
+    if (node.validity.stepMismatch && node.step === "1") return new EditorError("wholeNumber");
+    return new EditorError("badNumber");
 }
 export function report(error) {
     if (error?.name === "AbortError") return;
-    const message = t.error+" · "+(error?.message ?? String(error));
-    if ($("dialog").open) $("dialogError").textContent = message;
-    else status(message,true);
+    const message = () => errors.error+" · "+errorText(errors,error);
+    if ($("dialog").open) $("dialogError").textContent = message();
+    else {
+        status(message);
+        $("status").classList.add("error");
+    }
 }
-export function initialize() {
-    document.title = "CatsWok · " + t.studio;
-    for (const n of all("[data-label]")) n.append(t[n.dataset.label]);
-    for (const n of all("[data-icon]")) n.prepend(icon(n.dataset.icon));
+export function localize() {
+    for (const n of all("[data-label]")) n.replaceChildren(...n.children,t[n.dataset.label]);
     for (const n of all("[data-tip]")) tip(n,t[n.dataset.tip]);
     for (const n of all("[data-placeholder]")) n.placeholder = t[n.dataset.placeholder];
+    $("status").textContent = currentStatus();
+}
+export function initialize() {
+    // Show localized feedback in the same place as project validation errors.
+    document.addEventListener("invalid",event => {
+        event.preventDefault();
+        report(numberError(event.target));
+    },true);
+    document.title = "CatsWok · " + t.studio;
+    for (const n of all("[data-icon]")) n.prepend(icon(n.dataset.icon));
+    localize();
 }

@@ -104,10 +104,16 @@ label input,label select { color:var(--ink) }
 .axes .stack label { flex-direction:row; align-items:center; gap:9px }
 .axes input { width:100% }
 #monitor .equal button { font-size:12px; padding:5px 6px }
-footer { height:32px; flex:none; padding:0 15px; gap:8px; background:#161a21; color:var(--muted); font-size:12px; border-top:1px solid var(--line) }
+footer { min-height:32px; flex:none; padding:0 15px; gap:8px; background:#161a21; color:var(--muted); font-size:12px; border-top:1px solid var(--line) }
+.language { display:flex; align-items:center; flex:none; gap:4px }
+.language svg { width:15px; height:15px }
+#language { min-height:28px; border:0; padding:2px 4px; background:var(--deep); cursor:pointer }
+#selection { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+footer:has(.error) #selection { display:none }
 footer .dot { width:7px; height:7px; border-radius:50%; background:var(--mint) }
 footer:has(.error) .dot { background:#ff9d88 }
 #status { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#status.error { white-space:normal; overflow-wrap:anywhere; max-height:6em; overflow:auto; padding-block:5px }
 .error { color:#ffb0a1 }
 #selection { white-space:nowrap }
 dialog { background:var(--bg); color:var(--ink); width:min(360px,94vw); border:1px solid #4c5361; border-radius:12px; padding:17px; box-shadow:0 16px 70px #0007 }

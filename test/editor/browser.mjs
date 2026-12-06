@@ -10,6 +10,7 @@ import {fileURLToPath} from "node:url";
 import {reference} from "./reference.mjs";
 import {interactions, mobile} from "./interactions.mjs";
 import {canvasChecks} from "./canvas.mjs";
+import {localization} from "./language.mjs";
 
 const root = fileURLToPath(new URL("../../",import.meta.url));
 const ref = resolve(process.argv[2] ?? resolve(root,"../REF1"));
@@ -35,13 +36,14 @@ try {
     page.setDefaultTimeout(10000);
     await page.addInitScript(() => {
         window.showSaveFilePicker = window.showOpenFilePicker = undefined;
-        Object.defineProperty(navigator,"languages",{value:["ZH_hAnT_TW"]});
+        Object.defineProperty(navigator,"languages",{value:["ZH_hAnT_TW"],configurable:true});
     });
     await page.goto(url);
     await page.locator("#layers .selected").waitFor();
     assert.equal(await page.locator("html").getAttribute("lang"),"zh-CN");
     await canvasChecks(page);
     await interactions(page);
+    await localization(page);
     await mobile(browser,url);
     await reference(page,python,root,ref);
     assert.deepEqual(errors,[]);
