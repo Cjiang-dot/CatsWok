@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "author": {
+    "name": "Chujiang",
+    "url": "https://github.com/Cjiang-dot/CatsWok"
+  },
+  "pack": {
+    "id": "orange-white-cat",
+    "version": "1.0.0",
+    "license": "MIT",
+    "name": "character.orange-white-cat"
+  },
+  "characters": [
+    {
+      "id": "orange-white-cat",
+      "name": "character.orange-white-cat",
+      "asset": "assets/character/orange-white-cat/character.catmesh",
+      "mode": "catmesh",
+      "armMode": "builtin-ik",
+      "armPalette": {
+        "fill": "#EDAA67",
+        "stroke": "#151313",
+        "paw": "#FFF2DE"
+      },
+      "price": 420
+    }
+  ]
+}

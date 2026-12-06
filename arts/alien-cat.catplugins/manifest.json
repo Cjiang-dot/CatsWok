@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "author": {
+    "name": "Chujiang",
+    "url": "https://github.com/Cjiang-dot/CatsWok"
+  },
+  "pack": {
+    "id": "alien-cat",
+    "version": "1.0.0",
+    "license": "MIT",
+    "name": "character.alien-cat"
+  },
+  "characters": [
+    {
+      "id": "alien-cat",
+      "name": "character.alien-cat",
+      "asset": "assets/character/alien-cat/character.catmesh",
+      "mode": "catmesh",
+      "armMode": "builtin-ik",
+      "armPalette": {
+        "fill": "#A4C687",
+        "stroke": "#151313",
+        "paw": "#FFF2DE"
+      }
+    }
+  ]
+}

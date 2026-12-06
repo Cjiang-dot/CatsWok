@@ -104,7 +104,7 @@ def entry_name(item):
 def library(extra):
     # Open only explicitly selected archives. Browser requests address entries by index.
     projects = {}
-    paths = (CORE / "assets").glob("*/*/*.catmesh")
+    paths = (ROOT / "arts").glob("*.catplugins/assets/*/*/*.catmesh")
     for path in sorted(paths, key=lambda p: (p.parent.name != "apple-hood", p)):
         if path.is_file() and not path.is_symlink():
             data = path.read_bytes()
@@ -138,7 +138,8 @@ def routes(extra, translations=None):
     files["/"] = files["/index.html"]
     files["/messages.mjs"] = ("text/javascript", compile_messages(translations))
     for i, folder in enumerate(FITTING_SKINS):
-        path = CORE / "assets/character" / folder / "character.catmesh"
+        pack = CORE if folder == "black-cat" else ROOT / "arts" / (folder + ".catplugins")
+        path = pack / "assets/character" / folder / "character.catmesh"
         files[f"/models/{i}"] = ("application/json", path.read_bytes())
     projects = library(extra)
     files["/projects"] = ("application/json", json.dumps(list(projects)).encode())

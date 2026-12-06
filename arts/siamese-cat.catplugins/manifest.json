@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "author": {
+    "name": "Chujiang",
+    "url": "https://github.com/Cjiang-dot/CatsWok"
+  },
+  "pack": {
+    "id": "siamese-cat",
+    "version": "1.0.0",
+    "license": "MIT",
+    "name": "character.siamese-cat"
+  },
+  "characters": [
+    {
+      "id": "siamese-cat",
+      "name": "character.siamese-cat",
+      "asset": "assets/character/siamese-cat/character.catmesh",
+      "mode": "catmesh",
+      "armMode": "builtin-ik",
+      "armPalette": {
+        "fill": "#60453A",
+        "stroke": "#151313",
+        "paw": "#FFF2DE"
+      }
+    }
+  ]
+}

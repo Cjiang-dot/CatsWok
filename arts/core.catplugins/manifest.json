@@ -24,7 +24,8 @@
         "scallion"
       ],
       "tasteRegion": "neighborhood",
-      "description": "ingredient.scallion.description"
+      "description": "ingredient.scallion.description",
+      "trayOrder": 0
     },
     {
       "id": "egg",
@@ -38,7 +39,8 @@
         "egg"
       ],
       "tasteRegion": "custom",
-      "description": "ingredient.egg.description"
+      "description": "ingredient.egg.description",
+      "trayOrder": 4
     },
     {
       "id": "salt",
@@ -52,7 +54,9 @@
         "salt"
       ],
       "tasteRegion": "neighborhood",
-      "description": "ingredient.salt.description"
+      "description": "ingredient.salt.description",
+      "trayOrder": 2,
+      "trayScale": 1.28
     },
     {
       "id": "chilli",
@@ -67,7 +71,9 @@
         "spicy"
       ],
       "tasteRegion": "spice",
-      "description": "ingredient.chilli.description"
+      "description": "ingredient.chilli.description",
+      "trayOrder": 3,
+      "sparse": true
     },
     {
       "id": "soy",
@@ -87,7 +93,9 @@
       "tintEffect": {
         "color": "#D2A16A",
         "strength": 0.11
-      }
+      },
+      "trayOrder": 1,
+      "mark": "#995740"
     },
     {
       "id": "cilantro",
@@ -102,7 +110,8 @@
         "vegetable"
       ],
       "tasteRegion": "custom",
-      "description": "ingredient.cilantro.description"
+      "description": "ingredient.cilantro.description",
+      "trayOrder": 6
     },
     {
       "id": "sprouts",
@@ -117,7 +126,8 @@
         "vegetable"
       ],
       "tasteRegion": "custom",
-      "description": "ingredient.sprouts.description"
+      "description": "ingredient.sprouts.description",
+      "trayOrder": 7
     },
     {
       "id": "sausage",
@@ -132,7 +142,9 @@
         "meat"
       ],
       "tasteRegion": "custom",
-      "description": "ingredient.sausage.description"
+      "description": "ingredient.sausage.description",
+      "trayOrder": 5,
+      "sparse": true
     },
     {
       "id": "soybean-paste",
@@ -152,7 +164,8 @@
       "tintEffect": {
         "color": "#986334",
         "strength": 0.12
-      }
+      },
+      "mark": "#B4A15A"
     },
     {
       "id": "spice13",
@@ -182,7 +195,8 @@
       "tasteRegion": "north",
       "description": "ingredient.vinegar.description",
       "wetStyle": "liquid",
-      "spoon": "assets/svg/utensils/spoon-vinegar.svg"
+      "spoon": "assets/svg/utensils/spoon-vinegar.svg",
+      "mark": "#81516B"
     },
     {
       "id": "dark-soy",
@@ -202,7 +216,8 @@
       "tintEffect": {
         "color": "#986334",
         "strength": 0.2
-      }
+      },
+      "mark": "#85712F"
     },
     {
       "id": "garlic",
@@ -236,7 +251,8 @@
       "tintEffect": {
         "color": "#C65C2C",
         "strength": 0.13
-      }
+      },
+      "mark": "#DB713D"
     },
     {
       "id": "pickled-pepper",
@@ -286,7 +302,8 @@
       "tintEffect": {
         "color": "#986334",
         "strength": 0.1
-      }
+      },
+      "mark": "#AB7C45"
     },
     {
       "id": "lard",
@@ -641,63 +658,6 @@
       "mode": "svg-rig",
       "asset": "assets/character/black-cat/character.svg",
       "description": "character.black-cat.description"
-    },
-    {
-      "id": "orange",
-      "name": "character.orange",
-      "price": 420,
-      "description": "character.orange.description",
-      "mode": "svg-rig",
-      "asset": "assets/character/black-cat/character.svg",
-      "alternate": true
-    },
-    {
-      "id": "alien-cat",
-      "name": "character.alien-cat",
-      "asset": "assets/character/alien-cat/character.catmesh",
-      "mode": "catmesh",
-      "armMode": "builtin-ik",
-      "armPalette": {
-        "fill": "#A4C687",
-        "stroke": "#151313",
-        "paw": "#FFF2DE"
-      }
-    },
-    {
-      "id": "siamese-cat",
-      "name": "character.siamese-cat",
-      "asset": "assets/character/siamese-cat/character.catmesh",
-      "mode": "catmesh",
-      "armMode": "builtin-ik",
-      "armPalette": {
-        "fill": "#60453A",
-        "stroke": "#151313",
-        "paw": "#FFF2DE"
-      }
-    },
-    {
-      "id": "orange-white-cat",
-      "name": "character.orange-white-cat",
-      "asset": "assets/character/orange-white-cat/character.catmesh",
-      "mode": "catmesh",
-      "armMode": "builtin-ik",
-      "armPalette": {
-        "fill": "#EDAA67",
-        "stroke": "#151313",
-        "paw": "#FFF2DE"
-      }
-    },
-    {
-      "id": "blue-cream-cat",
-      "name": "character.blue-cream-cat",
-      "asset": "assets/character/blue-cream-cat/character.catmesh",
-      "mode": "catmesh",
-      "armMode": "builtin-ik",
-      "armPalette": {
-        "fill": "#9C9ABA",
-        "stroke": "#151313",
-        "paw": "#FFF2DE"
-      }
     },
     {
       "id": "black-cat-mesh",
