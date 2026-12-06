@@ -3,7 +3,6 @@
 #include "art.h"
 #include <vector>
 #include <cwctype>
-
 namespace backkitchen {
 using namespace drawing;
 inline void text(Graphics& g,const std::wstring& s,float x,float y,float width,float size=14,unsigned color=0x51443A,bool bold=false,float height=28){
@@ -17,15 +16,22 @@ inline void button(Graphics& g,RectF r,const std::wstring& label,bool on=false,b
     art::roundBox(g,on?0x766043:0xE9DFC9,r.X,r.Y,r.Width,r.Height,7);
     text(g,label,r.X+10,r.Y+7,r.Width-16,13,enabled?(on?0xFFF8E7:0x5C4B3A):0xA99F8C,on,25);
 }
-enum class Kind {staple,item,recipe,base,secret};
+enum class Kind {staple,item,base};
 struct Entry {Kind kind;int id;};
 struct UI {
-    int scroll=0,wardrobe=0,foodGroup=-1,recipeFilter=-1,focus=0;
+    int scroll=0,wardrobe=0,foodGroup=-1,focus=0;
+    int packIndex=0,detailPage=0;
+    bool reloadRequested=false,folderRequested=false;
+    std::vector<plugins::Preference> pending;
     bool capturingKey=false;
     int settingsPage=0;
     std::wstring note,foodSearch;
     static constexpr i18n::Message tabs[]={msg::bases,msg::seasonings,msg::ingredients,msg::wardrobe,msg::recipes,msg::settings};
-    static Shelf shelfFor(int group){constexpr Shelf shelves[]={Shelf::cats,Shelf::hats,Shelf::pans,Shelf::spatulas};return shelves[std::clamp(group,0,3)];}
+    static plugins::Kind shelfFor(int group){return plugins::Kind(std::clamp(group,0,3));}
+    static plugins::Handle handle(const Game& game,Entry e){
+        if(e.kind==Kind::base)return game.registry->defaults.at(e.id);
+        return game.kitchenTab==3?plugins::Handle(e.id):game.foodHandle(e.id);
+    }
     float top(const Game& game) const{return game.kitchenTab>=4?122.f:(game.kitchenTab==0?198.f:(game.kitchenTab==2?226.f:182.f));}
     static RectF searchBox(int width){return {110,178,std::max(40.f,width-210.f),32};}
     static RectF clearSearchBox(int width){return {width-84.f,178,62,32};}
@@ -42,23 +48,16 @@ struct UI {
     float rowHeight(const Game& game) const{return game.kitchenTab==4?144.f:126.f;}
     std::vector<Entry> entries(const Game& game) const {
         std::vector<Entry> out;
-        if(game.kitchenTab==0){for(int i=0;i<stapleCount;++i)out.push_back({Kind::staple,i});}
+        if(game.kitchenTab==0){for(int i=0;i<stapleCount();++i)out.push_back({Kind::staple,i});}
         else if(game.kitchenTab==1 || game.kitchenTab==2){
             const auto query=searchTerm();
-            for(int i=0;i<ingredientCount;++i)
+            for(int i=0;i<ingredientCount();++i)
                 if(isSeasoning(i)==(game.kitchenTab==1) && (game.kitchenTab==1 || foodGroup<0 || ingredientGroup(i)==foodGroup) &&
-                   (game.kitchenTab!=2 || query.empty() || foldSearch(catalog[i].name.wide()).find(query)!=std::wstring::npos))
+                   (game.kitchenTab!=2 || query.empty() || foldSearch(ingredient(i).name).find(query)!=std::wstring::npos))
                     out.push_back({Kind::item,i});
         }else if(game.kitchenTab==3){
             out.push_back({Kind::base,wardrobe});
-            for(int i=ingredientCount;i<int(std::size(catalog));++i)if(catalog[i].shelf==shelfFor(wardrobe))out.push_back({Kind::item,i});
-        }else if(game.kitchenTab<4){
-            for(int i=0;i<recipeCount;++i)
-                if(recipeFilter==-1 || (recipeFilter==-2?recipes[i].staple<0:recipes[i].staple==recipeFilter))
-                    out.push_back({Kind::recipe,i});
-            if(game.secretSpicyUnlocked && (recipeFilter==-1 ||
-               (recipeFilter==-2?stapleNumber(game.firstSpicyStaples)>1:game.firstSpicyStaples==stapleBit(recipeFilter))))
-                out.push_back({Kind::secret,0});
+            for(auto h:game.registry->of(shelfFor(wardrobe)))if(h!=game.registry->defaults[wardrobe])out.push_back({Kind::item,int(h)});
         }
         return out;
     }
@@ -81,8 +80,7 @@ struct UI {
         constexpr i18n::Message labels[]={msg::blackCat,msg::noHat,msg::ironWok,msg::ironSpatula};return labels[group].wide();
     }
     static bool baseOn(const Game& game,int group){
-        for(const auto& item:catalog)if(item.shelf==shelfFor(group) && (game.equipped&item.mask))return false;
-        return true;
+        return game.inventory.slot(shelfFor(group))==game.registry->defaults[group];
     }
     void flipRegion(Game& game,int delta){game.regionPage=(game.regionPage+delta+5)%5;game.dirty=true;scroll=0;focus=-1;note.clear();}
     static PointF slotCenter(int s,int width,int height){
@@ -111,7 +109,7 @@ struct UI {
             text(g,msg::percent.format(biasRates[n]),x+43,282,w-59,23,0x51443A,true,35);
             text(g,selected?msg::selected.wide():msg::choose.wide(),x+17,326,w-27,12,0x8C7A64,false,22);
         }
-        std::wstring goal=game.preferredSlot>=0?taste::dishes[game.preferredSlot]:(game.favorite>=0?catalog[game.favorite].name:(game.focusedRegion>=0?taste::names[game.focusedRegion]:msg::none.wide()));
+        std::wstring goal=game.preferredSlot>=0?taste::dishes[game.preferredSlot]:(game.favorite>=0?ingredient(game.favorite).name.c_str():(game.focusedRegion>=0?taste::names[game.focusedRegion]:msg::none.wide()));
         text(g,msg::currentPreference.format(goal),40,388,width-80.f,15,0x67563F,true,30);
         button(g,{40,433,225,34},msg::clearFavorite.wide());
         text(g,msg::preferenceTargetsHint.wide(),40,490,width-80.f,12,0x8C7A64,false,26);
@@ -121,12 +119,74 @@ struct UI {
         text(g,note.empty()?msg::preferenceScopeHint.wide():note,26,618,width-190.f,11.5f,0x7F705A,false,23);
         button(g,{width-145.f,614,115,26},msg::resetTo80.wide());
     }
+static std::vector<std::wstring> details(const plugins::PackInfo& p,int width){
+        std::vector<std::wstring> lines;
+        auto add=[&](std::wstring value){
+            size_t n=std::max(18,(width-110)/13);
+            while(!value.empty()){lines.push_back(value.substr(0,n));value.erase(0,n);}
+        };
+        add(json_min::wide(p.author.name+"   "+p.author.url));add(json_min::wide(p.key+"   "+p.license));
+        add(json_min::wide(p.path.u8string()));add(json_min::wide(p.error));add(p.description);
+        return lines;
+    }
+    void paintPlugins(Graphics& g,const Game& game,int width){
+        auto& packs=game.registry->packs;
+        button(g,{25,178,170,34},msg::pluginFolder.wide());button(g,{207,178,144,34},msg::pluginReload.wide());
+        text(g,msg::pluginOrder.wide(),27,222,width-56.f,13);
+        text(g,note,30,606,width-60.f,13,0x805436,false,40);
+        if(packs.empty())return;
+        packIndex=std::clamp(packIndex,0,int(packs.size())-1);
+        auto& p=packs[packIndex];
+        art::roundBox(g,0xFFFCF2,23,256,width-46.f,274,12);
+        auto title=p.name.empty()?json_min::wide(p.path.filename().u8string()):p.name;
+        text(g,title+L"   "+json_min::wide(p.version.str()),40,270,width-85.f,18,0x51443A,true);
+        auto status=!p.error.empty()?msg::pluginFailed:p.shadowed?msg::pluginShadowed:p.core?msg::pluginRequired:p.enabled?msg::pluginEnabled:msg::pluginDisabled;
+        text(g,std::wstring(p.builtin?msg::pluginBuiltin.wide():msg::pluginUser.wide())+L"   ·   "+status.wide(),40,303,width-80.f,14,p.error.empty()?0x527257:0xA44430);
+        auto lines=details(p,width);int pages=std::max(1,(int(lines.size())+4)/5);detailPage%=pages;
+        for(int i=0;i<5&&detailPage*5+i<int(lines.size());++i)text(g,lines[detailPage*5+i],40,334+i*23,width-85.f,12,0x51443A,false,23);
+        if(pages>1)button(g,{width-178.f,448,130,27},msg::pluginMore.wide());
+        if(!p.core&&!p.key.empty()&&!p.shadowed){
+            button(g,{40,484,110,31},p.enabled?msg::pluginDisable.wide():msg::pluginEnable.wide());
+            button(g,{162,484,150,31},msg::pluginLower.wide());button(g,{324,484,150,31},msg::pluginHigher.wide());
+        }
+        button(g,{25,548,115,32},msg::pluginPrevious.wide());text(g,msg::pluginPage.format(packIndex+1,packs.size()),163,554,180);
+        button(g,{width-145.f,548,115,32},msg::pluginNext.wide());
+    }
+    bool clickPlugins(Game& game,float x,float y,int width){
+        note.clear();auto& r=*game.registry;
+        if(inside({25,178,170,34},x,y)){folderRequested=true;return false;}
+        if(inside({207,178,144,34},x,y)){reloadRequested=true;return true;}
+        int n=int(r.packs.size());if(!n)return false;
+        packIndex=std::clamp(packIndex,0,n-1);
+        if(inside({25,548,115,32},x,y)||inside({width-145.f,548,115,32},x,y)){packIndex=(packIndex+(x<150?n-1:1))%n;detailPage=0;return true;}
+        if(inside({width-178.f,448,130,27},x,y)){++detailPage;return true;}
+        auto& p=r.packs[packIndex];
+        if(p.core||p.key.empty()||p.shadowed)return false;
+        auto prefs=r.preferences;
+        auto it=std::find_if(prefs.begin(),prefs.end(),[&](auto& v){return v.key==p.key;});
+        if(it==prefs.end())return false;
+        if(inside({40,484,110,31},x,y))it->enabled=!it->enabled;
+        else{
+            int dir=inside({162,484,150,31},x,y)?-1:inside({324,484,150,31},x,y)?1:0;
+            if(!dir)return false;
+            int j=packIndex+dir;
+            while(j>=0&&j<n&&(r.packs[j].core||r.packs[j].shadowed||r.packs[j].key.empty()))j+=dir;
+            if(j<0||j>=n)return false;
+            auto other=std::find_if(prefs.begin(),prefs.end(),[&](auto& v){return v.key==r.packs[j].key;});
+            if(other==prefs.end())return false;
+            std::iter_swap(it,other);packIndex=j;
+        }
+        pending=std::move(prefs);reloadRequested=true;return true;
+    }
+
     void paintSettings(Graphics& g,const Game& game,int width,int height){
         const float fit=regionFit(height);const art::ScopedGraphicsState state(g);
         if(fit<1){g.TranslateTransform(width*(1-fit)/2,122*(1-fit));g.ScaleTransform(fit,fit);}
         const auto& input=game.controls;
         button(g,{25,130,135,30},msg::controls.wide(),settingsPage==0);
         button(g,{172,130,135,30},msg::favoriteOdds.wide(),settingsPage==1);
+        button(g,{319,130,135,30},msg::pluginsTab.wide(),settingsPage==2);
+        if(settingsPage==2){paintPlugins(g,game,width);return;}
         if(settingsPage==1){paintBiasSettings(g,game,width);return;}
         art::roundBox(g,0xFFFCF2,22,170,width-44.f,143,11);
         text(g,msg::howToToss.wide(),38,181,190,15,0x51443A,true,25);
@@ -179,7 +239,7 @@ struct UI {
         text(g,taste::giftNames[r].wide(),width-224.f,235,204,10.5f,0x8C7A64,false,20);
         button(g,{22,237,137,31},game.focusedRegion==r?msg::stopFocusing.wide():msg::focusThisRegion.wide(),game.focusedRegion==r);
         if(!game.regionDisplayed(r))button(g,{169,237,220,31},game.ownsRegionIngredient(r)?msg::setOutLocalSeasonings.wide():msg::shopLocalSeasonings.wide());
-        std::wstring tickets;for(int i=0;i<ingredientCount;++i)if(taste::regionFor(i)==r){if(!tickets.empty())tickets+=msg::ingredientSeparator.wide();tickets+=catalog[i].name;}
+        std::wstring tickets;for(int i=0;i<ingredientCount();++i)if(taste::regionFor(i)==r){if(!tickets.empty())tickets+=msg::ingredientSeparator.wide();tickets+=ingredient(i).name;}
         text(g,msg::regionalIngredients.format(tickets),24,275,width-48.f,11.5f,0x8C7A64,false,20);
         for(int s=0;s<7;++s){
             const int id=r*7+s;const bool unlocked=game.regionServings[id]>0;
@@ -192,9 +252,7 @@ struct UI {
                 g.TranslateTransform(p.X,p.Y);g.ScaleTransform(zoom,zoom);
                 if(unlocked){const auto visual=taste::iconAmounts(id,game.regionFirst[id]);art::servedDish(g,&visual,nullptr,game.regionStaples[id],36);}
                 else{
-                    static constexpr auto* locked=svg_asset::compiled::find("serving/locked-dish");
-                    static_assert(locked,"locked dish SVG missing");
-                    svg_asset::render(g,*locked);
+                    art::image(g,game.registry->prop(plugins::Prop::locked),255,100);
                 }
             }
             const float cell=s>=5?width*.30f:(width-48.f)/5-7;
@@ -218,40 +276,25 @@ struct UI {
         g.SetClip(bounds,CombineModeIntersect);
         const float cx=bounds.X+bounds.Width/2,cy=bounds.Y+bounds.Height/2;
         if(entry.kind==Kind::staple){
-            Portions plain{};
-            const bool longNoodles=entry.id==riceNoodles || entry.id==wideNoodles;
-            const int pieces=longNoodles?9:16;
-            for(int n=0;n<pieces;++n){
-                const float angle=n*2.39996f,r=std::sqrt((n+.5f)/pieces);
-                const float x=cx+std::cos(angle)*r*(longNoodles?26:29),y=cy+std::sin(angle)*r*14;
-                art::stapleMorsel(g,entry.id,x,y,entry.id==::rice?1.45f:1.15f,float((n*31)%140)-70,plain,0,255,n);
-            }
-        }else if(entry.kind==Kind::recipe || entry.kind==Kind::secret){
-            const bool secret=entry.kind==Kind::secret;
-            auto amounts=secret?game.firstSpicyRecipe:recipeSample(entry.id);
-            const unsigned staples=secret?game.firstSpicyStaples:(game.servings[entry.id]?game.firstStaples[entry.id]:recipeStaples(entry.id));
-            if(!secret && game.servings[entry.id])amounts=game.firstRecipe[entry.id];
-            g.TranslateTransform(cx,cy+12);g.ScaleTransform(.77f,.77f);
-            art::servedDish(g,&amounts,nullptr,staples);
-        }else if(entry.kind==Kind::item && entry.id<ingredientCount){
+            auto& a=staple(entry.id).icon;g.TranslateTransform(cx,cy);
+            if(a.svg){float scale=std::min(70.f/a.box[2],65.f/a.box[3]);g.ScaleTransform(scale,scale);g.TranslateTransform(-a.box[0]-a.box[2]/2,-a.box[1]-a.box[3]/2);}
+            art::image(g,a,255,64,58);
+        }else if(entry.kind==Kind::item && game.kitchenTab!=3){
             const auto& p=layout.trays[entry.id];g.TranslateTransform(cx,cy-5);
             const float zoom=1.55f/p.scale;g.ScaleTransform(zoom,zoom);g.TranslateTransform(-p.center.x,-p.center.y-4);
             art::tray(g,p,entry.id,game.biasedIngredient(entry.id),true,0,game.biasChance);
         }else{
-            const Shelf shelf=entry.kind==Kind::base?shelfFor(entry.id):catalog[entry.id].shelf;
-            const ItemMask mask=entry.kind==Kind::base?0:catalog[entry.id].mask;
+            auto k=shelfFor(wardrobe);auto h=handle(game,entry);auto& r=*game.registry;
             g.TranslateTransform(cx,cy);
-            if(shelf==Shelf::pans){
-                const int appearance=mask==agedWok?2:(mask==creamWok?1:0);
-                kitchen::Motion neutral;art::Bowl bowl(neutral,appearance);g.ScaleTransform(.52f,.52f);g.TranslateTransform(-190,-232);
+            if(k==plugins::Kind::wok){
+                auto& appearance=r[h];kitchen::Motion neutral;art::Bowl bowl(neutral,appearance);g.ScaleTransform(.52f,.52f);g.TranslateTransform(-190,-232);
                 art::wokInterior(g,bowl,appearance);art::wokFront(g,bowl,appearance);
-            }else if(shelf==Shelf::spatulas){
-                g.TranslateTransform(26,-20);art::spatula(g,mask==wideSpatula?2:(mask==woodSpatula?1:0));
-            }else{
-                kitchen::Motion neutral;art::HeadSurface head(neutral);GraphicsPath face;head.outline(face);
-                g.ScaleTransform(.39f,.39f);g.TranslateTransform(-191,-107);
-                const ItemMask outfit=shelf==Shelf::cats?mask:mask|(game.equipped&orangeCat);
-                art::dressedCat(g,(outfit&orangeCat)!=0,false,head,face,outfit);
+            }else if(k==plugins::Kind::spatula){g.TranslateTransform(26,-20);art::spatula(g,r[h]);}
+            else{
+                auto& body=r[k==plugins::Kind::character?h:game.inventory.slot(plugins::Kind::character)];
+                kitchen::Motion neutral;art::HeadSurface head(neutral,body.rig?*body.rig:character::active());GraphicsPath face;head.outline(face);
+                g.ScaleTransform(.32f,.32f);g.TranslateTransform(-191,-120);
+                art::dressedCat(g,body,k==plugins::Kind::hat&&h!=plugins::invalid?&r[h]:nullptr,false,head,face);
             }
         }
     }
@@ -271,7 +314,6 @@ struct UI {
         paintCards(g, game, width, height, items);
         paintFooter(g, game, width, height, items.size());
     }
-
 private:
     void paintHeader(Graphics& g, const Game& game, int width) const {
         g.Clear(art::rgb(0xF7F1E3));g.SetSmoothingMode(SmoothingModeAntiAlias);
@@ -290,7 +332,6 @@ private:
             button(g,{20+i*tabWidth,80,tabWidth-6,36},label,i==game.kitchenTab);
         }
     }
-
     void paintFilters(Graphics& g, const Game& game, int width) const {
         if(game.kitchenTab==0){
             constexpr i18n::Message labels[]={msg::oneAtATimeInOrder,msg::oneAtATimeAtRandom,msg::mixTogether};
@@ -309,63 +350,47 @@ private:
         }else if(game.kitchenTab==3){
             constexpr i18n::Message labels[]={msg::cats,msg::hats,msg::woks,msg::spatulas};const float w=(width-40.f)/4;
             for(int i=0;i<4;++i)button(g,{20+i*w,130,w-8,36},labels[i].wide(),wardrobe==i);
-        }else{
-            const wchar_t* labels[]={msg::all.wide(),msg::rice.wide(),msg::shortInstantNoodles.wide(),msg::riceVermicelli.wide(),msg::shortRiceNoodles.wide(),msg::riceCakes.wide(),msg::friedFlatbread.wide(),msg::mixed.wide()};
-            const float w=(width-40.f)/8;
-            for(int i=0;i<8;++i)button(g,{20+i*w,130,w-5,36},labels[i],recipeFilter==(i==0?-1:(i==7?-2:i-1)));
         }
     }
-
     void paintCards(Graphics& g, const Game& game, int width, int height, const std::vector<Entry>& items) const {
-        const art::TrayLayout layout(game.equipped);
+        const art::TrayLayout layout(game);
         const art::ScopedGraphicsState content(g);
         g.SetClip(RectF(16,top(game)-1,width-32.f,height-48-top(game)+1));
         if(game.kitchenTab==2 && items.empty())text(g,msg::ingredientSearchEmpty.wide(),30,top(game)+35,width-60.f,15,0x8C7A64,false,35);
         for(int i=0;i<int(items.size());++i){
             auto r=card(game,i,width);if(r.Y+r.Height<top(game) || r.Y>height-48)continue;
             const auto e=items[i];bool on=false,owned=true;std::wstring name,description;
-            if(e.kind==Kind::staple){on=(game.selectedStaples&stapleBit(e.id))!=0;owned=game.ownsStaple(e.id);name=stapleNames[e.id];description=stapleDescriptions[e.id];}
-            else if(e.kind==Kind::recipe){on=game.targetRecipe==e.id;name=recipes[e.id].name;description=recipes[e.id].hint;}
-            else if(e.kind==Kind::secret){name=spicyDishName;description=msg::secretRecipeDescription.wide();}
-            else if(e.kind==Kind::base){on=baseOn(game,e.id);name=baseName(e.id);description=msg::defaultAppearanceDescription.wide();}
-            else{const auto& d=catalog[e.id];on=(game.equipped&d.mask)!=0;owned=(game.owned&d.mask)!=0;name=d.name;description=d.description;
-                if(d.shelf==Shelf::pans)description=msg::wokTierDetails.format(d.mask==agedWok?3:2,game.panTier(),capacityText(game));
-                if(d.shelf==Shelf::spatulas)description=msg::spatulaTierDetails.format(d.mask==wideSpatula?3:2, game.spatulaTier(), game.spatulaTier()==3?35:(game.spatulaTier()==2?20:0), game.spatulaTier()==3?5:(game.spatulaTier()==2?3:0), (game.spatulaTier()-1)*15);
+            if(e.kind==Kind::staple){on=game.selectedStaples.contains(e.id);owned=game.ownsStaple(e.id);name=staple(e.id).name;description=staple(e.id).description;}
+            else if(e.kind==Kind::base){on=baseOn(game,e.id);name=e.id==1?baseName(1):(*game.registry)[handle(game,e)].name;description=msg::defaultAppearanceDescription.wide();}
+            else{auto h=handle(game,e);const auto& d=(*game.registry)[h];on=game.inventory.wearing(h);owned=game.inventory.owned[h];name=d.name;description=d.description;
+                if(d.kind==plugins::Kind::wok)description=msg::wokTierDetails.format(d.tier+1,game.panTier(),capacityText(game));
+                if(d.kind==plugins::Kind::spatula)description=msg::spatulaTierDetails.format(d.tier+1,game.spatulaTier(),game.spatulaTier()==3?35:(game.spatulaTier()==2?20:0),game.spatulaTier()==3?5:(game.spatulaTier()==2?3:0),(game.spatulaTier()-1)*15);
             }
             if(e.kind==Kind::base && e.id==2)description=msg::baseEquipmentTier.format(game.panTier());
             if(e.kind==Kind::base && e.id==3)description=msg::baseEquipmentTier.format(game.spatulaTier());
             art::roundBox(g,on?0xE7EACF:0xFFFCF2,r.X,r.Y,r.Width,r.Height,11);
             if(i==focus){Pen border(art::rgb(0xC9BB9B),1);g.DrawRectangle(&border,r.X+1,r.Y+1,r.Width-2,r.Height-2);}
-            if(e.kind!=Kind::recipe && e.kind!=Kind::secret){
+            {
                 art::roundBox(g,on?0x75815D:0xEAE5D8,r.X+12,r.Y+14,20,20,4);
                 if(on){art::line(g,0xFFFEF5,2.1f,r.X+17,r.Y+24,r.X+21,r.Y+28);art::line(g,0xFFFEF5,2.1f,r.X+21,r.Y+28,r.X+28,r.Y+19);}
             }
             icon(g,game,layout,e,{r.X+29,r.Y+24,88,r.Height-28});
             text(g,name,r.X+123,r.Y+12,r.Width-143,16,0x483E32,true,25);
             text(g,description,r.X+123,r.Y+41,r.Width-140,11.5f,0x8B7A63,false,34);
-            if(e.kind==Kind::recipe){
-                const auto& reward=recipeRewards[e.id];
-                const std::wstring status=game.servings[e.id]?msg::collectedServings.format(game.servings[e.id]):
-                    (reward.first==FirstReward::bonusCoins?msg::discoveryReward.format(reward.bonus):msg::lockedCosmeticReward.wide());
-                text(g,status,r.X+123,r.Y+84,140,12,game.servings[e.id]?0x73815B:0xA39785);
-                button(g,{r.X+r.Width-124,r.Y+r.Height-36,112,28},recipes[e.id].staple<0?msg::mixBases.wide():(on?msg::clearRecipePreference.wide():msg::favorDish.wide()),on);
-            }else if(e.kind==Kind::secret){
-                text(g,msg::secretDiscovered.wide(),r.X+123,r.Y+84,140,12,0x73815B);
-            }else if(e.kind==Kind::staple && !owned){
-                button(g,{r.X+r.Width-122,r.Y+r.Height-34,110,27},msg::unlockPrice.format(staplePrices[e.id]),false,game.coins>=staplePrices[e.id]);
+            if(e.kind==Kind::staple && !owned){
+                button(g,{r.X+r.Width-122,r.Y+r.Height-34,110,27},msg::unlockPrice.format(staple(e.id).price),false,game.coins>=staple(e.id).price);
             }else if(e.kind==Kind::item){
-                const auto& d=catalog[e.id];
-                if(!owned && taste::giftRegion(d.mask)>=0){const int source=taste::giftRegion(d.mask);text(g,msg::regionUnlockCondition.format(taste::shortNames[source]),r.X+123,r.Y+r.Height-32,r.Width-137,11,0xA39785);}
+                const auto& d=(*game.registry)[handle(game,e)];
+                if(!owned && d.giftRegion>=0){const int source=d.giftRegion;text(g,msg::regionUnlockCondition.format(taste::shortNames[source]),r.X+123,r.Y+r.Height-32,r.Width-137,11,0xA39785);}
                 else if(!owned)button(g,{r.X+r.Width-122,r.Y+r.Height-34,110,27},msg::buyPrice.format(d.price),false,game.coins>=d.price);
-                else text(g,on?(d.shelf==Shelf::ingredients?msg::onTheCounter.wide():msg::equipped.wide()):msg::owned.wide(),r.X+123,r.Y+r.Height-30,160,12,on?0x728154:0xA2957F);
-                if(e.id<ingredientCount && owned){
+                else text(g,on?(d.kind==plugins::Kind::ingredient?msg::onTheCounter.wide():msg::equipped.wide()):msg::owned.wide(),r.X+123,r.Y+r.Height-30,160,12,on?0x728154:0xA2957F);
+                if(game.kitchenTab!=3 && owned){
                     const bool biased=game.biasedIngredient(e.id);art::oval(g,biased?biasColor(game.biasChance):0xC1B8A6,r.X+r.Width-26,r.Y+17,10,10);
                     if(biased)text(g,msg::percent.format(game.biasChance),r.X+r.Width-67,r.Y+12,40,11,0x8C7A64,true,23);
                 }
             }else text(g,e.kind==Kind::staple?(on?msg::baseSelected.wide():msg::unselected.wide()):(on?msg::inUse.wide():msg::availableByDefault.wide()),r.X+123,r.Y+r.Height-30,170,12,on?0x728154:0xA2957F);
         }
     }
-
     void paintFooter(Graphics& g, const Game& game, int width, int height, std::size_t itemCount) const {
         art::roundBox(g,0xEEE6D4,16,height-39.f,width-32.f,32,8);
         std::wstring footer=note;
@@ -377,9 +402,10 @@ private:
             else if(game.kitchenTab==3 && wardrobe==3)footer=msg::permanentSpatulaStats.format(game.spatulaTier(), game.spatulaTier()==3?35:(game.spatulaTier()==2?20:0), (game.spatulaTier()-1)*15);
             else footer=msg::purchaseAndPlacementHint.wide();
         }
-        text(g,footer,26,height-32.f,width-52.f,11.5f,0x7F705A,false,24);
+        art::TrayLayout layout(game);bool pages=layout.pages>1&&(game.kitchenTab==1||game.kitchenTab==2);
+        text(g,footer,26,height-32.f,width-(pages?230.f:52.f),11.5f,0x7F705A,false,24);
+        if(pages)button(g,{width-200.f,height-39.f,181,32},msg::trayPage.format(layout.page+1,layout.pages));
     }
-
 public:
     bool activate(Game& game,Entry e,bool star=false){
         note.clear();
@@ -391,30 +417,30 @@ public:
             if(!game.toggleStaple(e.id)){note=msg::lastBaseRequired.wide();return false;}
             note=msg::baseSelectionSaved.wide();return true;
         }
-        if(e.kind==Kind::recipe){
-            if(recipes[e.id].staple<0){game.targetRecipe=-1;setTab(game,0);note=msg::mixedBaseInstructions.wide();return true;}
-            game.preferRecipe(e.id);note=game.targetRecipe>=0?msg::recipePreferenceSet.format(recipes[e.id].name):msg::recipeFavoriteCleared.wide();return true;
-        }
-        if(e.kind==Kind::secret){note=msg::chiliHoodEarned.wide();return false;}
         if(e.kind==Kind::base){
-            for(const auto& d:catalog)if(d.shelf==shelfFor(e.id))game.equipped&=~d.mask;
+            game.inventory.reset(shelfFor(e.id));
             game.dirty=true;return true;
         }
         if(star){
             if(!game.prefer(e.id)){note=msg::placeTrayBeforeFavoring.wide();return false;}
             return true;
         }
-        const int source=taste::giftRegion(catalog[e.id].mask);
-        if(source>=0 && !(game.owned&catalog[e.id].mask)){setTab(game,4);game.regionPage=source;note=msg::regionalGiftHint.wide();return true;}
-        if(!game.select(catalog[e.id])){note=msg::insufficientCoinsForItem.wide();return false;}
+        auto h=handle(game,e);const int source=(*game.registry)[h].giftRegion;
+        if(source>=0&&!game.inventory.owned[h]){setTab(game,4);game.regionPage=source;note=msg::regionalGiftHint.wide();return true;}
+        if(!game.select(h)){note=msg::insufficientCoinsForItem.wide();return false;}
         return true;
     }
     bool click(Game& game,float x,float y,int width,int height){
         const float tabWidth=(width-40.f)/6;
         if(y>=80 && y<116 && x>=20 && x<width-20){setTab(game,int((x-20)/tabWidth));return true;}
+        if((game.kitchenTab==1||game.kitchenTab==2)&&inside({width-200.f,height-39.f,181,32},x,y)){
+            art::TrayLayout layout(game);if(layout.pages>1){game.trayPage=(layout.page+1)%layout.pages;game.dirty=true;return true;}
+        }
         if(game.kitchenTab==5){
             const auto p=settingsPoint(x,y,width,height);x=p.X;y=p.Y;
             if(inside({25,130,135,30},x,y) || inside({172,130,135,30},x,y)){settingsPage=x<170?0:1;capturingKey=false;note.clear();return false;}
+            if(inside({319,130,135,30},x,y)){settingsPage=2;capturingKey=false;note.clear();return false;}
+            if(settingsPage==2)return clickPlugins(game,x,y,width);
             if(settingsPage==1){
                 const float w=(width-80.f)/4;
                 for(int n=0;n<4;++n)if(inside({40+n*w,270,w-10,87},x,y)){game.setBiasChance(biasRates[n]);note=msg::preferenceRateSet.format(game.biasChance);return true;}
@@ -449,7 +475,6 @@ public:
             int count=game.kitchenTab==4?8:4,index=std::clamp(int((x-20)/((width-40.f)/count)),0,count-1);
             if(game.kitchenTab==2)foodGroup=index-1;
             else if(game.kitchenTab==3)wardrobe=index;
-            else if(game.kitchenTab==4)recipeFilter=index==0?-1:(index==7?-2:index-1);
             else return false;
             scroll=0;focus=0;note.clear();return false;
         }
@@ -461,9 +486,9 @@ public:
             focus=i;const auto e=items[i];
             if(e.kind==Kind::staple && !game.ownsStaple(e.id) &&
                !inside({r.X+r.Width-122,r.Y+r.Height-34,110,27},x,y))return false;
-            if(e.kind==Kind::item && taste::giftRegion(catalog[e.id].mask)<0 && !(game.owned&catalog[e.id].mask) &&
+            if(e.kind==Kind::item && (*game.registry)[handle(game,e)].giftRegion<0 && !game.inventory.owned[handle(game,e)] &&
                !inside({r.X+r.Width-122,r.Y+r.Height-34,110,27},x,y))return false;
-            return activate(game,e,e.kind==Kind::item && e.id<ingredientCount && x>r.X+r.Width-44 && y<r.Y+38);
+            return activate(game,e,e.kind==Kind::item && game.kitchenTab!=3 && x>r.X+r.Width-44 && y<r.Y+38);
         }
         return false;
     }

@@ -1,6 +1,7 @@
 #pragma once
 #include "core/messages.h"
 #include "kitchen_ui.h"
+#include "plugin_folder.h"
 #include "player_tools.h"
 #include <set>
 
@@ -114,6 +115,13 @@ struct Controls {
     }
     bool click(float x, float y, int width, int height) {
         const bool updated = kitchen.click(session.game, x, y, width, height);
+        if(std::exchange(kitchen.folderRequested,false)&&!openFolder(session.game.registry->directory))kitchen.note=msg::pluginOpenError.wide();
+        if(std::exchange(kitchen.reloadRequested,false)){
+            cancelInput();
+            bool ok=session.reload(std::exchange(kitchen.pending,{}));
+            kitchen.note=ok?msg::pluginReady.wide():msg::pluginFailure.wide();
+            kitchen.scroll=kitchen.focus=kitchen.detailPage=0;
+        }
         kitchen.constrain(session.game, height);
         changed();
         return updated;

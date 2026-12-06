@@ -75,23 +75,22 @@ struct PageCache {
         std::uint64_t hash=1469598103934665603ULL;
         auto mix=[&](std::uint64_t value){hash^=value;hash*=1099511628211ULL;};
         mix(width);mix(height);mix(std::uint64_t(std::lround(scale*1024)));
-        mix(game.kitchenTab);mix(ui.wardrobe);mix(ui.foodGroup+1);mix(ui.recipeFilter+2);
-        mix(game.coins);mix(game.owned);mix(game.equipped);mix(game.favorite+1);
-        mix(game.selectedStaples);mix(game.potStaples);mix(int(game.stapleMode));mix(game.targetRecipe+1);
-        mix(game.ownedStaples);mix(game.cosmeticRewards);mix(game.secretSpicyUnlocked);mix(game.firstSpicyStaples);
+        mix(game.kitchenTab);mix(ui.wardrobe);mix(ui.foodGroup+1);mix(ui.packIndex);mix(ui.detailPage);mix(game.trayPage);mix(reinterpret_cast<uintptr_t>(game.registry.get()));
+        mix(game.coins);mix(game.favorite+1);
+        for(auto h:game.inventory.resolved)mix(h);
+        for(bool value:game.inventory.owned)mix(value);
+        for(bool value:game.inventory.shown)mix(value);
+        for(int i:game.selectedStaples.items)mix(i);
+        mix(int(game.stapleMode));for(int i:game.potStaples.items)mix(i);
         mix(game.regionPage);mix(game.focusedRegion+1);mix(game.claimedRegionRewards);
         mix(game.preferredSlot+1);mix(game.biasChance);mix(ui.settingsPage);
         mix(int(game.controls.toss));mix(game.controls.key.vk);mix(game.controls.key.scan);mix(game.controls.key.flags);
         mix(game.controls.mouseAdd);mix(int(game.controls.gesture));mix(ui.capturingKey);
         for(int n:game.regionServings)mix(n);
-        for(unsigned n:game.regionStaples)mix(n);
+        for(auto& b:game.regionStaples)for(int n:b.items)mix(n);
         for(const auto& entry:game.regionFirst)for(int n:entry)mix(n);
-        for(int n:game.firstSpicyRecipe)mix(n);
         for(wchar_t c:ui.note)mix(c);
         mix(ui.foodSearch.size());for(wchar_t c:ui.foodSearch)mix(c);
-        for(int n:game.servings)mix(n);
-        for(unsigned n:game.firstStaples)mix(n);
-        for(const auto& recipe:game.firstRecipe)for(int n:recipe)mix(n);
         // Scroll and keyboard focus do not change the cached content.
         return hash;
     }
