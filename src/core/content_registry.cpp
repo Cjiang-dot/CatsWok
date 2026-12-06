@@ -26,28 +26,31 @@ void ContentRegistry::add(const std::vector<Entry> &batch) {
     for (auto &e : batch) {
         require(!ids.count(e.id) && incoming.insert(e.id).second, "duplicate content " + e.id);
         if (!e.target.empty()) {
-            auto h = find(e.target);
+            auto h = resolve(e.target);
             require(h != invalid && entries[h].kind == e.kind, "missing override target " + e.target);
             require(targets.insert(entries[h].id).second, "duplicate override " + e.target);
         }
     }
     for (auto &e : batch) {
-        Handle h = find(e.target);
-        if (h == invalid) {
-            h = Handle(entries.size());
+        const auto h = Handle(entries.size());
+        const auto target = resolve(e.target);
+        ids.emplace(e.id, h);
+        entries.push_back(e);
+        slots.push_back(target == invalid ? h : target);
+        if (target == invalid) {
             if (e.id == "core:character/black-cat")
                 baseRig = e.rig;
             if(e.id=="core:wok/iron")baseWok=e.art;
-            entries.push_back(e);
             groups[size_t(e.kind)].push_back(h);
         } else {
-            auto stable = entries[h].id;
-            auto gift = entries[h].giftRegion;
-            entries[h] = e;
-            entries[h].id = stable;
-            entries[h].giftRegion = gift;
+            auto &item = entries[target];
+            auto stable = item.id;
+            const auto gift = item.giftRegion;
+            item = e;
+            item.id = std::move(stable);
+            item.giftRegion = gift;
+            item.free = !item.price && gift < 0;
         }
-        ids.emplace(e.id, h);
     }
 }
 void ContentRegistry::finish(bool game) {
@@ -62,6 +65,8 @@ void ContentRegistry::finish(bool game) {
             if (r >= 0)
                 gifts.at(r) = h;
         }
+    for (Handle h = 0; h < entries.size(); ++h)
+        local[h] = local[slot(h)];
     for (size_t i = 0; i < props.size(); ++i)
         props[i] = find(std::string("core:prop/") + propIds[i]);
     defaults = {find("core:character/black-cat"), invalid, find("core:wok/iron"), find("core:spatula/steel")};

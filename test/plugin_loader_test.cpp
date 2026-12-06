@@ -86,5 +86,38 @@ int main(int argc, char **argv) {
     auto exact = json_min::parse(
         R"({"author":{"name":"a painter","url":"https://example.org"},"pack":"same","target":"pepper"})");
     assert(overrideId(exact, "ingredient") == (*r)[h].id);
+    auto overlay = [&](std::string name, std::string label) {
+        auto files = sample(name);
+        auto &manifest = files["manifest.json"];
+        manifest.insert(manifest.find("\"morsel\""), "\"overrides\":" + exact.dump() + ",");
+        files["strings/en-US.yaml"] = "name: " + label + "\nabout: Test\n";
+        put(name, files);
+        return Author(name, "https://example.org").packKey("same");
+    };
+    auto x = overlay("First", "Red"), y = overlay("Second", "Gold");
+    assert(configure(user, {{key, true}, {x, true}, {y, true}}));
+    r = discover(app, user, {}, false);
+    auto original = r->find("p:" + key + ":ingredient/pepper");
+    auto alias = r->find("p:" + x + ":ingredient/pepper");
+    assert(alias != invalid && alias != original && r->slot(alias) == original);
+    assert(r->of(Kind::ingredient).size() == 2 && (*r)[original].name == L"Gold");
+    for (auto &[id, handle] : r->ids)
+        assert((*r)[handle].id == id);
+    assert(configure(user, {{key, true}, {y, true}, {x, true}}));
+    r = discover(app, user, {}, false);
+    assert((*r)[r->slot(r->find("p:" + y + ":ingredient/pepper"))].name == L"Red");
+    // Only the bundled base may declare core IDs, even when a local replacement
+    // has the official author and package ID.
+    auto built = builtinDirectory();
+    auto local = dir / "local";
+    auto base = packageFiles(built / "core.catplugins");
+    write(local / "core.catplugins", zip_reader::store(base, true));
+    r = discover(built, local, {}, true);
+    auto black = r->find("core:character/black-cat");
+    auto copy = r->find("p:9567d56f144e/core:character/black-cat");
+    assert(black != invalid && copy != invalid && black != copy && r->slot(copy) == black);
+    assert(r->of(Kind::ingredient).size() == 33);
+    for (auto gift : r->gifts)
+        assert(gift != invalid && !(*r)[gift].free);
     std::cout << "Plugin discovery, isolation, versions and translations passed\n";
 }

@@ -228,6 +228,9 @@ struct Game {
     bool advance(Action action, int completedHeavyMs = 0);
     void setHeavyProgress(int workedMs, int targetMs, bool qualified);
     bool select(plugins::Handle h) {
+        h = registry->slot(h);
+        if (h == plugins::invalid)
+            return false;
         const auto &item = (*registry)[h];
         const bool remove = inventory.wearing(h);
         if (!inventory.owned[h]) {

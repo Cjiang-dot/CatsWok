@@ -682,8 +682,14 @@ std::shared_ptr<const ContentRegistry> discover(const fs::path &builtin, const f
     auto preference = [&](const PackInfo &p) {
         return std::find_if(r->preferences.begin(), r->preferences.end(), [&](auto &x) { return x.key == p.key; });
     };
+    // A user replacement gets its default position with the other user packs.
+    // Explicit positions from plugins.json remain stable across replacements.
+    std::set<std::string> userKeys;
     for (auto &p : candidates)
-        if (preference(p.info) == r->preferences.end())
+        if (!p.info.builtin)
+            userKeys.insert(p.info.key);
+    for (auto &p : candidates)
+        if ((!p.info.builtin || !userKeys.count(p.info.key)) && preference(p.info) == r->preferences.end())
             r->preferences.push_back({p.info.key, true});
     // A user copy always wins across roots. Within one root compare numeric versions.
     std::stable_sort(candidates.begin(), candidates.end(), [&](auto &a, auto &b) {
@@ -714,7 +720,7 @@ std::shared_ptr<const ContentRegistry> discover(const fs::path &builtin, const f
                     }
                 }
                 for (auto &e : p.entries)
-                    if (auto h = r->find(e.target); h != invalid)
+                    if (auto h = r->resolve(e.target); h != invalid)
                         checkLayout(e, (*r)[h].id);
                 r->add(p.entries);
                 info.active = true;

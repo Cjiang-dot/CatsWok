@@ -31,9 +31,11 @@ struct Inventory {
         shown.assign(ingredientCount(), false);
         wokTier = spatulaTier = 1;
         for (auto &id : ownedIds)
-            if (auto h = r.find(id); h != invalid)
+            if (auto h = r.resolve(id); h != invalid)
                 owned[h] = true;
         for (plugins::Handle h = 0; h < r.entries.size(); ++h) {
+            if (r.slot(h) != h)
+                continue;
             auto &e = r[h];
             if (e.free) {
                 owned[h] = true;
@@ -47,17 +49,20 @@ struct Inventory {
                 spatulaTier = std::max(spatulaTier, 1 + e.tier);
         }
         for (auto &id : shownIds)
-            if (auto h = r.find(id); h != invalid && owned[h] && r[h].kind == Kind::ingredient)
+            if (auto h = r.resolve(id); h != invalid && owned[h] && r[h].kind == Kind::ingredient)
                 shown[r.local[h]] = true;
+        for (plugins::Handle h = 0; h < r.entries.size(); ++h)
+            owned[h] = owned[r.slot(h)];
         for (size_t i = 0; i < 4; ++i) {
             auto k = Kind(i);
-            auto h = r.find(equipped.at(k));
+            auto h = r.resolve(equipped.at(k));
             resolved[i] = h != invalid && r[h].kind == k && owned[h] ? h : r.defaults[i];
         }
     }
     plugins::Handle slot(plugins::Kind kind) const { return resolved.at(size_t(kind)); }
     bool wearing(plugins::Handle h) const {
         auto &r = plugins::content();
+        h = r.slot(h);
         auto k = r[h].kind;
         return k == plugins::Kind::ingredient ? shown[r.local[h]] : slot(k) == h;
     }

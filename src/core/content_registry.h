@@ -76,6 +76,8 @@ struct ContentRegistry {
     std::filesystem::path directory;
     std::vector<Entry> entries;
     std::map<ContentId, Handle, std::less<>> ids;
+    // Every declaration has an ID. Overrides share one shelf and save slot with their target.
+    std::vector<Handle> slots;
     std::array<std::vector<Handle>, 7> groups;
     std::array<Handle, size_t(Prop::count)> props{};
     std::array<Handle, 4> defaults{};
@@ -85,6 +87,8 @@ struct ContentRegistry {
         auto it = ids.find(id);
         return it == ids.end() ? invalid : it->second;
     }
+    Handle slot(Handle h) const { return h == invalid ? invalid : slots.at(h); }
+    Handle resolve(std::string_view id) const { return slot(find(id)); }
     const Entry &operator[](Handle h) const { return entries.at(h); }
     const std::vector<Handle> &of(Kind kind) const { return groups[size_t(kind)]; }
     const Entry &at(Kind k, int i) const { return entries.at(of(k).at(i)); }
