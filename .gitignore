@@ -59,8 +59,9 @@
 !/arts/svg/utensils/*.svg
 !/arts/svg/ingredients/
 !/arts/svg/ingredients/*.svg
-!/arts/svg/characters/
-!/arts/svg/characters/*.svg
+!/arts/character/
+!/arts/character/*/
+!/arts/character/*/character.svg
 !/arts/svg/woks/
 !/arts/svg/woks/*.svg
 !/arts/svg/accessories/
