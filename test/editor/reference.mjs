@@ -5,9 +5,10 @@ import {rebuild} from "../../services/editor/mesh.mjs";
 import {GROUP, validate} from "../../services/editor/project.mjs";
 
 // Executed inside the browser with the same modules served to the editor.
-async function compare({index,views}) {
+async function compare({index,views,baseline}) {
     const {parseProject,serialize} = await import("/project.mjs");
-    const {frame} = await import("/pose.mjs");
+    const {frame,paths,pose} = await import("/pose.mjs");
+    const {Springs,demoAngle,demoDuration} = await import("/motion.mjs");
     const {draw} = await import("/render.mjs");
     const input = parseProject(await (await fetch("/projects/"+index)).text());
     const project = parseProject(serialize(input));
@@ -17,6 +18,43 @@ async function compare({index,views}) {
     const ctx = canvas.getContext("2d",{willReadFrequently:true});
     const read = () => ctx.getImageData(0,0,430,370).data;
     const scores = [];
+    let deformation = null;
+    if (baseline) {
+        const reference = parseProject(JSON.stringify(baseline));
+        const changed = reference.parts.flatMap((part,i) => part.nodes.length!==project.parts[i].nodes.length ? [i] : []);
+        const a = new Springs(), b = new Springs();
+        let delta = 0, peakSpring = 0, samples = 0;
+        const sample = (angle, animated) => {
+            const first = frame(reference,angle,null,0,animated ? a.states : undefined);
+            const second = frame(project,angle,null,0,animated ? b.states : undefined);
+            for (const i of changed) {
+                const p = reference.parts[i], q = project.parts[i];
+                const before = paths(p,pose(p,first));
+                const after = paths(q,pose(q,second));
+                for (const [j,path] of before.entries())
+                    for (const [k,[x,y]] of path.points.entries()) {
+                        const [xx,yy] = after[j].points[k];
+                        delta = Math.max(delta,Math.hypot(x-xx,y-yy));
+                    }
+            }
+            samples++;
+        };
+        project.monitors.forEach(angle => sample(angle,false));
+        const fps = 30;
+        for (let i=0; i<=demoDuration*fps; ++i) {
+            const time = i/fps, angle = demoAngle(time);
+            a.step(reference,angle,1/fps,time,i===4*fps);
+            b.step(project,angle,1/fps,time,i===4*fps);
+            for (const [id,state] of a.states) {
+                const actual = b.states.get(id);
+                if (!actual || state.angle!==actual.angle || state.velocity!==actual.velocity)
+                    throw Error("Spring state changed");
+                peakSpring = Math.max(peakSpring,Math.abs(state.angle));
+            }
+            sample(angle,true);
+        }
+        deformation = {samples,delta,peakSpring};
+    }
     for (const [i,angle] of project.monitors.entries()) {
         const image = new Image();
         image.src = "data:image/png;base64,"+views[i];
@@ -46,7 +84,7 @@ async function compare({index,views}) {
         }
         scores.push({name:project.name,view:i,mae:error/(430*370*3),iou:intersection/union});
     }
-    return {text:serialize(project),scores};
+    return {text:serialize(project),scores,deformation};
 }
 
 export async function reference(page,python,root,ref) {
@@ -59,12 +97,18 @@ export async function reference(page,python,root,ref) {
     assert.equal(new Set(fixtures.map(f => f.project.asset.category+"/"+f.project.name)).size,22);
     const all = [];
     let rebuilt = 0;
-    for (const {project,views} of fixtures) {
+    for (const {project,views,baseline} of fixtures) {
         const index = names.indexOf(project.asset.category+"/"+project.name);
         assert.ok(index>=0,project.name);
-        const result = await page.evaluate(compare,{index,views});
+        const result = await page.evaluate(compare,{index,views,baseline});
         assert.ok(isDeepStrictEqual(JSON.parse(result.text),project),project.name+" round trip");
         all.push(...result.scores);
+        if (baseline) {
+            const {samples,delta,peakSpring} = result.deformation;
+            assert.ok(samples>=230 && delta<1e-7,JSON.stringify({name:project.name,samples,delta}));
+            if (project.bones.some(b => b.physics && !b.physics.anchored)) assert.ok(peakSpring>1);
+            console.log(JSON.stringify({name:project.name, samples, delta, peakSpring}));
+        }
         for (const [i,part] of project.parts.entries()) {
             if (part.role===GROUP) continue;
             const copy = structuredClone(part);

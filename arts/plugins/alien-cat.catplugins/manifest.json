@@ -6,7 +6,7 @@
   },
   "pack": {
     "id": "alien-cat",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "license": "MIT",
     "name": "character.alien-cat"
   },
