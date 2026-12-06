@@ -11,6 +11,8 @@ namespace i18n {
 
 // Each host supplies its ordered UI language preferences before creating its first window.
 void selectLanguages(const std::vector<std::string>& preferences);
+const std::vector<std::string>& preferences();
+std::vector<std::size_t> languageOrder(const std::vector<std::string>& tags,const std::vector<std::string>& preferences);
 
 struct Message {
     std::size_t index=std::size(compiled::ids);

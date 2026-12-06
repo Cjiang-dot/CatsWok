@@ -8,6 +8,7 @@ namespace i18n {
 namespace {
 using detail::Text;
 using detail::Catalog;
+std::vector<std::string> requested;
 #include "catswok_strings.inc"
 
 const Catalog& fallback(const Catalog* available,std::size_t count) {
@@ -71,29 +72,37 @@ int distance(const Language& want,const Language& have) {
 }
 }
 
-void detail::resolve(const Catalog* available,std::size_t count,const std::vector<std::string>& preferences,
-                     Text* output,std::size_t messages) {
-    std::vector<const Catalog*> order;
-    auto add=[&](const Catalog* c){
+const std::vector<std::string>& preferences(){return requested;}
+std::vector<size_t> languageOrder(const std::vector<std::string>& tags,const std::vector<std::string>& preferences){
+    std::vector<size_t> order;
+    auto add=[&](size_t c){
         if(std::find(order.begin(),order.end(),c)==order.end())order.push_back(c);
     };
     for(const auto& preference:preferences) {
         const Language wanted(preference);
-        std::vector<std::pair<int,const Catalog*>> matches;
-        for(std::size_t i=0;i<count;++i) {
-            const auto& c=available[i];
-            const int rank=distance(wanted,Language(std::string(c.tag)));
-            if(rank<100)matches.emplace_back(rank,&c);
+        std::vector<std::pair<int,size_t>> matches;
+        for(std::size_t i=0;i<tags.size();++i) {
+            const int rank=distance(wanted,Language(tags[i]));
+            if(rank<100)matches.emplace_back(rank,i);
         }
         std::stable_sort(matches.begin(),matches.end(),[](const auto& a,const auto& b){return a.first<b.first;});
         for(const auto& match:matches)add(match.second);
     }
-    add(&fallback(available,count));
+    for(size_t i=0;i<tags.size();++i)if(Language(tags[i]).tag=="en-us"){add(i);return order;}
+    throw std::logic_error("Missing fallback catalog");
+}
+
+void detail::resolve(const Catalog* available,std::size_t count,const std::vector<std::string>& preferences,
+                     Text* output,std::size_t messages) {
+    std::vector<std::string> tags;
+    for(size_t i=0;i<count;++i)tags.emplace_back(available[i].tag);
+    const auto order=languageOrder(tags,preferences);
     for(size_t i=0;i<messages;++i)
-        for(const auto* c:order)if(c->entries[i].wide){output[i]=c->entries[i];break;}
+        for(auto index:order)if(available[index].entries[i].wide){output[i]=available[index].entries[i];break;}
 }
 
 void selectLanguages(const std::vector<std::string>& preferences) {
+    requested=preferences;
     auto& table=active();
     detail::resolve(catalogs,std::size(catalogs),preferences,table.data(),table.size());
 }
