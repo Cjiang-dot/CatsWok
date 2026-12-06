@@ -2,7 +2,7 @@ import {edges, edgeId, grid, same, turn} from "./geometry.mjs";
 import {asError, EditorError} from "./errors.mjs";
 
 export const GROUP = 5, MASK = 6, PLANE = 5;
-export const maxBytes = 16 * 1024 * 1024;
+export const maxBytes = 8 * 1024 * 1024;
 export const partById = (project, id) => project.parts.find(p => p.id === id);
 export const locked = (project, part) => part.locked || !!partById(project, part.parent)?.locked;
 export const defaultPhysics = () => ({anchored:true, stiffness:120, damping:12, maxAngle:28, drive:1});
@@ -42,26 +42,14 @@ function points(values, count) {
 function ids(items) {
     const result = new Map();
     for (const item of items) {
-        check(typeof item.id === "string" && item.id && !result.has(item.id), "badId");
+        check(typeof item.id === "string" && /^[a-zA-Z0-9_.-]{1,128}$/.test(item.id) && !result.has(item.id), "badId");
         check(typeof item.name === "string", "badName");
         result.set(item.id, item);
     }
     return result;
 }
 
-function upgrade(p) {
-    const version = p.version;
-    number(version, 1, 5, "badVersion", true);
-    for (const part of p.parts) {
-        if (version < 2) part.contours = [];
-        if (version < 3) Object.assign(part, {parent:"", collapsed:false, viewBasis:grid.map((_,i) => i)});
-        if (version < 4) Object.assign(part, {angleKeys:[], boneWeights:[]});
-        if (version < 5) Object.assign(part, {captured:false, winding:false, paintSamples:[], clipSamples:grid.map(() => -1)});
-    }
-    if (version < 4) Object.assign(p, {monitors:clone(grid), bones:[], animations:[]});
-    if (version < 5) p.asset = {vector:false, category:"", center:[191,111], size:[285,270], clips:[]};
-    p.version = 5;
-}
+
 
 function validatePart(p, parts, bones, clipCount) {
     number(p.binding, 0, PLANE, "badLayer", true);
@@ -77,7 +65,7 @@ function validatePart(p, parts, bones, clipCount) {
         check(typeof path.closed === "boolean","badPath");
         for (const v of list(path.points,"badPath",path.closed ? 3 : 2,12000)) point(v);
     }
-    for (const node of list(p.nodes,"badNodes",4,256)) {
+    for (const node of list(p.nodes,"badNodes",4,4096)) {
         point(node.rest);
         point(node.setup);
         points(node.pose,9);
@@ -211,7 +199,7 @@ export function validate(p) {
     point(p.asset.size,10000);
     check(p.asset.size.every(v => v >= 1),"badCanvas");
     for (const view of list(p.monitors,"badCanvas",9,9)) point(view,1);
-    const parts = ids(list(p.parts,"badParts",1,512));
+    const parts = ids(list(p.parts,"badParts",1,256));
     const bones = ids(list(p.bones,"badBone",0,64));
     for (const b of p.bones) {
         point(b.position);
@@ -255,7 +243,6 @@ export function parseProject(text) {
     catch (e) { throw asError(e,"badJson"); }
     check(p?.format === "CatKitchenMesh","badFormat");
     try {
-        upgrade(p);
         return validate(p);
     } catch (e) { throw asError(e,"badProject"); }
 }

@@ -1,3 +1,5 @@
+import {packType,openPack,download} from "./packages.mjs";
+export {save} from "./packages.mjs";
 import {t} from "./language.mjs";
 import {$, button, dialog, el, report, row, status} from "./ui.mjs";
 import {asError, EditorError} from "./errors.mjs";
@@ -7,7 +9,7 @@ import {draw, fit} from "./render.mjs";
 
 export const views = ["upLeft","upView","upRight","leftView","front","rightView","downLeft","downView","downRight"];
 const binary = "application/octet-stream";
-const types = [{description:"CatKitchenMesh",accept:{[binary]:[".catmesh"]}}];
+const types = [packType,{description:"CatKitchenMesh",accept:{[binary]:[".catmesh"]}}];
 
 async function get(path) {
     let response;
@@ -18,12 +20,24 @@ async function get(path) {
     catch (e) { throw asError(e,"loadFailed"); }
 }
 
+export function localizeLibrary(s) {
+    const lang = document.documentElement.lang.startsWith("zh") ? "zh" : "en";
+    for (const opt of $("library").options) {
+        const key = s.names?.[Number(opt.value)];
+        if (key) opt.textContent = s.labels[key]?.[lang] ?? key;
+    }
+    for (const [i,model] of (s.models ?? []).entries())
+        $("skin").options[i].textContent = s.labels["character/"+model.name]?.[lang] ?? model.name;
+}
+
 export async function initLibrary(s) {
-    const names = JSON.parse(await get("/projects"));
+    s.labels = JSON.parse(await get("/project-labels"));
+    const names = s.names = JSON.parse(await get("/projects"));
     for (const [i,name] of names.entries()) $("library").add(new Option(name + ".catmesh",String(i)));
     s.models = await Promise.all(Array.from({length:5},async (_,i) =>
         parseProject(await get("/models/"+i))));
     for (const [i,model] of s.models.entries()) $("skin").add(new Option(model.name,String(i)));
+    localizeLibrary(s);
     s.drafts = new Drafts(error => report(asError(error,"draftUnavailable")));
     const drafts = await s.drafts.open();
     await openLibrary(s,"0");
@@ -50,11 +64,12 @@ function offerRecovery(s,drafts) {
     dialog(t.drafts,...rows);
 }
 
-function replace(s,project,title,slot,handle,draft = null) {
+function replace(s,project,title,slot,handle,draft = null,pack = null) {
     if (s.dirty && !confirm(t.discard)) {
         $("library").value = s.slot;
         return;
     }
+    s.pack = pack;
     s.load(project,title,handle);
     if (draft) {
         s.saved = null;
@@ -78,6 +93,12 @@ export async function openLibrary(s,slot) {
 
 export async function openFile(s,file,handle = null) {
     if (!file) return;
+    if (/\.catplugins$/i.test(file.name)) {
+        const request = s.request = Symbol();
+        return openPack(file,handle,(project,pack) => {
+            if (request===s.request) replace(s,project,file.name,"local",null,null,pack);
+        });
+    }
     if (file.size > maxBytes) throw new EditorError("tooLarge");
     const request = s.request = Symbol();
     let text;
@@ -97,47 +118,12 @@ export async function pick(s) {
     }
 }
 
-function download(blob,name) {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    document.body.append(a);
-    try { a.click(); }
-    finally {
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(a.href),30000);
-    }
-}
-
-export async function save(s,as) {
-    if (s.saving) return;
-    const text = serialize(s.project), request = s.request;
-    let handle = as ? null : s.handle;
-    const filename = /\.catmesh$/i.test(s.title) ? s.title : s.title+".catmesh";
-    s.saving = true;
-    try {
-        if (!handle && window.showSaveFilePicker)
-            handle = await window.showSaveFilePicker({suggestedName:filename,types});
-        if (handle) {
-            const stream = await handle.createWritable();
-            try { await stream.write(text); await stream.close(); }
-            catch (e) { await stream.abort().catch(() => {}); throw e; }
-        } else download(new Blob([text],{type:binary}),filename);
-        if (s.request !== request) return;
-        if (handle) {
-            s.title = handle.name;
-            s.handle = handle;
-            s.slot = "local";
-            $("library").querySelector("[value=local]")?.remove();
-            $("library").add(new Option(s.title,"local"));
-            $("library").value = "local";
-        }
-        s.saved = text;
-        s.refresh();
-        status(handle ? "saved" : "downloaded");
-    } catch (e) {
-        if (e.name !== "AbortError" || handle) throw asError(e,"saveFailed");
-    } finally { s.saving = false; }
+export function exportMesh(s) {
+    const text = serialize(s.project);
+    download(new Blob([text],{type:binary}),s.project.name+".catmesh");
+    s.saved = text;
+    s.refresh();
+    status("downloaded");
 }
 
 export async function exportPng(s,nine) {

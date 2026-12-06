@@ -1,6 +1,8 @@
 """Run with python3 services/editor/server.py [--library path/to/projects.zip]."""
 
 import argparse
+import base64
+from threading import BoundedSemaphore
 import json
 import re
 from http.cookies import CookieError, SimpleCookie
@@ -11,8 +13,10 @@ from uuid import UUID
 from zipfile import ZipFile
 
 if __package__:
+    from . import plugin_io
     from .error_ids import ERROR_IDS
 else:
+    import plugin_io
     from error_ids import ERROR_IDS
 
 HERE = Path(__file__).resolve().parent
@@ -141,6 +145,19 @@ def routes(extra, translations=None):
         pack = CORE if folder == "black-cat" else ROOT / "arts/plugins" / (folder + ".catplugins")
         path = pack / "assets/character" / folder / "character.catmesh"
         files[f"/models/{i}"] = ("application/json", path.read_bytes())
+    metadata = {}
+    for path in sorted((ROOT / "arts/plugins").glob("*.catplugins/manifest.json")):
+        manifest = json.loads(path.read_bytes())
+        strings = {lang: plugin_io.catalog({"strings/" + lang + ".yaml": (path.parent / "strings" / (lang + ".yaml")).read_bytes()}, lang)
+                   for lang in ("en-US", "zh-CN")}
+        for kind, item in plugin_io.entries(manifest):
+            key = kind + "/" + Path(item["asset"]).parent.name
+            metadata[key] = dict(en=strings["en-US"][item["name"]], zh=strings["zh-CN"][item["name"]],
+                                 author=manifest["author"]["name"], url=manifest["author"]["url"],
+                                 license=manifest["pack"]["license"], kind=kind,
+                                 frontStart=item.get("frontStart"), gripAnchor=item.get("gripAnchor"),
+                                 armPalette=item.get("armPalette"))
+    files["/project-labels"] = ("application/json", json.dumps(metadata).encode())
     projects = library(extra)
     files["/projects"] = ("application/json", json.dumps(list(projects)).encode())
     for index, data in enumerate(projects.values()):
@@ -162,6 +179,42 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
+
+    workers = BoundedSemaphore(2)
+
+    def do_POST(self):
+        host = self.headers.get("Host")
+        port = self.server.server_port
+        if (host not in (f"127.0.0.1:{port}", f"localhost:{port}") or
+                self.headers.get("Origin") != "http://" + host or
+                self.headers.get_content_type() != "application/json"):
+            return self.send_error(403)
+        if self.path not in ("/plugin/open", "/plugin/save"):
+            return self.send_error(404)
+        status = 200
+        with self.workers:
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                plugin_io.check(0 < size <= plugin_io.MAX_REQUEST, "packLimit")
+                self.connection.settimeout(30)
+                payload = json.loads(self.rfile.read(size))
+                if self.path == "/plugin/save":
+                    result = plugin_io.save(payload)
+                else:
+                    data = base64.b64decode(payload["archive"], validate=True)
+                    result = plugin_io.inspect(data, payload.get("selected"))
+            except plugin_io.Invalid as error:
+                status, result = 400, {"error": str(error)}
+            except Exception:
+                status, result = 400, {"error": "badPack"}
+            body = json.dumps(result, separators=(",", ":")).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_GET(self):
         port = self.server.server_port

@@ -56,11 +56,11 @@ export async function reference(page,python,root,ref) {
     }));
     const names = await page.evaluate(() => fetch("/projects").then(r => r.json()));
     assert.equal(fixtures.length,22);
-    assert.equal(new Set(fixtures.map(f => f.project.name)).size,22);
+    assert.equal(new Set(fixtures.map(f => f.project.asset.category+"/"+f.project.name)).size,22);
     const all = [];
     let rebuilt = 0;
     for (const {project,views} of fixtures) {
-        const index = names.indexOf(project.name);
+        const index = names.indexOf(project.asset.category+"/"+project.name);
         assert.ok(index>=0,project.name);
         const result = await page.evaluate(compare,{index,views});
         assert.ok(isDeepStrictEqual(JSON.parse(result.text),project),project.name+" round trip");

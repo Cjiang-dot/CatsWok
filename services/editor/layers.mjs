@@ -49,7 +49,7 @@ export function showLayers(s) {
             node.append(expand);
             node.setAttribute("aria-expanded",!s.collapsed.has(p.id) || !!query);
         }
-        const name = button(p.name,e => {
+        const name = button(display(p),e => {
             s.select(p.id,e.metaKey || e.ctrlKey || e.shiftKey);
             s.refresh(false);
         },"",true);
@@ -60,7 +60,7 @@ export function showLayers(s) {
             swatch.style.background = hex(p.style.hasFill ? p.style.fill : p.style.stroke);
             name.append(swatch);
         }
-        name.append(el("span","",p.name));
+        name.append(el("span","",display(p)));
         const eye = button(visible ? t.hide : t.show,() => s.edit(() => {
             if (!visible && p.parent && !view.states.get(p.parent).visible)
                 setLayer(s,partById(project,p.parent),{visible:true});
@@ -72,7 +72,7 @@ export function showLayers(s) {
         node.append(name,eye,lock);
         tree.append(node);
     }
-    const match = p => !query || p.name.toLowerCase().includes(query);
+    const match = p => !query || display(p).toLowerCase().includes(query) || p.id.toLowerCase().includes(query);
     for (const root of layers.filter(p => !p.parent)) {
         const children = layers.filter(p => p.parent === root.id && (match(root) || match(p)));
         if (!match(root) && !children.length) continue;
@@ -81,7 +81,26 @@ export function showLayers(s) {
     }
     tree.scrollTop = scroll;
     const p = s.part, style = p.style;
-    $("partName").value = p.name;
+    $("partName").value = display(p);
+    const semantic = $("semantic");
+    semantic.hidden = p.role!==GROUP;
+    if (!semantic.hidden) {
+        semantic.replaceChildren(new Option(t.customGroup,""));
+        for (const [id,key] of Object.entries(groups)) semantic.add(new Option(t[key],id));
+        semantic.value = Object.prototype.hasOwnProperty.call(groups,p.id) ? p.id : "";
+        semantic.disabled = !s.editable;
+        semantic.onchange = () => s.edit(() => {
+            const old = s.part.id, id = semantic.value || newId();
+            if (old===id) return;
+            if (partById(s.project,id)) throw new EditorError("duplicateGroup");
+            if (s.part.name===old) s.part.name=id;
+            s.part.id=id;
+            for (const part of s.project.parts) if (part.parent===old) part.parent=id;
+            for (const clip of s.project.animations) for (const track of [...clip.layers,...clip.deforms])
+                if (track.part===old) track.part=id;
+            s.select(id);
+        });
+    }
     $("partName").disabled = !s.editable;
     for (const id of ["fill","stroke"]) {
         $(id).value = $(id+"Hex").value = hex(style[id]);
@@ -266,4 +285,14 @@ export function layerActions(s) {
             })));
         }
     };
+}
+
+
+const groups = {skin:"skinGroup",eye_left:"leftEyeGroup",eye_right:"rightEyeGroup",
+    arm_left:"leftArmGroup",arm_right:"rightArmGroup",masks:"masksGroup",preview_cat:"previewGroup",
+    accessory:"accessoryGroup",accessory_back:"backGroup",accessory_front:"frontGroup"};
+function display(p) {
+    if (p.name !== p.id) return p.name;
+    if (Object.prototype.hasOwnProperty.call(groups,p.id)) return t[groups[p.id]];
+    return /^shape_[0-9]+$/.test(p.id) ? t.shapeLabel+" "+p.id.slice(6) : p.name;
 }

@@ -29,10 +29,10 @@
       <button data-act="open" data-icon="folder" data-label="open"></button>
       <button data-act="export" data-icon="export" data-label="export"></button>
       <div class="split">
-        <button class="primary" data-act="save" data-icon="save" data-label="save"></button>
-        <button class="primary" data-act="saveAs" data-icon="copy" data-tip="saveAs"></button>
+        <button class="primary" data-act="save" data-icon="save" data-label="savePack"></button>
+        <button class="primary" data-act="saveAs" data-icon="copy" data-tip="packSettings"></button>
       </div>
-      <input type="file" accept=".catmesh" hidden id="file">
+      <input type="file" accept=".catplugins,.catmesh" hidden id="file">
     </div>
   </header>
   <nav id="mobile" class="segments">
@@ -59,6 +59,7 @@
       </div>
       <section id="appearance">
         <h2 data-icon="sliders" data-label="appearance"></h2>
+        <select id="semantic" data-tip="semanticGroup" hidden></select>
         <input id="partName" data-tip="name" maxlength="150">
         <div class="paint" id="fillRow">
           <label><input type="checkbox" id="hasFill"><span data-label="fill"></span></label>

@@ -31,7 +31,7 @@ export async function localization(page) {
     assert.deepEqual(await httpError(),[404,"en-US","The requested project or editor resource was not found."]);
 
     await q('[data-act="undo"]').click();
-    assert.equal(await name.inputValue(),original);
+    assert.equal(await name.inputValue(),original.replace(/^图形 /,"Shape "));
     assert.equal(await q("#dirty").textContent(),"");
     await page.reload();
     await q("#layers .selected").waitFor();
@@ -63,10 +63,15 @@ export async function localization(page) {
         window.showSaveFilePicker = async () => { throw new DOMException("raw permission detail","NotAllowedError"); };
     });
     await q('[data-act="save"]').click();
-    await page.waitForFunction(() => document.getElementById("status").textContent.includes("权限"));
-    assert.doesNotMatch(await status.textContent(),/raw permission/);
+    await q("#pack-submit").click();
+    await page.waitForFunction(() => document.getElementById("dialogError").textContent.includes("权限"));
+    assert.doesNotMatch(await q("#dialogError").textContent(),/raw permission/);
+    await q('[data-act="close"]').click();
     await choose("en-US");
-    assert.match(await status.textContent(),/permissions/);
+    await q('[data-act="save"]').click();
+    await q("#pack-submit").click();
+    await page.waitForFunction(() => document.getElementById("dialogError").textContent.includes("permissions"));
+    await q('[data-act="close"]').click();
     await page.evaluate(async () => {
         window.showSaveFilePicker = undefined;
         const {report} = await import("/ui.mjs");

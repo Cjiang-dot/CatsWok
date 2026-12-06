@@ -7,6 +7,7 @@ import {createRequire} from "node:module";
 import {resolve} from "node:path";
 import {createInterface} from "node:readline";
 import {fileURLToPath} from "node:url";
+import {plugins} from "./plugins.mjs";
 import {reference} from "./reference.mjs";
 import {interactions, mobile} from "./interactions.mjs";
 import {canvasChecks} from "./canvas.mjs";
@@ -17,7 +18,7 @@ const ref = resolve(process.argv[2] ?? resolve(root,"../REF1"));
 const python = process.env.PYTHON || (process.platform==="win32" ? "python" : "python3");
 const engine = process.env.BROWSER || "chromium";
 const playwright = createRequire(import.meta.url)("playwright");
-const server = spawn(python,["-B","services/editor/server.py","--port","0","--library",resolve(ref,"原始头套.zip")],
+const server = spawn(python,["-B","services/editor/server.py","--port","0"],
     {cwd:root,stdio:["ignore","pipe","pipe"]});
 let browser, stderr = "";
 server.stderr.on("data",chunk => { stderr = (stderr+chunk).slice(-4096); });
@@ -41,6 +42,7 @@ try {
     await page.goto(url);
     await page.locator("#layers .selected").waitFor();
     assert.equal(await page.locator("html").getAttribute("lang"),"zh-CN");
+    await plugins(page);
     await canvasChecks(page);
     await interactions(page);
     await localization(page);

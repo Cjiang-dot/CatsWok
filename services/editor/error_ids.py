@@ -60,5 +60,18 @@ ERROR_IDS = {
     "storageFull": "61861242-966e-5ce5-aa7e-d69e6a0a9720",
     "forbidden": "2e180973-65aa-5b3a-bdae-37f2f69efd33",
     "notFound": "f1cb5967-acbc-53e3-943b-7854c40be294",
-    "requestFailed": "a3c3d180-3766-5921-ae90-b18197e84611"
+    "requestFailed": "a3c3d180-3766-5921-ae90-b18197e84611",
+    "badPack": "a91e5896-5b65-5575-948f-c4b71c671bfc",
+    "badPackId": "34d5fec9-cb09-5436-b63a-a1de2aa756fc",
+    "badAuthor": "86b6664d-6ff9-51d4-87cd-488e150d6eb8",
+    "badPackVersion": "15c03226-f268-529b-9b13-3a2d8d082224",
+    "needNames": "036f1b0e-c413-5c94-8354-48ff12caedc5",
+    "needValidator": "6e152560-1a67-5803-bb15-54176091d719",
+    "packLimit": "070d4ae6-b047-5bbf-9319-1efdf236fd25",
+    "badPackMesh": "e8e97c63-375e-5f0a-a956-69ebc353bc9f",
+    "noEditableAsset": "b5278bfb-c04c-5415-9cde-2852abdb5ef8",
+    "assetConflict": "16e52065-9a92-5027-a4fa-475c88417d68",
+    "packIdentity": "d64c8d88-534c-54ab-bb90-9ca73ac6d774",
+    "duplicateGroup": "c5900ff2-7a9d-5270-b780-749ea75f71a5",
+    "changedPack": "96fff16f-414c-543b-9bea-33b0d0ed2e77"
 }

@@ -172,3 +172,12 @@ kbd { color:var(--mint); font-family:inherit }
   .segments button { padding-inline:6px }
   .tools { gap:1px }
 }
+
+dialog:has(.pack-grid) { width:min(540px,94vw); max-height:90vh; overflow:auto }
+.pack-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+.pack-grid .field { display:grid; grid-template-columns:1fr; gap:5px; min-width:0 }
+.pack-grid .field[hidden] { display:none }
+.pack-grid input,.pack-grid select { width:100%; min-width:0 }
+.pack-hint { line-height:1.6; color:inherit }
+#pack-submit { margin-left:auto }
+@media(max-width:460px) { .pack-grid { grid-template-columns:1fr } }

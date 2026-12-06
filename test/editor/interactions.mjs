@@ -9,7 +9,8 @@ async function change(field,value) {
 
 async function save(page) {
     const pending = page.waitForEvent("download");
-    await page.locator('[data-act="save"]').click();
+    await page.locator('[data-act="export"]').click();
+    await page.locator("#dialogBody button").filter({hasText:".catmesh"}).click();
     const file = await pending;
     assert.match(file.suggestedFilename(),/\.catmesh$/);
     const chunks = [];

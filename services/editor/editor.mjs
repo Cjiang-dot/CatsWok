@@ -3,7 +3,7 @@ import {asError, EditorError} from "./errors.mjs";
 import {$, all, button, dialog, el, icon, initialize, localize, report, status} from "./ui.mjs";
 import {Session} from "./session.mjs";
 import {Stage} from "./stage.mjs";
-import {initLibrary, openLibrary, openFile, pick, save, exportPng} from "./files.mjs";
+import {initLibrary, openLibrary, openFile, pick, save, exportMesh, localizeLibrary, exportPng} from "./files.mjs";
 import {showLayers, wireAppearance, layerActions} from "./layers.mjs";
 import {showRig, showTimeline, updateTime, putFrame} from "./animation.mjs";
 import {atTime, demoAngle, demoDuration, turnAngle} from "./motion.mjs";
@@ -81,7 +81,7 @@ const actions = {
     undo:() => s.history(false), redo:() => s.history(true),
     open:() => pick(s), save:() => save(s,false), saveAs:() => save(s,true),
     close:() => $("dialog").close(),
-    export:() => dialog(t.export,...[false,true].map(nine =>
+    export:() => dialog(t.export,button(t.savePack,() => save(s,true),"save"),button(t.meshFile,() => {$("dialog").close();return exportMesh(s);},"file"),...[false,true].map(nine =>
         button(nine ? t.sheet : t.png,() => {
             $("dialog").close();
             return exportPng(s,nine).catch(e => report(asError(e,"exportFailed")));
@@ -145,6 +145,7 @@ function switchLanguage(choice,save) {
     useLanguage(choice,save);
     $("language").value = preference;
     localize();
+    localizeLibrary(s);
     s.refresh(false);
 }
 $("language").value = preference;

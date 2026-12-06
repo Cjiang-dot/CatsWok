@@ -1,4 +1,5 @@
 """Run with python3 -B -m unittest discover -s test/editor."""
+import base64
 import io
 import json
 import re
@@ -9,6 +10,7 @@ from zipfile import ZipFile, ZipInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "services/editor"))
 import server
+import plugin_io as packs
 
 
 class EditorServer(unittest.TestCase):
@@ -60,6 +62,53 @@ class EditorServer(unittest.TestCase):
         headers["Cookie"] = "catswok_editor_locale=unknown"
         self.assertEqual(server.request_locale(headers, locales), "zh-CN")
         self.assertEqual(server.request_locale({"Accept-Language": "fr,zh;q=0"}, locales), "en-US")
+
+
+class PluginEditing(unittest.TestCase):
+    def setUp(self):
+        root = server.ROOT / "arts/plugins/alien-cat.catplugins"
+        files = {path.relative_to(root).as_posix(): path.read_bytes()
+                 for path in root.rglob("*") if path.is_file()}
+        data = packs.encode(files)
+        info = packs.inspect(data, "character/alien-cat")
+        self.payload = dict(archive=base64.b64encode(data).decode("ascii"), project=info["project"],
+                            fields={**info["meta"], **info["assets"][0]["fields"]})
+
+    def test_round_trip_versions_and_independent_assets(self):
+        same = packs.save(self.payload)
+        self.assertEqual(same["archive"], self.payload["archive"])
+        self.payload["project"]["parts"][0]["name"] = "新图层"
+        patch = packs.save(self.payload)
+        self.assertEqual(patch["version"], "1.0.1")
+        self.payload["archive"] = patch["archive"]
+        self.payload["fields"]["asset"] = "second"
+        self.payload["project"]["parts"][0]["name"] = "Another layer"
+        minor = packs.save(self.payload)
+        self.assertEqual(minor["version"], "1.1.0")
+        data = base64.b64decode(minor["archive"])
+        self.assertEqual(packs.inspect(data, "character/alien-cat")["project"]["parts"][0]["name"], "新图层")
+        self.assertEqual(packs.inspect(data, "character/second")["project"]["parts"][0]["name"], "Another layer")
+        with ZipFile(io.BytesIO(data)) as z:
+            self.assertIsNone(z.testzip())
+            self.assertTrue(z.read("manifest.json").isascii())
+            self.assertNotIn("新图层", z.read("assets/character/alien-cat/character.catmesh").decode())
+            self.assertIn("新图层", z.read("strings/zh-CN.yaml").decode())
+
+    def test_identity_and_native_validation(self):
+        self.payload["fields"]["author"] = "Another Artist"
+        with self.assertRaisesRegex(packs.Invalid, "packIdentity"):
+            packs.save(self.payload)
+        self.payload["fork"] = True
+        self.assertNotEqual(packs.save(self.payload)["key"], "9567d56f144e/alien-cat")
+        self.payload["fields"]["url"] = "file:///bad"
+        with self.assertRaisesRegex(packs.Invalid, "badAuthor"):
+            packs.save(self.payload)
+        self.payload["fields"]["url"] = "https://example.org"
+        self.payload["project"]["parts"][0]["id"] = "旧名称"
+        with self.assertRaises(packs.Invalid):
+            packs.save(self.payload)
+        with self.assertRaises(packs.Invalid):
+            packs.read(packs.encode({"assets/script.js": b"", "manifest.json": b"{}"}))
 
 
 if __name__ == "__main__":
