@@ -1,0 +1,231 @@
+import {t} from "./messages.mjs";
+import {$, all, button, dialog, el, icon, initialize, report, status} from "./ui.mjs";
+import {Session} from "./session.mjs";
+import {Stage} from "./stage.mjs";
+import {initLibrary, openLibrary, openFile, pick, save, exportPng} from "./files.mjs";
+import {showLayers, wireAppearance, layerActions} from "./layers.mjs";
+import {showRig, showTimeline, updateTime, putFrame} from "./animation.mjs";
+import {atTime} from "./motion.mjs";
+import {clamp, gridIndex} from "./geometry.mjs";
+import {GROUP} from "./project.mjs";
+
+initialize();
+const s = new Session();
+const stage = new Stage(s,changeAngle);
+const control = action => document.querySelector('[data-act="'+action+'"]');
+const shortcuts = [
+    ["V / R / S",t.transforms],["A / C",t.topology],["Del",t.removePoint],["O",t.soft],
+    ["Shift",t.multi],["Space",t.pan],["F",t.fit],["M",t.mesh],["Ctrl / ⌘ G",t.group],
+    ["Ctrl / ⌘ Z",t.undo],["Ctrl / ⌘ Shift Z",t.redo],["Ctrl / ⌘ O",t.open],["Ctrl / ⌘ S",t.save]
+];
+
+window.addEventListener("error",e => report(e.error ?? e.message));
+
+function panel(name) {
+    document.querySelector("main").dataset.panel = name;
+    for (const b of all("#mobile button")) b.classList.toggle("active",b.dataset.panel === name);
+}
+
+function setTool(tool) {
+    s.tool = tool;
+    if (tool === "addPoint" || tool === "connect") {
+        s.mesh = true;
+        s.nodes.clear();
+    }
+    status(t[tool]);
+    s.refresh(false);
+}
+
+function changeAngle(angle) {
+    s.playing = "";
+    if (s.activeClip && !s.autoKey && !atTime(s.trackKeys("views"),s.time)) {
+        status(t.needKey,true);
+        stage.draw();
+        return;
+    }
+    s.angle = angle;
+    if (s.activeClip) s.edit(() => putFrame(s,"views"));
+    else s.refresh(false);
+}
+
+function togglePlayback(mode) {
+    s.playing = s.playing === mode ? "" : mode;
+    if (s.playing === "demo") {
+        s.sway = true;
+        s.springs.reset();
+        stage.focusSprings();
+    }
+    s.started = performance.now();
+    s.refresh(false);
+}
+
+const actions = {
+    ...layerActions(s),
+    undo:() => s.history(false), redo:() => s.history(true),
+    open:() => pick(s), save:() => save(s,false), saveAs:() => save(s,true),
+    close:() => $("dialog").close(),
+    export:() => dialog(t.export,...[false,true].map(nine =>
+        button(nine ? t.sheet : t.png,() => {
+            $("dialog").close();
+            return exportPng(s,nine);
+        },nine ? "grid" : "export"))),
+    fit:() => {s.fit(); stage.draw();},
+    plus:() => stage.zoom(1.25), minus:() => stage.zoom(.8),
+    mesh:() => {s.mesh = !s.mesh; s.refresh(false);},
+    home:() => changeAngle([0,0]),
+    play:() => togglePlayback("turn"),
+    demo:() => togglePlayback("demo"),
+    help:() => dialog(t.shortcuts,...shortcuts.map(([key,label]) => {
+        const line = el("div","shortcut",label);
+        line.append(el("kbd","",key));
+        return line;
+    }))
+};
+
+function reflect(button,active) {
+    button.classList.toggle("active",active);
+    button.setAttribute("aria-pressed",String(active));
+}
+
+function refresh(previews = true) {
+    if (!s.project) return;
+    $("dirty").textContent = s.dirty ? "●" : "";
+    document.title = (s.dirty ? "• " : "")+s.title+" · CatsWok";
+    for (const b of all("[data-mode]")) reflect(b,b.dataset.mode === s.mode);
+    for (const b of all("[data-tool]")) reflect(b,b.dataset.tool === s.tool);
+    for (const b of all("[data-tab]")) reflect(b,b.dataset.tab === s.tab);
+    $("monitor").hidden = s.tab !== "monitor";
+    $("rig").hidden = s.tab !== "rig";
+    $("showCat").checked = s.showCat;
+    $("skin").hidden = s.project.asset.vector;
+    $("skin").value = s.project.skin;
+    $("showCat").parentElement.hidden = s.project.asset.vector && !s.project.parts.some(p => p.id === "preview_cat");
+    $("sway").checked = s.sway;
+    $("sway").disabled = !s.animated;
+    control("demo").disabled = !s.animated;
+    control("demo").replaceChildren(icon("wave"),s.playing === "demo" ? t.pause : t.demo);
+    control("play").replaceChildren(icon(s.playing ? "pause" : "play"),s.playing ? t.pause : t.turn);
+    control("undo").disabled = !s.past.length;
+    control("redo").disabled = !s.future.length;
+    control("mirror").disabled = ![0,2].includes(gridIndex(s.angle)%3);
+    for (const key of ["delete","up","down","group","duplicate","resetPose","removePoint","ungroup"])
+        control(key).disabled = !s.editable;
+    control("duplicate").disabled ||= s.part.role === GROUP;
+    control("removePoint").disabled ||= !s.nodes.size;
+    control("ungroup").disabled ||= s.part.role !== GROUP && !s.part.parent;
+    reflect(control("mesh"),s.mesh);
+    showLayers(s);
+    showRig(s);
+    showTimeline(s,() => stage.draw());
+    stage.draw();
+    if (previews) stage.thumbnails();
+    schedule();
+}
+s.refresh = refresh;
+
+document.addEventListener("click",e => {
+    const b = e.target.closest("button");
+    if (!b || b.disabled || !s.project) return;
+    const {act,mode,tool,tab,panel:target} = b.dataset;
+    if (act) {
+        try { Promise.resolve(actions[act]()).catch(report); }
+        catch (e) { report(e); }
+    }
+    if (target) panel(target);
+    if (tool) setTool(tool);
+    if (mode) {
+        s.playing = "";
+        s.mode = mode;
+        if (mode === "animation") {
+            s.tab = "rig";
+            s.seek(s.time);
+        } else s.tab = "monitor";
+        refresh();
+    }
+    if (tab) { s.tab = tab; refresh(); }
+});
+
+wireAppearance(s);
+$("showCat").onchange = e => {s.showCat = e.target.checked; refresh();};
+$("skin").onchange = e => s.edit(() => {s.project.skin = +e.target.value;});
+$("sway").onchange = e => {s.sway = e.target.checked; s.springs.reset(); refresh(false);};
+$("library").onchange = e => openLibrary(s,e.target.value).catch(report);
+$("file").onchange = e => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    return openFile(s,file).catch(report);
+};
+for (const [i,id] of ["x","y"].entries()) {
+    $(id).onchange = e => {
+        const angle = [...s.angle];
+        if (Number.isFinite(e.target.valueAsNumber)) angle[i] = clamp(e.target.valueAsNumber,-1,1);
+        e.target.value = angle[i].toFixed(3);
+        changeAngle(angle);
+    };
+}
+window.addEventListener("dragover",e => e.preventDefault());
+window.addEventListener("drop",e => {
+    e.preventDefault();
+    if (!stage.drag) openFile(s,e.dataTransfer.files[0]).catch(report);
+});
+window.addEventListener("beforeunload",e => {
+    if (s.dirty) { e.preventDefault(); e.returnValue = ""; }
+});
+window.addEventListener("keydown",e => {
+    if (!s.project || $("dialog").open || e.isComposing) return;
+    if (e.key === "Escape" && stage.drag) {stage.end({pointerId:stage.drag.pointer},true); return;}
+    if (stage.drag) return;
+    const key = e.key.toLowerCase(), command = e.ctrlKey || e.metaKey;
+    const field = e.target.matches("input,select,textarea");
+    if (field && !(command && ["s","o"].includes(key))) return;
+    if (command) {
+        const action = {z:e.shiftKey ? "redo" : "undo",y:"redo",s:e.shiftKey ? "saveAs" : "save",o:"open",g:"group"}[key];
+        if (action) {e.preventDefault(); control(action).click();}
+        return;
+    }
+    if (e.altKey) return;
+    const tool = {v:"move",r:"rotate",s:"scale",a:"addPoint",c:"connect"}[key];
+    if (tool) setTool(tool);
+    if (key === "f") actions.fit();
+    if (key === "m") actions.mesh();
+    if (key === "o") {s.soft = !s.soft; status(t.soft+" · "+(s.soft ? t.on : t.off));}
+    if (key === "delete" || key === "backspace") {e.preventDefault(); control("removePoint").click();}
+    if (key === "escape") {s.nodes.clear(); s.playing = ""; refresh(false);}
+    if (key === " ") {e.preventDefault(); stage.space = true; stage.draw();}
+});
+window.addEventListener("keyup",e => {if (e.key === " ") {stage.space = false; stage.draw();}});
+window.addEventListener("blur",() => {stage.space = false;});
+
+let raf = 0, previous = 0;
+function schedule() {
+    if (!raf && (s.playing || s.sway && s.animated)) {
+        previous = performance.now();
+        raf = requestAnimationFrame(tick);
+    }
+}
+function tick(now) {
+    const dt = Math.min(.05,Math.max(0,(now-previous)/1000));
+    previous = now;
+    const elapsed = (now-s.started)/1000;
+    let finished = false;
+    if (s.playing === "clip") {
+        let time = s.time+dt;
+        if (time >= s.clip.duration) {
+            finished = !s.clip.loop;
+            time = finished ? s.clip.duration : time%s.clip.duration;
+        }
+        s.seek(time);
+        updateTime(s);
+    } else if (s.playing === "turn") {
+        s.angle = [Math.sin(elapsed*1.3)*.97,Math.sin(elapsed*1.9)*.82];
+    } else if (s.playing === "demo") {
+        s.angle = elapsed < 4 ? [.8*Math.sin(elapsed*Math.PI*2),.32*Math.sin(elapsed*Math.PI*3)] : [0,0];
+        finished = elapsed > 5.5;
+    }
+    if (s.sway && s.animated) s.springs.step(s.project,s.angle,dt,now/1000);
+    if (finished) {s.playing = ""; refresh();}
+    if (!stage.drag && (s.playing || s.sway && s.animated)) stage.draw();
+    raf = s.playing || s.sway && s.animated ? requestAnimationFrame(tick) : 0;
+}
+
+initLibrary(s).catch(report);

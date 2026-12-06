@@ -41,6 +41,18 @@
 # Player-facing language catalogs.
 !/strings/
 !/strings/*.yaml
+!/strings/editor/
+!/strings/editor/*.yaml
+
+# Local browser editor and its regression tests.
+!/services/
+!/services/editor/
+!/services/editor/*.py
+!/services/editor/*.html
+!/services/editor/*.css
+!/services/editor/*.mjs
+!/test/editor/
+!/test/editor/*.mjs
 
 # Compiled applications stay in the local build directory.
 /build/
@@ -62,6 +74,7 @@
 !/arts/character/
 !/arts/character/*/
 !/arts/character/*/character.svg
+!/arts/character/*/*.catmesh
 !/arts/svg/woks/
 !/arts/svg/woks/*.svg
 !/arts/svg/accessories/

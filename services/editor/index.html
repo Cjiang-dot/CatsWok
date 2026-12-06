@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CatsWok</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/editor.css">
+  <script type="module" src="/editor.mjs"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true">
+        <path fill="#85e2c4" d="M3 17 5 4q.5-2 2.6-.7l7 5.2q3.4-.7 6.8 0l7-5.2Q30.5 2 31 4l2 13c4 11-3 16-15 16S-1 28 3 17Z"/>
+        <g fill="#17232a"><ellipse cx="11.8" cy="19.1" rx="3.3" ry="4.1"/><ellipse cx="24.2" cy="19.1" rx="3.3" ry="4.1"/></g>
+        <path d="m15.8 24 2.2 1.8 2.2-1.8" fill="none" stroke="#17232a" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+      <strong>CatsWok</strong><span data-label="studio"></span>
+    </div>
+    <div class="history row">
+      <button data-act="undo" data-icon="undo" data-tip="undo"></button>
+      <button data-act="redo" data-icon="redo" data-tip="redo"></button>
+    </div>
+    <div class="file">
+      <span data-icon="file"></span><select id="library" data-tip="library"></select><b id="dirty"></b>
+    </div>
+    <div class="actions row">
+      <button data-act="open" data-icon="folder" data-label="open"></button>
+      <button data-act="export" data-icon="export" data-label="export"></button>
+      <div class="split">
+        <button class="primary" data-act="save" data-icon="save" data-label="save"></button>
+        <button class="primary" data-act="saveAs" data-icon="copy" data-tip="saveAs"></button>
+      </div>
+      <input type="file" accept=".catmesh" hidden id="file">
+    </div>
+  </header>
+  <nav id="mobile" class="segments">
+    <button data-panel="left" data-label="layers"></button>
+    <button data-panel="center" data-label="canvas" class="active"></button>
+    <button data-panel="right" data-label="inspector"></button>
+  </nav>
+  <main data-panel="center">
+    <aside id="left">
+      <div class="heading"><h2 data-icon="layers" data-label="layers"></h2><span id="count"></span>
+        <div class="spacer"></div>
+        <button data-act="group" data-icon="group" data-tip="group"></button>
+        <button data-act="add" data-icon="plus" data-tip="add"></button>
+      </div>
+      <label class="search" data-icon="search"><input id="search" type="search" data-placeholder="search"></label>
+      <div id="layers" role="tree"></div>
+      <div class="layer-tools row">
+        <button data-act="up" data-icon="up" data-tip="up"></button>
+        <button data-act="down" data-icon="down" data-tip="down"></button>
+        <button data-act="duplicate" data-icon="copy" data-tip="duplicate"></button>
+        <button data-act="ungroup" data-icon="ungroup" data-tip="ungroup"></button>
+        <div class="spacer"></div>
+        <button data-act="delete" data-icon="trash" data-tip="delete"></button>
+      </div>
+      <section id="appearance">
+        <h2 data-icon="sliders" data-label="appearance"></h2>
+        <input id="partName" data-tip="name" maxlength="150">
+        <div class="paint" id="fillRow">
+          <label><input type="checkbox" id="hasFill"><span data-label="fill"></span></label>
+          <div class="swatch"><input type="color" id="fill" data-tip="fill"><input id="fillHex" maxlength="7" data-tip="color"></div>
+        </div>
+        <div class="paint" id="strokeRow">
+          <label><input type="checkbox" id="hasStroke"><span data-label="stroke"></span></label>
+          <div class="swatch"><input type="color" id="stroke" data-tip="stroke"><input id="strokeHex" maxlength="7" data-tip="color"></div>
+        </div>
+        <div class="two">
+          <label><span data-label="width"></span><input type="number" id="width" min="0" max="40" step=".1"></label>
+          <label><span data-label="opacity"></span><input type="number" id="alpha" min="0" max="100" step="1"></label>
+        </div>
+      </section>
+    </aside>
+    <div id="center">
+      <div class="bar row">
+        <div class="segments" id="modes">
+          <button data-mode="base" data-label="base"></button>
+          <button data-mode="view" data-label="view"></button>
+          <button data-mode="animation" data-label="animation"></button>
+        </div>
+        <div class="spacer"></div>
+        <button data-act="mesh" data-icon="mesh" data-label="mesh"></button>
+        <button data-act="options" data-icon="sliders" data-tip="options"></button>
+      </div>
+      <div id="stage">
+        <canvas id="canvas" tabindex="0" data-tip="canvas"></canvas>
+        <div class="tools row">
+          <button data-tool="move" data-icon="cursor" data-tip="move"></button>
+          <button data-tool="rotate" data-icon="rotate" data-tip="rotate"></button>
+          <button data-tool="scale" data-icon="scale" data-tip="scale"></button>
+          <i></i>
+          <button data-tool="addPoint" data-icon="point" data-tip="addPoint"></button>
+          <button data-tool="connect" data-icon="connect" data-tip="connect"></button>
+          <button data-act="removePoint" data-icon="minusPoint" data-tip="removePoint"></button>
+          <i></i>
+          <button data-tool="pan" data-icon="hand" data-tip="pan"></button>
+        </div>
+        <div class="zoom row">
+          <button data-act="minus" data-icon="minus" data-tip="zoomOut"></button>
+          <output id="zoom"></output>
+          <button data-act="plus" data-icon="plus" data-tip="zoomIn"></button>
+          <i></i><button data-act="fit" data-icon="fit" data-tip="fit"></button>
+        </div>
+      </div>
+      <section id="timeline" hidden></section>
+    </div>
+    <aside id="right">
+      <div class="segments" id="tabs">
+        <button data-tab="monitor" data-label="monitor" class="active"></button>
+        <button data-tab="rig" data-label="rig"></button>
+      </div>
+      <div id="monitor">
+        <section>
+          <div class="heading"><h2 data-icon="grid" data-label="nine"></h2><div class="spacer"></div>
+            <button data-act="play" data-icon="play" data-label="turn"></button></div>
+          <div id="views"></div>
+          <div class="row equal"><button data-act="copyPose" data-icon="copy" data-label="copyPose"></button>
+            <button data-act="mirror" data-icon="mirror" data-label="mirror"></button></div>
+        </section>
+        <section>
+          <div class="heading"><h2 data-icon="target" data-label="angle"></h2><div class="spacer"></div>
+            <button data-act="pin" data-icon="grid" data-tip="pin"></button>
+            <button data-act="home" data-icon="reset" data-label="home"></button></div>
+          <div class="axes">
+            <canvas id="pad" data-tip="angle"></canvas>
+            <div class="stack">
+              <label>X<input type="number" id="x" min="-1" max="1" step=".01"></label>
+              <label>Y<input type="number" id="y" min="-1" max="1" step=".01"></label>
+              <button data-act="resetPose" data-label="resetPose"></button>
+            </div>
+          </div>
+        </section>
+        <section class="preview-options stack">
+          <label class="check"><input type="checkbox" id="showCat" checked><span data-label="showCat"></span></label>
+          <select id="skin" data-tip="skin" hidden></select>
+          <label class="check"><input type="checkbox" id="sway"><span data-label="sway"></span></label>
+          <button data-act="demo" data-icon="wave" data-label="demo"></button>
+        </section>
+      </div>
+      <div id="rig" hidden></div>
+    </aside>
+  </main>
+  <footer>
+    <span class="dot"></span><span id="status" role="status"></span><span class="spacer"></span>
+    <span id="selection"></span><button data-act="help" data-icon="keyboard" data-tip="shortcuts"></button>
+  </footer>
+  <dialog id="dialog"><form method="dialog">
+    <div class="heading"><h2 id="dialogTitle"></h2><div class="spacer"></div><button type="button" data-act="close" data-icon="close" data-tip="close"></button></div>
+    <div id="dialogBody" class="stack"></div>
+  </form></dialog>
+</body>
+</html>
