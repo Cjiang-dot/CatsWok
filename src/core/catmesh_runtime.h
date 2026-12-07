@@ -32,11 +32,25 @@ inline V grid(int i) {
 }
 struct Cell {
     int i, nearest;
+    V at;
     double u, v;
     explicit Cell(V a)
         : i((a.x >= 0) + 3 * (a.y >= 0)),
           nearest(4 + int(std::round(std::clamp(a.x, -1., 1.))) + 3 * int(std::round(std::clamp(a.y, -1., 1.)))),
-          u(smooth(a.x - grid(i).x)), v(smooth(a.y - grid(i).y)) {}
+          at(a), u(smooth(a.x - grid(i).x)), v(smooth(a.y - grid(i).y)) {}
+    // Biquadratic blend across the nine view samples. It reproduces every sample
+    // exactly, so the canonical poses are untouched, but the in-between curve stays
+    // smooth instead of pinning its speed at each view the way smoothstep did.
+    V curved(const std::array<V, 9> &p) const {
+        auto basis = [](double t, int k) {
+            return k < 0 ? t * (t - 1) * .5 : k > 0 ? t * (t + 1) * .5 : 1 - t * t;
+        };
+        V r{};
+        for (int k = -1; k <= 1; ++k)
+            for (int j = -1; j <= 1; ++j)
+                r = r + p[(k + 1) * 3 + j + 1] * (basis(at.x, j) * basis(at.y, k));
+        return r;
+    }
     template <class T, class Mix> T sample(const std::array<T, 9> &p, Mix mix) const {
         return mix(mix(p[i], p[i + 1], u), mix(p[i + 3], p[i + 4], u), v);
     }
@@ -291,7 +305,7 @@ inline V baseProjection(const Part &p, V angle, V point) {
     for (int j = 0; j < 9; ++j)
         if (j != p.basis[j])
             changes[j] = surface(p.binding, grid(p.basis[j]), point) - surface(p.binding, grid(j), point);
-    return surface(p.binding, angle, point) + Cell(angle).offset(changes);
+    return surface(p.binding, angle, point) + Cell(angle).curved(changes);
 }
 inline Frame evaluate(const Model &m, V angle, const Motion &motion = {}, bool hideArms = false) {
     angle = {std::clamp(angle.x, -1., 1.), std::clamp(angle.y, -1., 1.)};
@@ -367,7 +381,7 @@ inline Frame evaluate(const Model &m, V angle, const Motion &motion = {}, bool h
                     (world[k].origin + Transform{{}, world[k].angle - b.rest.angle}.rotate(v - b.rest.origin)) * w;
                 total += w;
             }
-            V q = project(total > 0 ? bent * (1 / total) : v) + out.cell.offset(n.pose);
+            V q = project(total > 0 ? bent * (1 / total) : v) + out.cell.curved(n.pose);
             for (int j = 0; j < 3; ++j) {
                 auto &k = p.keys[keys.ids[j]];
                 if (!k.offsets.empty())
