@@ -86,11 +86,39 @@ int readIndex(const J &j, Kind k, std::string &missing) {
         missing = id;
     return i;
 }
+// A frozen reward, so a dish still boiling when the game closed is paid for on reopening.
+ServingReward reward(const J &v) {
+    ServingReward r;
+    r.base = int(v.at("base").integer(0, INT_MAX));
+    r.bonus = int(v.at("bonus").integer(0, INT_MAX));
+    r.heavy = int(v.at("heavy").integer(0, INT_MAX));
+    r.tier = int(v.at("tier").integer(0, 3));
+    r.extras = int(v.at("extras").integer(0, INT_MAX));
+    r.amountTier = int(v.at("amountTier").integer(0, 5));
+    r.aroma = int(v.at("aroma").integer(0, INT_MAX));
+    r.stall = int(v.at("stall").integer(-1, taste::stallCount - 1));
+    r.slot = int(v.at("slot").integer(-1, taste::count - 1));
+    return r;
+}
+J reward(const ServingReward &r) {
+    return J::Object{{"base", r.base},   {"bonus", r.bonus},   {"heavy", r.heavy},
+                     {"tier", r.tier},   {"extras", r.extras}, {"amountTier", r.amountTier},
+                     {"aroma", r.aroma}, {"stall", r.stall},   {"slot", r.slot}};
+}
 void backup(const fs::path &file) {
     auto target = file.parent_path() / "save.legacy.bak";
     for (int i = 1; fs::exists(target); ++i)
         target = file.parent_path() / ("save.legacy." + std::to_string(i) + ".bak");
     fs::rename(file, target);
+}
+// Format 5 stored five regions of seven slots. Move each record to its new stall slot.
+int migrateSlot(int legacy) {
+    return legacy >= 0 && legacy < 35 ? taste::legacySlot[legacy] : -1;
+}
+unsigned migrateClaims(unsigned legacy) {
+    // Old regions 0 and 3 both became the stir-fry stall; 1 the grill, 2 the griddle.
+    return ((legacy & 1u) ? 1u : 0u) | ((legacy & 2u) ? 8u : 0u) | ((legacy & 4u) ? 4u : 0u) |
+           ((legacy & 8u) ? 1u : 0u);
 }
 } // namespace
 Game::Game(fs::path path, bool loadExisting) : registry(bindDirectory(path)), file(std::move(path)) {
@@ -114,12 +142,14 @@ Game::Game(fs::path path, bool loadExisting) : registry(bindDirectory(path)), fi
         return;
     }
     auto v = json_min::parse(data, true);
-    if (v.at("format").integer() != 5) {
+    const auto format = v.at("format").integer();
+    if (format != 5 && format != 6) {
         backup(file);
         if (!save())
             throw std::runtime_error(msg::invalidSaveFile.utf8());
         return;
     }
+    const bool legacy = format == 5;
     auto number = [&](const char *k, int lo = 0, int hi = INT_MAX) { return int(v.at(k).integer(lo, hi)); };
     inventory.ownedIds = ids(v.at("owned"));
     inventory.shownIds = ids(v.at("shown"));
@@ -148,34 +178,80 @@ Game::Game(fs::path path, bool loadExisting) : registry(bindDirectory(path)), fi
     potStaples = bases(v.at("bases"));
     lastStaples = bases(v.at("lastBases"));
     stapleCursor = std::max(0, readIndex(v.at("cursor"), Kind::staple, missingCursor));
-    stapleMode = StapleMode(number("mode", 0, 2));
+    // Format 5 could store the removed mixed mode; it now behaves as random.
+    stapleMode = StapleMode(number("mode", 0, 1));
     kitchenTab = number("tab", 0, 5);
     trayPage = number("trayPage");
-    focusedRegion = number("region", -1, 4);
-    regionPage = number("page", 0, 4);
-    lastSlot = number("lastSlot", -1, taste::count - 1);
-    preferredSlot = number("preferred", -1, taste::count - 1);
+    if (legacy) {
+        focusedStall = migrateSlot(number("region", -1, 4));
+        stallPage = std::clamp(migrateSlot(number("page", 0, 4)), 0, taste::stallCount - 1);
+        lastSlot = migrateSlot(number("lastSlot", -1, 34));
+        preferredSlot = migrateSlot(number("preferred", -1, 34));
+        claimedStallRewards = migrateClaims(unsigned(number("claimed", 0, 31)));
+    } else {
+        focusedStall = number("stall", -1, taste::stallCount - 1);
+        stallPage = number("page", 0, taste::stallCount - 1);
+        lastSlot = number("lastSlot", -1, taste::count - 1);
+        preferredSlot = number("preferred", -1, taste::count - 1);
+        claimedStallRewards = unsigned(number("claimed", 0, 15));
+        soupChance = number("soupChance", 0, 100);
+        soupRemaining = v.has("soupLeft") ? double(v.at("soupLeft").integer(0, 60000)) / 1000.0 : 0.0;
+        wrapped = number("wrapped", 0, wrapperCount);
+        wrapSpent = v.has("wrapSpent") ? v.at("wrapSpent").integer(0, INT_MAX) : 0;
+        lastWrapped = number("lastWrapped", 0, wrapperCount);
+        lastBoiled = v.boolean("lastBoiled");
+        // Saves written before the dark-soy tint was stored carry no such field.
+        lastBlend = v.has("lastBlend") ? number("lastBlend", 0, 90) : 0;
+        // Older saves may carry a shorter list, or none at all, than the current wrapper count.
+        const J::Array sizes = v.has("wrapSize") ? v.at("wrapSize").list(0, wrapperCount) : J::Array{};
+        const J::Array lastSizes = v.has("lastWrapSize") ? v.at("lastWrapSize").list(0, wrapperCount) : J::Array{};
+        for (int i = 0; i < wrapperCount; ++i) {
+            wrapSize[i] = i < int(sizes.size()) ? float(sizes[i].integer(0, 1000)) / 1000.f : 0.f;
+            lastWrapSize[i] = i < int(lastSizes.size()) ? float(lastSizes[i].integer(0, 1000)) / 1000.f : 0.f;
+        }
+        // A dish judged but not yet paid for. Saves written before boiling deferred its
+        // payout carry no such record, so they are already settled and must not pay again.
+        soupPending = v.boolean("soupPending");
+        if (soupPending) {
+            soupSlot = number("soupSlot", -1, taste::count - 1);
+            soupPortions = bag(v.at("soupPot"));
+            soupStaples = bases(v.at("soupBases"));
+            soupWrapped = number("soupWrapped", 0, wrapperCount);
+            soupBlend = number("soupBlend", 0, 90);
+            soupDiscovery = v.boolean("soupDiscovery");
+            soupReward = reward(v.at("soupReward"));
+            const J::Array soupSizes =
+                v.has("soupWrapSize") ? v.at("soupWrapSize").list(0, wrapperCount) : J::Array{};
+            for (int i = 0; i < wrapperCount; ++i)
+                soupWrapSize[i] = i < int(soupSizes.size()) ? float(soupSizes[i].integer(0, 1000)) / 1000.f : 0.f;
+        }
+    }
     biasChance = biasRates[biasIndex(number("bias"))];
-    claimedRegionRewards = unsigned(number("claimed", 0, 31));
     aromaBank = number("aroma");
     controls.toss = TossControl(number("tossMode", 0, 2));
     controls.key = {unsigned(number("vk", 0, 65535)), unsigned(number("scan", 0, 65535)),
                     unsigned(number("flags", 0, 65535))};
     controls.mouseAdd = unsigned(number("mouse", 0, 7));
     controls.gesture = MouseGesture(number("gesture", 0, 1));
-    for (auto &record : v.at("dishes").list(0, taste::count)) {
-        int i = int(record.at("slot").integer(0, taste::count - 1));
-        regionServings[i] = int(record.at("count").integer(1, INT_MAX));
-        regionFirst[i] = bag(record.at("pot"));
-        regionStaples[i] = bases(record.at("bases"));
+    for (auto &record : v.at("dishes").list(0, 4096)) {
+        int i = int(record.at("slot").integer(0, legacy ? 34 : taste::count - 1));
+        if (legacy) {
+            i = migrateSlot(i);
+            if (i < 0)
+                continue; // The Beijing/Shanxi/Shaanxi page has no successor.
+        }
+        dishServings[i] = int(record.at("count").integer(1, INT_MAX));
+        dishFirst[i] = bag(record.at("pot"));
+        dishStaples[i] = bases(record.at("bases"));
     }
-    dirty = false;
+    // A legacy save is rewritten in the new format on the next save.
+    dirty = legacy;
 }
 bool Game::save() {
     if (!dirty)
         return true;
     J v;
-    v["format"] = 5;
+    v["format"] = 6;
     v["owned"] = ids(inventory.ownedIds);
     v["shown"] = ids(inventory.shownIds);
     for (int i = 0; i < 4; ++i)
@@ -204,12 +280,42 @@ bool Game::save() {
     v["mode"] = int(stapleMode);
     v["tab"] = kitchenTab;
     v["trayPage"] = trayPage;
-    v["region"] = focusedRegion;
-    v["page"] = regionPage;
+    v["stall"] = focusedStall;
+    v["page"] = stallPage;
     v["lastSlot"] = lastSlot;
     v["preferred"] = preferredSlot;
     v["bias"] = biasChance;
-    v["claimed"] = int(claimedRegionRewards);
+    v["soupChance"] = soupChance;
+    v["soupLeft"] = std::int64_t(std::lround(soupRemaining * 1000));
+    v["wrapped"] = wrapped;
+    v["wrapSpent"] = wrapSpent;
+    v["lastWrapped"] = lastWrapped;
+    v["lastBoiled"] = lastBoiled;
+    v["lastBlend"] = lastBlend;
+    // The unpaid dish is written in the same save as its countdown, so reopening either
+    // resumes the boil and pays once, or finds it already paid and does nothing.
+    v["soupPending"] = soupPending;
+    if (soupPending) {
+        v["soupSlot"] = soupSlot;
+        v["soupPot"] = bag(soupPortions);
+        v["soupBases"] = bases(soupStaples);
+        v["soupWrapped"] = soupWrapped;
+        v["soupBlend"] = soupBlend;
+        v["soupDiscovery"] = soupDiscovery;
+        v["soupReward"] = reward(soupReward);
+        J::Array soupSizes;
+        for (int i = 0; i < wrapperCount; ++i)
+            soupSizes.emplace_back(int(std::lround(soupWrapSize[i] * 1000)));
+        v["soupWrapSize"] = std::move(soupSizes);
+    }
+    J::Array sizes, lastSizes;
+    for (int i = 0; i < wrapperCount; ++i) {
+        sizes.emplace_back(int(std::lround(wrapSize[i] * 1000)));
+        lastSizes.emplace_back(int(std::lround(lastWrapSize[i] * 1000)));
+    }
+    v["wrapSize"] = std::move(sizes);
+    v["lastWrapSize"] = std::move(lastSizes);
+    v["claimed"] = int(claimedStallRewards);
     v["aroma"] = aromaBank;
     v["tossMode"] = int(controls.toss);
     v["vk"] = int(controls.key.vk);
@@ -219,11 +325,11 @@ bool Game::save() {
     v["gesture"] = int(controls.gesture);
     J::Array records;
     for (int i = 0; i < taste::count; ++i)
-        if (regionServings[i])
+        if (dishServings[i])
             records.emplace_back(J::Object{{"slot", i},
-                                           {"count", regionServings[i]},
-                                           {"pot", bag(regionFirst[i])},
-                                           {"bases", bases(regionStaples[i])}});
+                                           {"count", dishServings[i]},
+                                           {"pot", bag(dishFirst[i])},
+                                           {"bases", bases(dishStaples[i])}});
     v["dishes"] = std::move(records);
     if (!player_files::writeAtomic(file, v.dump(true) + "\n"))
         return false;

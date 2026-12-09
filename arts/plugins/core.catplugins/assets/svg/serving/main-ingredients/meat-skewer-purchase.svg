@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 24 24">
+  <path d="M -9 1 L 3 -8" fill="none" stroke="#956535" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M -9 1 L 3 -8" fill="none" stroke="#E0BA79" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M -6.5 -2.3 C -8 -5.7 -2.8 -7.6 -1.1 -5.2 C 0.3 -3.4 -4.9 0 -6.5 -2.3 Z" fill="#B87565" stroke="#835044" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M -2.6 -5.4 C -3.7 -8.5 0.7 -10 2.6 -7.6 C 4.1 -5.8 -0.6 -3.5 -2.6 -5.4 Z" fill="#C98773" stroke="#835044" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M -8.2 7 L 8.3 -3.6" fill="none" stroke="#956535" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M -8.2 7 L 8.3 -3.6" fill="none" stroke="#E7C382" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M -4.8 4.5 C -6.8 1.1 -3 -0.7 -0.5 0.9 C 1.7 2.7 -2.9 6.7 -4.8 4.5 Z" fill="#CF8E7A" stroke="#835044" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M -0.8 2.3 C -2.6 -0.3 0.8 -3.1 3 -1.7 C 5.1 -0.4 1.6 4.2 -0.8 2.3 Z" fill="#D19982" stroke="#835044" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 3 -0.1 C 1 -2.6 4.2 -5.6 6.5 -4.1 C 8.8 -2.5 5.1 1.8 3 -0.1 Z" fill="#C1806D" stroke="#835044" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M -3.9 1.8 L -2.6 1.1" fill="none" stroke="#F2B49C" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 0.3 -0.1 L 1.8 -0.8" fill="none" stroke="#F2B49C" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

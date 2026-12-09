@@ -331,15 +331,45 @@ inline void coneWall(Graphics& g,const ConeRings& rings,bool front,const svg_ass
 }
 
 
-inline void dressedCat(Graphics& g,const plugins::Entry& body,const plugins::Entry* hat,bool paused,const HeadSurface& h,GraphicsPath& face,const catmesh::Motion& bodyMotion={},const catmesh::Motion& hatMotion={}){
+// Returns the mesh hood so the caller can hand the arms its footprint: they grip the wok in
+// front of the body and are drawn after the hood, so they have to stay out of it.
+inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry& body,const plugins::Entry* hat,bool paused,const HeadSurface& h,GraphicsPath& face,const catmesh::Motion& bodyMotion={},const catmesh::Motion& hatMotion={},bool hoodFrontLater=false){
     using plugins::Style;
-    const catmesh::V angle{h.pose.yaw.value,h.pose.pitch.value};
+    // Mesh cats read the stiffer follow pair so the head starts turning sooner and
+    // settles with a small overshoot. The vector cat keeps the original springs.
+    const catmesh::V angle{h.pose.fastYaw.value,h.pose.fastPitch.value};
+    // The view samples already carry the yaw and pitch; the rest of the head springs
+    // ride on top so a mesh cat nods, leans and squashes like the vector one.
+    catmesh::Pose pose;
+    pose.cosRoll=h.cr;pose.sinRoll=h.sr;
+    pose.dx=h.dx-h.pose.yaw.value*5.f;
+    pose.dy=h.dy-h.pose.pitch.value*4.8f;
+    pose.squash=h.pose.squash.value*.12f;
+    {
+        const float hunt=std::clamp(h.pose.hunt.value,0.f,1.f);
+        // Pass the gaze itself. The runtime turns it into a share of the room the pupil
+        // has left inside the iris, so a foreshortened eye still presses to one side.
+        pose.eyeAimX=h.pose.eyesX.value;
+        pose.eyeAimY=h.pose.eyesY.value;
+        pose.eyeGrow=hunt*2.4f;
+        pose.eyeClose=paused?1.f:std::clamp(h.pose.closure,0.f,1.f);
+    }
     std::unique_ptr<MeshDrawing> hood;
-    if(hat&&hat->mesh)hood=std::make_unique<MeshDrawing>(*hat->mesh,angle,hatMotion);
+    if(hat&&hat->mesh){
+        // Whatever face the hat carries looks along the same share of the aim as the cat's
+        // pupils, so it follows the pointer instead of staring past it. The meshes store the
+        // eyes at rest; this slide is the whole animation.
+        const catmesh::V gaze={h.pose.eyesX.value*3.2f,h.pose.eyesY.value*3.2f};
+        hood=std::make_unique<MeshDrawing>(*hat->mesh,angle,hatMotion,false,pose,hat->gazeParts,gaze);
+    }
     auto accessory=[&](bool front){
         if(!hat)return;
         auto asset=hat->art.svg.get();
-        if(hood){hood->draw(g,front?catmesh::Pass::front:catmesh::Pass::behind);return;}
+        if(hood){
+            if(front)hood->drawFront(g,hat->frontBacking);
+            else hood->draw(g,catmesh::Pass::behind);
+            return;
+        }
         switch(hat->style){
         case Style::cone:coneWall(g,ConeRings(h,asset),front,asset);break;
         case Style::fish:
@@ -359,12 +389,36 @@ inline void dressedCat(Graphics& g,const plugins::Entry& body,const plugins::Ent
         }
     };
     accessory(false);
-    if(body.mesh)MeshDrawing(*body.mesh,angle,bodyMotion,!body.meshArms).draw(g);
-    else cat(g,body.alternate,paused,h,face);
-    accessory(true);
+    {
+        // A hood that covers the ears stops the wearer's head at its own face opening, so
+        // the skull above that line is never painted and no ear tip shows from under the
+        // hat. The opening moves with the hat, so the cut follows every turn and nod.
+        float earLine = 0;
+        const bool hatched = hat && hood && hood->partTop(hat->earMask, earLine);
+        ScopedGraphicsState ears(g);
+        if (hatched) {
+            GraphicsPath keep;
+            keep.AddRectangle(RectF(-2000.f, earLine, 6000.f, 4000.f));
+            g.SetClip(&keep, CombineModeIntersect);
+        }
+        if (body.mesh)
+            MeshDrawing(*body.mesh, angle, bodyMotion, !body.meshArms, pose).draw(g);
+        else
+            cat(g, body.alternate, paused, h, face);
+    }
+    // A mesh hood's near layer can wait: the scene paints the forelegs whole and then lays
+    // this layer over them, so the hem keeps a clean edge instead of clipping the arms into
+    // stair steps. Everything else keeps the usual order.
+    if (!(hoodFrontLater && hood))
+        accessory(true);
+    return std::move(hood);
 }
 
-inline void paw(Graphics& g, PointF grip, PointF shoulder, int side, const plugins::Entry& body,const character::Skin& skin) {
+// An arm normally bends at one elbow. When it has to reach round something, `over` and
+// `outside` give it a second control point: the curve leaves the shoulder, clears the
+// obstacle above and beside it, and comes back to the grip. Both null keeps the usual bend.
+inline void paw(Graphics& g, PointF grip, PointF shoulder, int side, const plugins::Entry& body,
+                const character::Skin& skin, const PointF* over = nullptr, const PointF* outside = nullptr) {
     if(body.meshArms)return;
     const bool orange=body.alternate;
     const auto& material=skin.paints[side<0?character::armFillL:character::armFillR]->layers[0];
@@ -376,17 +430,29 @@ inline void paw(Graphics& g, PointF grip, PointF shoulder, int side, const plugi
     slack=slack*slack*(3.f-2.f*slack);
     const float bend=slack*std::min(24.f,distance*.42f)/std::max(1.f,distance);
     const PointF elbow{shoulder.X+dx*.53f+dy*bend,shoulder.Y+dy*.53f-dx*bend+3.f};
+    const bool detour=over&&outside;
 
     // Bind the SVG's x=0 shoulder and x=60 grip to the moving arm.
     // Control handles beyond either joint follow its tangent to round the caps.
     auto pose=[&](float x,float y){
         const float t=std::clamp(x/character::armSpan,0.f,1.f),u=1.f-t;
-        const PointF center{u*u*shoulder.X+2*u*t*elbow.X+t*t*grip.X,
-                            u*u*shoulder.Y+2*u*t*elbow.Y+t*t*grip.Y};
-        const float tx=u*(elbow.X-shoulder.X)+t*(grip.X-elbow.X);
-        const float ty=u*(elbow.Y-shoulder.Y)+t*(grip.Y-elbow.Y);
-        const float norm=std::max(.01f,std::hypot(tx,ty));
-        const PointF tangent{tx/norm,ty/norm};
+        PointF center,tangent;
+        if(detour){
+            const float uu=u*u,tt=t*t;
+            center={uu*u*shoulder.X+3*uu*t*over->X+3*u*tt*outside->X+tt*t*grip.X,
+                    uu*u*shoulder.Y+3*uu*t*over->Y+3*u*tt*outside->Y+tt*t*grip.Y};
+            const float tx=3*uu*(over->X-shoulder.X)+6*u*t*(outside->X-over->X)+3*tt*(grip.X-outside->X);
+            const float ty=3*uu*(over->Y-shoulder.Y)+6*u*t*(outside->Y-over->Y)+3*tt*(grip.Y-outside->Y);
+            const float norm=std::max(.01f,std::hypot(tx,ty));
+            tangent={tx/norm,ty/norm};
+        }else{
+            center={u*u*shoulder.X+2*u*t*elbow.X+t*t*grip.X,
+                    u*u*shoulder.Y+2*u*t*elbow.Y+t*t*grip.Y};
+            const float tx=u*(elbow.X-shoulder.X)+t*(grip.X-elbow.X);
+            const float ty=u*(elbow.Y-shoulder.Y)+t*(grip.Y-elbow.Y);
+            const float norm=std::max(.01f,std::hypot(tx,ty));
+            tangent={tx/norm,ty/norm};
+        }
         const float beyond=x-std::clamp(x,0.f,character::armSpan);
         const PointF surface{center.X-tangent.Y*y,center.Y+tangent.X*y};
         return surface+PointF(tangent.X*beyond,tangent.Y*beyond);
@@ -404,7 +470,10 @@ inline void paw(Graphics& g, PointF grip, PointF shoulder, int side, const plugi
     const float span=distance+40.f;
     REAL stops[]={0,20.f/span,29.f/span,1};
     fill.SetInterpolationColors(colors,stops,4);
-    g.FillPath(&fill,&coat);
+    // The shoulder end fades out where it leaves the body; a hood that reaches it is painted
+    // over the arm afterwards, so the hem's own edge stays the one line the player reads
+    // there instead of a cut arm and a faded end showing through.
+    g.FillPath(&fill, &coat);
     auto paint=[&](const svg_asset::Asset* asset,bool wrist){
         if(!body.mesh){skinPaint(g,asset,pose,orange);return;}
         if(!asset)return;
@@ -415,6 +484,7 @@ inline void paw(Graphics& g, PointF grip, PointF shoulder, int side, const plugi
             svg_asset::Asset tinted{asset->name,&layer,1};skinPaint(g,&tinted,pose);
         }
     };
-    paint(outlineArt,false);paint(wristArt,true);
+    paint(outlineArt, false);
+    paint(wristArt, true);
 }
 }

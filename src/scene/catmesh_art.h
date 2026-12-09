@@ -5,6 +5,8 @@
 #include <climits>
 #include <cstring>
 #include <memory>
+#include <utility>
+#include <vector>
 namespace art {
 using MeshPaths = std::vector<std::unique_ptr<GraphicsPath>>;
 struct RadialGradientBrush {
@@ -45,6 +47,25 @@ inline bool simpleClip(Graphics &g, const catmesh::Model &m, const MeshPaths &pa
         return true;
     }
     return simpleClip(g, m, paths, c.left) && simpleClip(g, m, paths, c.right);
+}
+// Same rules as simpleClip, but folded into a region instead of the graphics clip, so a
+// caller can ask where a pass actually paints before anything is drawn.
+inline bool clipRegion(Region &r, const catmesh::Model &m, const MeshPaths &paths, int i) {
+    if (i < 0)
+        return true;
+    auto &c = m.clips[i];
+    if (c.op == 0)
+        return true;
+    if (c.op == 1)
+        return false;
+    if (c.op == 2) {
+        if (c.mask < 0 || !paths[c.mask])
+            return false;
+        Region mask(paths[c.mask].get());
+        r.Intersect(&mask);
+        return true;
+    }
+    return clipRegion(r, m, paths, c.left) && clipRegion(r, m, paths, c.right);
 }
 inline Color tinted(uint32_t source, uint32_t base, uint32_t tint, double alpha) {
     auto channel = [&](int n) {
@@ -106,12 +127,33 @@ class MeshDrawing {
     catmesh::Frame frame;
     MeshPaths paths;
     std::vector<RectF> boxes;
+    void paint(Graphics &g, int i) const {
+        auto &p = model.parts[i];
+        int c = frame.shapes[i].clip;
+        auto draw = [&] { paintMesh(g, *paths[i], p, frame.cell, boxes[i]); };
+        if (c < 0 || model.clips[c].simple) {
+            if (simpleClip(g, model, paths, c))
+                draw();
+        } else
+            compoundClip(g, model, paths, c, boxes[i], draw);
+    }
 
   public:
+    // `gaze` names shapes that carry the hat's own face, and `gazeShift` slides them before
+    // the outline is built, so the eyes move as geometry instead of riding a transform that
+    // a clip could take back. Everything else keeps the position the mesh stores.
     MeshDrawing(const catmesh::Model &m, catmesh::V angle, const catmesh::Motion &motion = {},
-                bool hideArms = false)
+                bool hideArms = false, const catmesh::Pose &pose = {},
+                const std::vector<int> &gaze = {}, catmesh::V gazeShift = {})
         : model(m), frame(catmesh::evaluate(m, angle, motion, hideArms)), paths(m.parts.size()),
           boxes(m.parts.size()) {
+        catmesh::applyPose(frame, pose);
+        auto gazes = [&](int part) {
+            for (int p : gaze)
+                if (p == part)
+                    return true;
+            return false;
+        };
         for (auto &shape : frame.shapes) {
             if (shape.lines.empty())
                 continue;
@@ -124,8 +166,13 @@ class MeshDrawing {
             for (size_t j = 0; j < shape.lines.size(); ++j) {
                 path.StartFigure();
                 std::vector<PointF> points;
+                const bool shift = gazes(i);
                 for (auto v : shape.lines[j]) {
                     float x = float(v.x), y = float(v.y);
+                    if (shift) {
+                        x += float(gazeShift.x);
+                        y += float(gazeShift.y);
+                    }
                     l = std::min(l, x);
                     t = std::min(t, y);
                     r = std::max(r, x);
@@ -139,20 +186,39 @@ class MeshDrawing {
             boxes[i] = {l, t, r - l, b - t};
         }
     }
+    // Top edge of one shape, already posed and in art coordinates. A hood hands the face
+    // opening's top down so the wearer's head can stop there and its ears stay hidden.
+    bool partTop(int part, float &top) const {
+        if (part < 0 || part >= int(boxes.size()) || !paths[part])
+            return false;
+        top = boxes[part].Y;
+        return true;
+    }
     void draw(Graphics &g, catmesh::Pass pass = catmesh::Pass::front, int begin = 0, int end = INT_MAX) const {
         for (int i : frame.order) {
             auto &p = model.parts[i];
             if (p.pass != pass || i < begin || i >= end)
                 continue;
             ScopedGraphicsState state(g);
-            int c = frame.shapes[i].clip;
-            auto draw = [&] { paintMesh(g, *paths[i], p, frame.cell, boxes[i]); };
-            if (c < 0 || model.clips[c].simple) {
-                if (simpleClip(g, model, paths, c))
-                    draw();
-            } else
-                compoundClip(g, model, paths, c, boxes[i], draw);
+            paint(g, i);
         }
+    }
+    // Paints one shape outside its usual pass. A hood's face opening can cut its outer layer
+    // away without cutting the lining behind it, and that lining lives in the back pass:
+    // drawn there it ends up under the wearer, so the opening would show skin instead of the
+    // inside of the hat. The front pass repeats it just before the layer it belongs to.
+    void drawPart(Graphics &g, int part) const {
+        if (part < 0 || part >= int(paths.size()) || !paths[part])
+            return;
+        ScopedGraphicsState state(g);
+        paint(g, part);
+    }
+    // One front pass, with the backing under it. Every caller that paints a hat's near layer
+    // goes through here so no hat ends up with a hole showing what the wearer is wearing.
+    void drawFront(Graphics &g, int backing) const {
+        if (backing >= 0)
+            drawPart(g, backing);
+        draw(g, catmesh::Pass::front);
     }
 };
 } // namespace art

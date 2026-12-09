@@ -424,6 +424,33 @@ struct Assets {
             }
         } else if (e.kind == Kind::hat) {
             require(j.text("slot", "hat") == "hat", "unknown hat slot");
+            // A hood that covers the ears names the shape of its own face opening; the
+            // wearer's head stops at that shape's top edge, so nothing pokes out above it.
+            if (j.has("earMask")) {
+                auto name = j.at("earMask").str();
+                require(bool(e.mesh), "earMask needs a catmesh hat");
+                e.earMask = -1;
+                for (size_t i = 0; i < e.mesh->names.size() && e.earMask < 0; ++i)
+                    if (e.mesh->names[i] == name)
+                        e.earMask = int(i);
+                require(e.earMask >= 0, "unknown earMask " + name);
+            }
+            // Hats that paint a face name the shapes making up its gaze, and the lining the
+            // front pass has to repeat behind its own opening. Both are resolved by shape id
+            // so the mesh stays free to renumber, and both are optional.
+            auto shape = [&](const std::string &name, const char *what) {
+                require(bool(e.mesh), std::string(what) + " needs a catmesh hat");
+                for (size_t i = 0; i < e.mesh->names.size(); ++i)
+                    if (e.mesh->names[i] == name)
+                        return int(i);
+                throw std::runtime_error("unknown " + std::string(what) + " " + name);
+            };
+            if (j.has("gaze")) {
+                for (const auto &name : j.at("gaze").list())
+                    e.gazeParts.push_back(shape(name.str(), "gaze"));
+            }
+            if (j.has("frontBacking"))
+                e.frontBacking = shape(j.at("frontBacking").str(), "frontBacking");
             if (!e.mesh) {
                 require(mode == "svg-pair", "expected svg-pair");
                 if (j.has("front"))
@@ -468,9 +495,10 @@ struct Assets {
                     require(slug(t.str()), "bad tag");
                     e.tags.insert(t.str());
                 }
-            e.region = choice<int>(
-                j.text("tasteRegion", "custom"),
-                {{"custom", -1}, {"neighborhood", 0}, {"spice", 1}, {"coast", 2}, {"yangtze", 3}, {"north", 4}});
+            require(!j.has("tasteRegion"), "tasteRegion was replaced by tasteStall");
+            e.seasonGroup = choice<int>(
+                j.text("tasteStall", "custom"),
+                {{"custom", -1}, {"stirfry-rice", 0}, {"stirfry-noodle", 1}, {"griddle", 2}, {"grill", 3}, {"soup", 4}});
             if(j.has("trayScale"))e.trayScale=float(catmesh::bounded(j.at("trayScale"),.5,1.4));
             if(j.has("trayOrder"))e.trayOrder=int(j.at("trayOrder").integer(0,100000));
             if(j.has("mark"))e.mark=rgbValue(j.at("mark"));
@@ -478,7 +506,8 @@ struct Assets {
             e.fine = e.tags.count("garlic") || e.tags.count("fine");
             e.egg = e.tags.count("egg");
             e.vegetable = e.tags.count("vegetable");
-            e.meat = e.tags.count("meat") || e.tags.count("seafood");
+            e.seafood = e.tags.count("seafood");
+            e.meat = e.tags.count("meat") || e.seafood;
             e.scallion = e.tags.count("scallion");
             e.group = e.egg || e.vegetable ? 0 : e.meat ? 1 : 2;
         } else if (e.kind == Kind::staple) {
@@ -489,6 +518,19 @@ struct Assets {
             e.nonRice = j.boolean("countsAsNonRiceBase", true);
             if (j.has("stride"))
                 e.stride = int(j.at("stride").integer(1, 100));
+            e.stapleKind = choice<int>(j.text("stapleKind", "staple"),
+                                       {{"staple", 0}, {"wrapper", 1}, {"side", 2}});
+            if (e.stapleKind == 1)
+                e.wrapperType = choice<int>(j.text("wrapperType"),
+                                            {{"wonton", 1}, {"dumpling", 2}});
+            else
+                require(!j.has("wrapperType"), "wrapperType needs stapleKind wrapper");
+            if (e.stapleKind == 2)
+                e.stapleStall = choice<int>(j.text("tasteStall"), {{"griddle", 2}, {"grill", 3}});
+            else
+                require(!j.has("tasteStall"), "tasteStall on a staple needs stapleKind side");
+            // Only rice and noodles own the 208-grain bed; skins and side mains keep their own shape.
+            require(e.stapleKind == 0 || !e.grain, "grain flag is reserved for rice and noodle staples");
             if (e.base != Base::rigid) {
                 require(bool(e.art.svg), "flexible noodles require an SVG profile");
                 e.noodles = std::make_shared<NoodleProfile>(noodleProfile(*e.art.svg, e.base == Base::ribbon));
@@ -661,7 +703,7 @@ Pack validate(const Files &files, PackInfo &info, const std::vector<std::string>
                 e.price = int(j.at("price").integer(0, 1000000));
             if (j.has("giftRegion")) {
                 require(info.author.key == officialAuthor && id == "core", "reserved regional reward");
-                e.giftRegion = int(j.at("giftRegion").integer(0, 4));
+                e.giftRegion = int(j.at("giftRegion").integer(0, 3));
             }
             e.free = !e.price && e.giftRegion < 0;
             try {

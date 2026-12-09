@@ -57,6 +57,7 @@ bool Game::advance(Action action, int completedHeavyMs) {
     if (caught) {
         if (tosses < INT_MAX) ++tosses;
         stir(30);
+        wrapStep();
     }
 
     const int needed = requiredTosses();
@@ -74,35 +75,101 @@ bool Game::advance(Action action, int completedHeavyMs) {
 }
 
 void Game::serve(Action action, int heavyDurationMs) {
-    lastSlot = taste::choose(portions, potStaples, action == Action::heavyToss, focusedRegion, regionServings, preferredSlot);
-    lastPortions = portions;
-    lastStaples = potStaples;
-    discovery = regionServings[lastSlot] == 0;
+    // Skins never enter the heavy-wok state, so a wrapper pot settles without its subsidy.
+    const bool heavy = action == Action::heavyToss && !heavyExempt();
+    const bool soup = soupOpen();
+    // A dish preference names the cooking method; without one the soup-pot chance decides.
+    const bool draw = preferredSlot >= 0
+                          ? taste::stallOf(preferredSlot) == 1
+                          : std::uniform_int_distribution<int>(0, 99)(random) < soupChance;
+    const int slot = taste::choose(portions, potStaples, heavy, focusedStall, dishServings, preferredSlot,
+                                   soup, draw);
+    const bool boiled = taste::stallOf(slot) == 1;
+    const bool first = dishServings[slot] == 0;
+    lastServeBoiled = boiled;
 
-    auto& reward = lastReward;
-    reward = {};
-    reward.base = taste::base(lastSlot);
-    reward.region = lastSlot / taste::slots;
-    reward.slot = lastSlot % taste::slots;
+    ServingReward reward;
+    reward.base = taste::base(slot);
+    reward.stall = taste::stallOf(slot);
+    reward.slot = taste::slotOf(slot);
     const auto fee = addOnFee(portions);
     reward.extras = fee.total();
     reward.amountTier = fee.tier;
-    reward.tier = std::min(heavyRewardTier(heavyDurationMs), panTier());
+    reward.tier = heavy ? std::min(heavyRewardTier(heavyDurationMs), panTier()) : 0;
     reward.heavy = heavyRewardCoins[reward.tier];
     reward.aroma = std::exchange(aromaBank, 0);
-    if (discovery) {
-        reward.bonus = taste::bonus(lastSlot);
-        regionFirst[lastSlot] = portions;
-        regionStaples[lastSlot] = potStaples;
+    if (first)
+        reward.bonus = taste::bonus(slot);
+
+    // A boiled dish is only judged here. Its coins, cookbook record and serving box wait for
+    // the pot to finish, so the player sees the dish cook before it is paid for. The snapshot
+    // is kept apart from `last*` because a second dish served meanwhile must not overwrite it.
+    if (boiled) {
+        soupPending = true;
+        soupSlot = slot;
+        soupPortions = portions;
+        soupStaples = potStaples;
+        soupWrapped = wrapped;
+        soupWrapSize = wrapSize;
+        soupBlend = blend;
+        soupReward = reward;
+        soupDiscovery = first;
+        soupRemaining = soupSeconds;
+    } else {
+        lastSlot = slot;
+        lastPortions = portions;
+        lastStaples = potStaples;
+        lastWrapped = wrapped;
+        lastWrapSize = wrapSize;
+        lastBlend = blend;
+        lastBoiled = false;
+        discovery = first;
+        lastReward = reward;
+        settle(slot, portions, potStaples, lastReward, first);
     }
-    if (regionServings[lastSlot] < INT_MAX) ++regionServings[lastSlot];
-    if (discovery && regionDone(reward.region) == taste::slots) reward.completedRegions = 1u << reward.region;
 
     tosses = 0;
     setHeavyProgress(0, 0, false);
     portions = {};
     blend = 0;
+    wrapped = 0;
+    wrapSpent = 0;
+    wrapSize.fill(0);
     potStaples = nextStaples();
+    dirty = true;
+}
+
+// What the pot owed the player once it finished boiling: the cookbook record, the first-time
+// bonus and the coins. Everything it needs was frozen when the dish was judged.
+void Game::settle(int slot, const PortionBag &amounts, const Staples &staples, ServingReward &reward,
+                  bool first) {
+    if (first) {
+        dishFirst[slot] = amounts;
+        dishStaples[slot] = staples;
+    }
+    if (dishServings[slot] < INT_MAX) ++dishServings[slot];
+    if (first && stallDone(reward.stall) == taste::stallGoal[reward.stall])
+        reward.completedStalls = 1u << reward.stall;
     const auto amount = reward.total();
     coins = std::min(coins, std::numeric_limits<std::int64_t>::max() - amount) + amount;
+}
+
+// The pot finished boiling, so the dish it was given becomes the served dish and is paid for.
+// Clearing `soupPending` in the same step as the payout keeps a reload from paying twice.
+void Game::settleSoup() {
+    if (!soupPending)
+        return;
+    lastSlot = soupSlot;
+    lastPortions = soupPortions;
+    lastStaples = soupStaples;
+    lastWrapped = soupWrapped;
+    lastWrapSize = soupWrapSize;
+    lastBlend = soupBlend;
+    lastBoiled = true;
+    discovery = soupDiscovery;
+    lastReward = soupReward;
+    settle(soupSlot, soupPortions, soupStaples, lastReward, soupDiscovery);
+    soupPending = false;
+    soupSlot = -1;
+    dirty = true;
 }

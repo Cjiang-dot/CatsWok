@@ -38,8 +38,8 @@ int main(){
             App app(instance,file);app.kitchenScale=2.5f;
             app.session.game.coins=77;app.session.game.progress=67;app.session.game.tosses=2;app.session.game.portions[fixture::food("egg")]=84;
             fixture::allStaples(app.session.game);
-            app.session.game.regionServings[21]=3;app.session.game.regionFirst[21][fixture::food("egg")]=2;
-            app.session.game.claimedRegionRewards=1;
+            app.session.game.dishServings[21]=3;app.session.game.dishFirst[21][fixture::food("egg")]=2;
+            app.session.game.claimedStallRewards=1;
             fixture::showAll(app.session.game);
 
             app.session.game.heavyQualified=true;app.session.game.heavyWorked=1200;app.session.game.heavyTarget=5000;
@@ -57,17 +57,17 @@ int main(){
             app.onKey();require(app.session.game.portions==portions && app.session.game.progress==67,"Keyboard input in GM adds cooking ingredients");
             SendMessageW(GetDlgItem(gm,toolsCoinsId),BM_CLICK,0,0);
             Game added(file);
-            require(app.session.game.coins==1077 && added.coins==1077 && added.portions==portions && added.inventory.ownedIds==owned && added.progress==67 && added.regionServings[21]==3 && added.heavyWorked==1200,"GM add button fails to persist exactly 1000 or changes other progress");
+            require(app.session.game.coins==1077 && added.coins==1077 && added.portions==portions && added.inventory.ownedIds==owned && added.progress==67 && added.dishServings[21]==3 && added.heavyWorked==1200,"GM add button fails to persist exactly 1000 or changes other progress");
             wchar_t label[96]{};GetWindowTextW(GetDlgItem(gm,toolsDescriptionId),label,96);
             require(std::wstring(label).find(L"1077")!=std::wstring::npos,"GM balance label does not refresh");
             SendMessageW(GetDlgItem(gm,toolsRestartId),BM_CLICK,0,0);
-            require(testDialogs==1 && app.session.game.coins==1077 && app.session.game.regionServings[21]==3,"Cancelling restart changes the save");
+            require(testDialogs==1 && app.session.game.coins==1077 && app.session.game.dishServings[21]==3,"Cancelling restart changes the save");
             testConfirmation=IDYES;
             SendMessageW(GetDlgItem(gm,toolsRestartId),BM_CLICK,0,0);
             Game reset(file);
             require(reset.coins==0 && fixture::starter(reset) && reset.selectedStaples==Staples(fixture::base("rice")),"Restart does not restore initial money, equipment and staple ownership");
-            require(reset.portions==PortionBag{} && reset.progress==0 && reset.tosses==0 && reset.claimedRegionRewards==0 && reset.regionFirst[21]==PortionBag{},"Restart keeps old cooking progress or rewards");
-            require(std::all_of(reset.regionServings.begin(),reset.regionServings.end(),[](int n){return n==0;}) && reset.heavyWorked==0 && reset.heavyTarget==0 && !reset.heavyQualified && !app.session.motion.isHeavy() && app.session.motion.toppings.count==0,"Restart keeps old album or heavy-pot state");
+            require(reset.portions==PortionBag{} && reset.progress==0 && reset.tosses==0 && reset.claimedStallRewards==0 && reset.dishFirst[21]==PortionBag{},"Restart keeps old cooking progress or rewards");
+            require(std::all_of(reset.dishServings.begin(),reset.dishServings.end(),[](int n){return n==0;}) && reset.heavyWorked==0 && reset.heavyTarget==0 && !reset.heavyQualified && !app.session.motion.isHeavy() && app.session.motion.toppings.count==0,"Restart keeps old album or heavy-pot state");
             require(reset.scale==100 && !reset.paused && app.controls.kitchen.scroll==0,"Restart does not use current new-game defaults");
             app.session.game.coins=std::numeric_limits<std::int64_t>::max()-500;
             require((app.controls.tool(kitchen::ToolAction::addCoins, seconds(), []{return false;})==kitchen::ToolResult::applied) && app.session.game.coins==std::numeric_limits<std::int64_t>::max(),"GM addition overflows the balance");

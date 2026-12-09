@@ -12,7 +12,7 @@ int main(){
     if(steel->count!=7 || layers[0].width!=7 || layers[0].stroke!=0x181719 ||
        layers[4].fill!=0xC8D2D0 || layers[4].commands[1].op!=Op::cubic ||
        layers[4].commands[layers[4].count-1].op!=Op::close || layers[6].width!=2)return 1;
-    if(r.of(plugins::Kind::ingredient).size()!=33 || !r.baseRig || !art("core:hat/recovery-cone") ||
+    if(r.of(plugins::Kind::ingredient).size()!=39 || !r.baseRig || !art("core:hat/recovery-cone") ||
        !art("core:prop/foam-box") || !art("core:staple/wide-noodle") || !art("core:prop/receipt-sparkle"))return 2;
     auto sample=[](const std::string& children){
         return "<svg xmlns='http://www.w3.org/2000/svg' viewBox='-2 -2 8 8'>"+children+"</svg>";

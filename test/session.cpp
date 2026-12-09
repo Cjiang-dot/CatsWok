@@ -34,7 +34,7 @@ int main(int argc, char** argv) {
     }
     check(servings == 1 && session.game.coins > 0 && session.game.lastSlot >= 0, "serve exactly once on landing");
     Session restored(file);
-    check(restored.game.coins == session.game.coins && restored.game.regionServings[session.game.lastSlot] == 1, "restore payout and album");
+    check(restored.game.coins == session.game.coins && restored.game.dishServings[session.game.lastSlot] == 1, "restore payout and album");
     restored.game.paused = true;
     const auto portions = restored.game.portions;
     restored.season(now);

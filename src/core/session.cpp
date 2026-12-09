@@ -19,7 +19,9 @@ void Session::syncEquipment() {
     const int pan = game.panTier();
     const int spatula = game.spatulaTier();
     motion.heavyThresholdScale = pan == 1 ? .68f : (pan == 2 ? 1.f : 1.20f);
-    motion.heavyCapacity = pan < 3 ? game.capacity() : 0;
+    motion.heavyTier = pan;
+    // Skins never accumulate heavy-wok progress, so a wrapper pot stays an ordinary toss pot.
+    motion.heavyCapacity = pan < 3 && !game.heavyExempt() ? game.capacity() : 0;
     motion.heavyEfficiency = spatula == 1 ? 1.f : (spatula == 2 ? 1.15f : 1.30f);
     motion.controls(game.controls.usesMouse(), game.controls.usesKeyboard(),
                     game.controls.gesture == MouseGesture::slowFast);
@@ -56,6 +58,12 @@ bool Session::step(double now, const FrameInput& input) {
     bool served = false;
     if (!game.paused) {
         syncEquipment();
+        // The pot finishing is what pays for a boiled dish, so it counts as a serving too.
+        if (game.tickSoup(elapsed)) {
+            motion.boxedToppings = motion.soupToppings;
+            motion.lastBox = now;
+            served = true;
+        }
         motion.cat.idleSides = 0;
         for (int id = 0; id < ingredientCount(); ++id) {
             if (game.displayed(id)) motion.cat.idleSides |= isSeasoning(id) ? 1u : 2u;
@@ -68,13 +76,30 @@ bool Session::step(double now, const FrameInput& input) {
         if (motion.tossSerial != beforeToss) awardAroma();
 
         const int steps = std::max(1, int(std::ceil(dt * 240.f)));
+        int folded = game.wrapped;
         for (int i = 0; i < steps; ++i) {
             if (!motion.step(dt / steps)) continue;
             const auto action = motion.completedHeavy ? Game::Action::heavyToss : Game::Action::toss;
             const int duration = int(std::lround(motion.heavyTarget * 1000));
-            if (game.advance(action, duration)) {
-                motion.lastBox = now;
+            const bool servedNow = game.advance(action, duration);
+            // A skin that just ate its share swells into a dumpling: that is a shape change,
+            // so it springs the way the served box does.
+            while (folded < game.wrapped && folded < kitchen::Motion::foldedSlots)
+                motion.foldedAt[folded++] = now;
+            if (servedNow) {
+                if (game.servedBoiled()) {
+                    // Only judged: the pot takes the heap and the serving box stays empty
+                    // until the boil finishes.
+                    motion.soupToppings = motion.toppings;
+                    motion.lastBox = -100;
+                    motion.potLandedAt = now;
+                } else {
+                    motion.lastBox = now;
+                }
                 motion.finishPot();
+                // The next pot's main ingredient drops into the empty wok and settles.
+                motion.stapleAt = now;
+                folded = 0;
                 served = true;
             }
         }

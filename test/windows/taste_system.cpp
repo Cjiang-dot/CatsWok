@@ -19,72 +19,142 @@ int main(){
         const auto root=std::filesystem::temp_directory_path()/(L"CatKitchen-taste-test-"+std::to_wstring(GetCurrentProcessId()));
         std::filesystem::create_directories(root);
         Game defaults(root/L"defaults");require(fixture::starter(defaults),"Default inventory");
-        std::array<int,35> empty{};PortionBag p{};p[fixture::food("chilli")]=24;p[fixture::food("scallion")]=1;p[fixture::food("egg")]=1;p[fixture::food("ham")]=1;
+        const int rice=fixture::base("rice"),noodles=fixture::base("instant-noodles");
+        const int wonton=fixture::base("wonton-wrapper"),dumpling=fixture::base("dumpling-wrapper");
+        const int tofu=fixture::base("tofu"),skewer=fixture::base("meat-skewer");
+        std::array<int,taste::count> empty{};
+
+        // The stir-fry stall collects the rarest missing satisfied slot first.
+        PortionBag p{};p[fixture::food("garlic")]=24;p[fixture::food("lard")]=1;p[fixture::food("egg")]=1;p[fixture::food("greens")]=1;p[fixture::food("ham")]=1;p[fixture::food("shrimp")]=1;
         auto records=empty;
-        for(int wanted:{13,12,11,10,9,8,7}){const int id=taste::choose(p,Staples(fixture::base("instant-noodles")),false,1,records);require(id==wanted,"Focused region does not collect rarest missing satisfied slot first");++records[id];}
-        require(taste::choose(p,Staples(fixture::base("instant-noodles")),false,1,records)==13,"Completed page does not return to highest matching slot");
-        for(int r=1;r<5;++r){PortionBag single{};for(int k=0;k<ingredientCount();++k)if(taste::regionFor(k)==r){single[k]=24;break;}
-            require(taste::choose(single,Staples(fixture::base("rice")),false,-1,empty)/7==r,"A flavor-only pot escaped its region");
-            require(taste::matches(r,single,Staples(fixture::base("rice")),false)&64,"Starter pan capacity cannot satisfy concentrated graduation");
+        for(int wanted:{13,12,11,10,9,8,7}){const int id=taste::choose(p,Staples(noodles),false,0,records);require(id==wanted,"Focused stir-fry stall does not collect the rarest missing slot first");++records[id];}
+        require(taste::choose(p,Staples(noodles),false,0,records)==13,"A completed half does not return to its highest matching slot");
+
+        // Rice and noodle halves use their own seasoning groups.
+        PortionBag garlic{};garlic[fixture::food("garlic")]=14;
+        require(taste::matches(0,garlic,Staples(noodles),false)&(1u<<8),"Garlic does not count for the noodle half");
+        require(!(taste::matches(0,garlic,Staples(rice),false)&(1u<<1)),"Garlic incorrectly counts for the rice half");
+        PortionBag scallion{};scallion[fixture::food("scallion")]=14;
+        require(taste::matches(0,scallion,Staples(rice),false)&(1u<<1),"Scallion does not count for the rice half");
+
+        // The vegetable whitelist ignores the plugin tag for cilantro, pickles and scallion.
+        PortionBag veg{};veg[fixture::food("greens")]=1;
+        require(taste::matches(0,veg,Staples(rice),false)&(1u<<3),"A whitelisted vegetable fills the vegetable slot");
+        for(const char* excluded:{"scallion","cilantro","pickled-beans","preserved-mustard"}){
+            PortionBag none{};none[fixture::food(excluded)]=1;
+            require(!(taste::matches(0,none,Staples(rice),false)&(1u<<3)),"An excluded topping fills the vegetable slot");
         }
-        p={};p[fixture::food("egg")]=1;require(taste::choose(p,Staples(fixture::base("rice")),false,3,empty)==2,"Focus selects a region absent from actual pot");
-        p[fixture::food("chilli")]=1;p[fixture::food("soy")]=1;require(taste::choose(p,Staples(fixture::base("rice")),false,-1,empty)/7==1,"Equal flavor amounts do not break ties by region ID");
-        records=empty;for(int i=7;i<14;++i)records[i]=1;require(taste::choose(p,Staples(fixture::base("rice")),false,-1,records)/7==2,"New slots in another eligible region do not take priority");
-        p={};p[fixture::food("chilli")]=1;p[fixture::food("scallion")]=1;require(taste::matches(1,p,Staples(fixture::base("rice")),false)&8,"Scallion is not a flavor-region vegetable");
-        require(!(taste::matches(0,p,Staples(fixture::base("rice")),false)&8),"Scallion incorrectly fills starter vegetable slot");
-        p={};p[fixture::food("chilli")]=14;p[fixture::food("egg")]=86;require(taste::choose(p,Staples(fixture::base("rice")),false,0,empty)/7==0,"Starter fallback below 15 percent is unavailable");
-        p[fixture::food("chilli")]=15;p[fixture::food("egg")]=85;require(taste::choose(p,Staples(fixture::base("rice")),false,0,empty)/7==1,"15 percent boundary incorrectly admits starter region");
+
+        // The soup pot gate decides which stall takes a rice or noodle pot.
+        PortionBag soup{};soup[fixture::food("vinegar")]=1;
+        require(taste::matches(1,soup,Staples(rice),false,false)==0,"A closed soup pot still admits the hot soup stall");
+        require(taste::matches(1,soup,Staples(rice),false,true)!=0,"An open soup pot refuses the hot soup stall");
+        require(taste::choose(soup,Staples(rice),false,-1,empty,-1,false,false)==0,"A closed soup pot still draws a soup dish");
+        require(taste::choose(soup,Staples(rice),false,-1,empty,-1,true,true)>=taste::dishAt(1,0),"An open soup pot ignores the draw");
+
+        // Wrapper skins: wonton only boils, dumpling skin boils or pan-fries.
+        require(taste::matches(1,soup,Staples(wonton),false,true)&(1u<<5),"A wonton skin does not own the wonton slot");
+        require(taste::matches(1,soup,Staples(dumpling),false,true)&(1u<<6),"A dumpling skin does not own the boiled dumpling slot");
+        require(taste::matches(0,soup,Staples(dumpling),false)&(1u<<14),"A dumpling skin does not own the pan-fried slot");
+        require(taste::matches(0,soup,Staples(wonton),false)==0,"A wonton skin escaped into the stir-fry stall");
+        require(taste::choose(soup,Staples(dumpling),false,-1,empty,-1,false,false)==taste::dishAt(0,14),"A busy soup pot does not pan-fry the dumpling skin");
+        // Skins never reach the signature slot through the heavy path.
+        PortionBag heavy{};heavy[fixture::food("vinegar")]=15;
+        require(!(taste::matches(1,heavy,Staples(wonton),true,true)&(1u<<7)),"A skin reached the signature slot through a heavy wok");
+        PortionBag rich{};rich[fixture::food("vinegar")]=24;rich[fixture::food("spice13")]=1;
+        require(taste::matches(1,rich,Staples(wonton),false,true)&(1u<<7),"A skin cannot reach the signature slot through seasoning");
+
+        // Non-staple mains only enter their own stall.
+        require(taste::matches(2,soup,Staples(tofu),false)!=0,"Tofu cannot enter the griddle stall");
+        require(taste::matches(3,soup,Staples(tofu),false)==0,"Tofu escaped into the grill stall");
+        require(taste::matches(3,soup,Staples(skewer),false)!=0,"A meat skewer cannot enter the grill stall");
+        PortionBag cube{};cube[fixture::food("beef-cube")]=1;
+        require(taste::matches(2,cube,Staples(tofu),false)&(1u<<5),"Cubed beef does not fill the griddle theme slot");
+        PortionBag sliced{};sliced[fixture::food("beef")]=1;
+        require(!(taste::matches(2,sliced,Staples(tofu),false)&(1u<<5)),"Sliced beef filled the cubed-beef slot");
+        PortionBag squid{};squid[fixture::food("squid")]=1;
+        require(taste::matches(2,squid,Staples(tofu),false)&(1u<<4),"Squid does not count as seafood");
+
+        // A dish preference names the cooking method for a dumpling skin.
+        require(taste::choose(soup,Staples(dumpling),false,-1,empty,taste::dishAt(0,14),true,true)==taste::dishAt(0,14),"A pan-fried preference is ignored");
+        require(taste::choose(soup,Staples(dumpling),false,-1,empty,taste::dishAt(1,6),true,true)==taste::dishAt(1,6),"A boiled preference is ignored");
+
+        // Legacy 35-slot saves map slot by slot; the northern page is dropped.
+        require(taste::legacySlot[0]==0 && taste::legacySlot[6]==6 && taste::legacySlot[21]==7 && taste::legacySlot[13]==36 &&
+                taste::legacySlot[14]==23 && taste::legacySlot[28]==-1,"The legacy slot map changed");
 
         Game game(root/L"new.txt");game.random.seed(91);game.coins=500;
-        require(game.capacity()==48 && game.requiredTosses()==3 && game.spatulaTier()==1,"Fresh equipment tiers or toss count changed");
-        PortionBag mound{};mound[fixture::food("egg")]=48;kitchen::Motion starter;starter.heavyThresholdScale=.68f;starter.heavyCapacity=48;starter.restorePot(mound);
+        require(game.capacity()==108 && game.requiredTosses()==3 && game.spatulaTier()==1,"Fresh equipment tiers or toss count changed");
+        PortionBag mound{};mound[fixture::food("egg")]=108;kitchen::Motion starter;starter.heavyThresholdScale=.68f;starter.heavyTier=1;starter.heavyCapacity=108;starter.restorePot(mound);
         require(starter.isHeavy(),"A full starter pan never reaches its lower heavy trigger");
-        mound[fixture::food("egg")]=108;kitchen::Motion second;second.heavyCapacity=108;second.restorePot(mound);
+        mound[fixture::food("egg")]=216;kitchen::Motion second;second.heavyTier=2;second.heavyCapacity=216;second.restorePot(mound);
         require(second.isHeavy() && second.heavySeconds()>=3.f && second.heavySeconds()<4.5f,"Tier 2 full pan cannot produce its second heavy tier");
         kitchen::Motion standard,efficient;standard.restorePot(mound,0,0,5000,true);efficient.restorePot(mound,0,0,5000,true);efficient.heavyEfficiency=1.30f;
         for(int i=0;i<60;++i){standard.now=efficient.now=(i+1)*.016;const kitchen::Vec delta{i%2?8.f:-8.f,0};standard.pointer(delta,.016f);efficient.pointer(delta,.016f);}
         require(standard.heavyWorked>0 && std::abs(efficient.heavyWorked/standard.heavyWorked-1.30f)<.01f && efficient.heavyTarget==standard.heavyTarget,"Spatula efficiency changes heavy tier duration instead of charging speed");
-        for(int i=0;i<200;++i){game.season();game.advance(Game::Action::key);}
-        require(taste::total(game.portions)==48 && game.progress==100 && game.coins==500 && game.full(),"Full pan adds invisible portions or auto-serves from typing");
-        require(game.requiredTosses()==4 && cook(game),"Full starter pan cannot serve with ordinary tosses");
+        for(int i=0;i<400;++i){game.season();game.advance(Game::Action::key);}
+        require(taste::total(game.portions)==108 && game.progress==100 && game.coins==500 && game.full(),"Full pan adds invisible portions or auto-serves from typing");
+        require(game.requiredTosses()==5 && cook(game),"Full starter pan cannot serve with ordinary tosses");
         require(game.lastReward.total()==game.lastReward.base+game.lastReward.extras+game.lastReward.bonus+game.lastReward.heavy+game.lastReward.aroma,"Receipt sum differs from actual reward");
-        require(game.select(fixture::handle("core:wok/cream")) && game.panTier()==2 && game.capacity()==108,"Purchased cream pan does not activate tier 2");
+        require(game.select(fixture::handle("core:wok/cream")) && game.panTier()==2 && game.capacity()==216,"Purchased cream pan does not activate tier 2");
         game.inventory.reset(plugins::Kind::wok);require(game.panTier()==2,"Unequipping pan removes owned performance");
-        game.regionServings.fill(1);
-        require(game.claimRegion(2) && game.panTier()==3 && game.capacity()==INT_MAX && !game.claimRegion(2),"Region gift claim is repeatable or tier 3 capacity is absent");
-        require(game.claimRegion(4) && game.spatulaTier()==3,"Wide spatula reward does not enable tier 3");
+        game.dishServings.fill(1);
+        require(game.claimStall(2) && game.panTier()==3 && game.capacity()==INT_MAX && !game.claimStall(2),"Stall gift claim is repeatable or tier 3 capacity is absent");
+        require(game.claimStall(1) && game.spatulaTier()==3,"Wide spatula reward does not enable tier 3");
         game.inventory.reset(plugins::Kind::spatula);require(game.spatulaTier()==3,"Spatula performance follows appearance instead of ownership");
-        game.focusedRegion=1;game.select(game.foodHandle(fixture::food("chilli")));game.select(game.foodHandle(fixture::food("egg")));game.regionServings.fill(0);game.regionFirst={};game.regionStaples={};
-        require(game.ingredientWeight(fixture::food("chilli"))==4 && game.ingredientWeight(fixture::food("egg"))==3 && game.ingredientWeight(fixture::food("beef"))==0,"Focus weights escaped displayed food or use wrong bonuses");
+        game.focusedStall=1;game.select(game.foodHandle(fixture::food("vinegar")));game.select(game.foodHandle(fixture::food("egg")));game.dishServings.fill(0);game.dishFirst={};game.dishStaples={};
+        require(game.ingredientWeight(fixture::food("vinegar"))==4 && game.ingredientWeight(fixture::food("egg"))==3 && game.ingredientWeight(fixture::food("beef"))==0,"Focus weights escaped displayed food or use wrong bonuses");
         int procs=0;for(int i=0;i<10000;++i)procs+=game.rollAroma()>0;
         require(procs>3200 && procs<3800 && game.aromaBank==procs*5,"Tier 3 crit rate or cumulative bonus is incorrect");
-        fixture::allStaples(game);game.selectedStaples.items={fixture::base("rice"),fixture::base("instant-noodles")};game.stapleMode=StapleMode::random;
-        int riceDrawn=0,noodlesDrawn=0;for(int i=0;i<5000;++i){auto mask=game.nextStaples();riceDrawn+=mask==Staples(fixture::base("rice"));noodlesDrawn+=mask==Staples(fixture::base("instant-noodles"));require(mask==Staples(fixture::base("rice")) || mask==Staples(fixture::base("instant-noodles")),"Focused staples escaped selected pool");}
+        fixture::allStaples(game);game.selectedStaples.items={rice,noodles};game.stapleMode=StapleMode::random;
+        int riceDrawn=0,noodlesDrawn=0;for(int i=0;i<5000;++i){auto mask=game.nextStaples();riceDrawn+=mask==Staples(rice);noodlesDrawn+=mask==Staples(noodles);require(mask==Staples(rice)||mask==Staples(noodles),"Focused staples escaped selected pool");}
         require(noodlesDrawn>riceDrawn*2,"Missing staple slot does not bias non-rice probability");
-        game.portions={};game.portions[fixture::food("chilli")]=24;game.potStaples=Staples(fixture::base("instant-noodles"));game.coins=0;
+        game.portions={};game.portions[fixture::food("chilli")]=24;game.potStaples=Staples(noodles);game.coins=0;
         require(game.advance(Game::Action::heavyToss,5000) && game.lastReward.heavy==25 && game.lastReward.aroma==procs*5 && game.coins==game.lastReward.total(),"Highest heavy tier or saved aroma is lost at settlement");
-        require(game.aromaBank==0 && game.lastReward.bonus==35,"Aroma not cleared or new-slot bonus wrong");
-        require(game.save(),"New region save failed");Game restored(game.file);
-        require(restored.regionServings==game.regionServings && restored.focusedRegion==1 && restored.inventory.ownedIds==game.inventory.ownedIds && restored.regionFirst==game.regionFirst,"Region snapshots, focus or reward equipment did not persist");
+        require(game.aromaBank==0 && game.lastReward.bonus==20,"Aroma not cleared or new-slot bonus wrong");
+        require(game.save(),"New stall save failed");Game restored(game.file);
+        require(restored.dishServings==game.dishServings && restored.focusedStall==1 && restored.inventory.ownedIds==game.inventory.ownedIds && restored.dishFirst==game.dishFirst,"Stall snapshots, focus or reward equipment did not persist");
         for(int tier=1;tier<=3;++tier){Game lower(root/(L"lower"+std::to_wstring(tier)));if(tier>=2)fixture::grant(lower,"core:wok/cream");if(tier==3)fixture::grant(lower,"core:wok/aged");
-            lower.portions[fixture::food("chilli")]=24;require(lower.advance(Game::Action::heavyToss,5000) && lower.lastReward.tier==tier && lower.lastReward.heavy==heavyRewardCoins[tier],"Heavy reward bypasses unlocked pan tier");
-        }
+            lower.portions[fixture::food("chilli")]=24;require(lower.advance(Game::Action::heavyToss,5000) && lower.lastReward.tier==tier && lower.lastReward.heavy==heavyRewardCoins[tier],"Heavy reward bypasses unlocked pan tier");}
         std::fill(p.begin(),p.end(),100);require(addOnFee(p).total()==30,"Addon fee exceeds cap");p={};p[fixture::food("scallion")]=1;p[fixture::food("salt")]=1;require(addOnFee(p).quality==0,"Free scallion counted as a paid 10-75 ingredient");
-        for(int r=0;r<5;++r)require(!Game(root/L"locked").select(game.registry->gifts[r]),"Locked regional costume can be bought for zero coins");
+        for(int s=0;s<taste::stallCount;++s)require(!Game(root/L"locked").select(game.registry->gifts[s]),"Locked stall costume can be bought for zero coins");
 
-        backkitchen::UI ui;game.kitchenTab=4;require(ui.maximum(game,650)==0,"Region wall scrolls vertically");
-        game.regionPage=0;ui.key(game,VK_LEFT,650);require(game.regionPage==4 && game.kitchenTab==4,"Region keyboard navigation changed main tab");
-        ui.flipRegion(game,1);require(game.regionPage==0,"Region pages do not wrap");
-        const float fit=ui.regionFit(480);game.focusedRegion=-1;game.regionPage=1;
-        ui.click(game,803*(1-fit)/2+70*fit,122*(1-fit)+250*fit,803,480);
-        require(game.focusedRegion==1,"Compact regional layout uses stale click coordinates");
+        // Soup pot: skins are only sold once it exists, and wonton skins wait while it boils.
+        {
+            Game pot(root/L"pot.txt");pot.coins=1000;
+            require(!pot.ownsSaucepan() && !pot.stapleForSale(wonton) && !pot.buyStaple(wonton),"A wrapper skin is sold without the soup pot");
+            require(pot.buySaucepan() && pot.ownsSaucepan() && pot.coins==1000-(*pot.registry)[pot.saucepanHandle()].price,"The soup pot cannot be bought");
+            require(pot.stapleForSale(wonton) && pot.buyStaple(wonton) && pot.ownsStaple(wonton),"A wrapper skin stays locked after buying the soup pot");
+            pot.selectedStaples.items={rice,wonton};
+            pot.soupRemaining=2.0;
+            require(!pot.stapleAdmitted(wonton) && pot.stapleAdmitted(rice),"A busy soup pot still admits wonton skins");
+            require(pot.nextStaples()==Staples(rice),"A busy soup pot lets a wonton skin into the wok");
+            pot.soupRemaining=0;
+            require(pot.stapleAdmitted(wonton),"An idle soup pot refuses wonton skins");
+        }
+        // A wrapper pot wraps skins on every toss and never enters the heavy wok.
+        {
+            Game wrap(root/L"wrap.txt");wrap.coins=1000;wrap.buySaucepan();wrap.buyStaple(dumpling);
+            wrap.potStaples=Staples(dumpling);wrap.soupChance=0;
+            for(int i=0;i<200;++i){wrap.season();wrap.advance(Game::Action::key);}
+            require(wrap.wrapperPot() && wrap.heavyExempt() && wrap.wrapped==0,"A full wrapper pot wrapped skins without a toss");
+            const long long before=taste::total(wrap.portions);
+            wrap.advance(Game::Action::toss);
+            require(wrap.wrapped>0 && wrap.wrapped<Game::wrapperCount && taste::total(wrap.portions)==before,"A toss did not wrap skins or changed the pot");
+            for(int i=0;i<6 && wrap.wrapped<Game::wrapperCount;++i)wrap.advance(Game::Action::toss);
+            require(wrap.wrapped<=Game::wrapperCount && wrap.wrapSpent<=before,"Wrapping overshot the pot or its skins");
+        }
+
+        backkitchen::UI ui;game.kitchenTab=4;
+        game.stallPage=0;ui.key(game,VK_LEFT,650);require(game.stallPage==3 && game.kitchenTab==4,"Stall keyboard navigation changed main tab");
+        ui.flipStall(game,1);require(game.stallPage==0,"Stall pages do not wrap");
         backkitchen::Raster raster;require(raster.resize(803,650),"UI raster allocation failed");backkitchen::PageCache cache;
-        for(int r=0;r<5;++r){game.regionPage=r;require(cache.draw(raster.dc,ui,game,803,650,1,0),"Region page rendering failed");}
-        auto builds=cache.builds;game.regionServings[0]++;require(cache.draw(raster.dc,ui,game,803,650,1,0) && cache.builds==builds+1,"Region cache ignores discovery changes");
-        Game guide(root/L"guide");guide.coins=0;ui.guideRegion(guide,1);require(guide.kitchenTab==1 && ui.focus>=0,"Buy guide does not navigate to seasoning");
-        fixture::grant(guide,"core:ingredient/chilli");guide.kitchenTab=4;ui.guideRegion(guide,1);require(guide.displayed(fixture::food("chilli")),"One-click regional placement fails");
+        for(int s=0;s<taste::stallCount;++s){game.stallPage=s;require(cache.draw(raster.dc,ui,game,803,650,1,0),"Stall page rendering failed");}
+        auto builds=cache.builds;game.dishServings[0]++;require(cache.draw(raster.dc,ui,game,803,650,1,0) && cache.builds==builds+1,"Stall cache ignores discovery changes");
+        Game guide(root/L"guide");guide.coins=0;ui.guideStall(guide,1);require(guide.kitchenTab==1 && ui.focus>=0,"Buy guide does not navigate to seasoning");
+        fixture::grant(guide,"core:ingredient/vinegar");guide.kitchenTab=4;ui.guideStall(guide,1);require(guide.displayed(fixture::food("vinegar")),"One-click stall placement fails");
         for(const auto& entry:std::filesystem::directory_iterator(root))std::filesystem::remove(entry.path());std::filesystem::remove(root);
-        std::puts("35-slot rules, missing-first selection, snapshots, pan capacity, permanent upgrades, crits, regional UI and reward totals passed.");
+        std::puts("37-slot stall rules, soup-pot gate, wrapper wrapping, legacy mapping, snapshots, pan capacity, permanent upgrades, crits, stall UI and reward totals passed.");
     }
     Gdiplus::GdiplusShutdown(token);
 }

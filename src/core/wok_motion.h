@@ -122,7 +122,7 @@ struct Motion {
             if(springOwners[i]!=slots[i]){springs[i]={};springOwners[i]=slots[i];}
             if(slots[i]==plugins::invalid)continue;
             auto& mesh=plugins::content()[slots[i]].mesh;
-            if(mesh)springs[i].step(mesh->bones,{cat.yaw.value,cat.pitch.value},dt,now,{acceleration.x,acceleration.y});
+            if(mesh)springs[i].step(mesh->bones,{cat.fastYaw.value,cat.fastPitch.value},dt,now,{acceleration.x,acceleration.y});
         }
     }
     CatPose cat;
@@ -131,11 +131,21 @@ struct Motion {
     float z=0,heavyWorked=0,heavyTarget=0;
     float heavyThresholdScale=1,heavyEfficiency=1;
     int heavyCapacity=0;
+    // Which pan tier the capacity belongs to. Judging by the capacity number broke once the
+    // starter pan stopped holding 48 portions, so the tier is carried explicitly.
+    int heavyTier=1;
     unsigned tossSerial=0;
     bool mouseTossEnabled=true;
     bool keyTossEnabled=false;
     bool slowFastGesture=true;
     double lastAroma=-100,lastFull=-100;
+    // When each skin was folded, and when the pot's main ingredient last landed. Both are
+    // shape changes, so both get the same squash-and-spring the served box uses.
+    static constexpr int foldedSlots = 10;
+    std::array<double,foldedSlots> foldedAt;
+    double stapleAt=-100;
+    // When the dish that just left the wok dropped into the soup pot.
+    double potLandedAt=-100;
     int aromaFlash=0;
     bool completedHeavy=false;
     float eyeLine=121;
@@ -144,7 +154,7 @@ struct Motion {
     std::array<FoodPiece,ToppingPile::capacity> pieces{};
     unsigned pours=0;
     PortionBag visible{};
-    ToppingPile toppings,boxedToppings;
+    ToppingPile toppings,boxedToppings,soupToppings;
     long long landedPieces=0,mixedPieces=0;
     int handTray[2]={0,0},scoopKind=0;
     std::vector<double> landedAt=std::vector<double>(ingredientCount(),-100);
@@ -152,6 +162,7 @@ struct Motion {
 
     Motion() : Motion(std::random_device{}()) {}
     explicit Motion(std::minstd_rand::result_type seed) : pileRandom(seed) {
+        foldedAt.fill(-100);
         for(unsigned i=0;i<grains.size();++i){
             auto& g=grains[i];
             float r=std::sqrt((i+.5f)/grains.size()),a=i*2.399963f;
@@ -215,9 +226,9 @@ struct Motion {
     float heavySeconds() const {
         const float geometric=(1+2*std::clamp((eyeLine-pileTop())/80.f,0.f,1.f))*5.f/3.f;
         if(!heavyCapacity)return geometric;
-        const float start=heavyCapacity==48?.68f:.85f;
+        const float start=heavyTier==1?.68f:.85f;
         const float fullness=std::clamp((float(landedPieces)/heavyCapacity-start)/(1-start),0.f,1.f);
-        return std::max(geometric,5.f/3.f+fullness*(heavyCapacity==48?1.13f:2.63f));
+        return std::max(geometric,5.f/3.f+fullness*(heavyTier==1?1.13f:2.63f));
     }
     bool isHeavy() const {return heavyPile;}
     bool heavyQualified() const {return heavyPile;}
@@ -258,6 +269,7 @@ struct Motion {
         visible={};bed.fill(0);
         for(auto& burst:rain){burst.forBox=true;burst.landed=true;}
         for(auto& t:landedAt)t=-100;
+        foldedAt.fill(-100);
         shapeRicePile({});
         for(auto& g:grains){g.phase=GrainPhase::resting;g.opacity=1;g.deposited=false;g.fresh=true;g.flatTower=false;placeAtRest(g);}
     }
@@ -467,7 +479,7 @@ private:
     }
     void updateHeavyPile(){
         const float threshold=240-(240-eyeLine)*heavyThresholdScale;
-        const bool loaded=heavyCapacity>0 && landedPieces>=heavyCapacity*(heavyCapacity==48?.68f:.85f);
+        const bool loaded=heavyCapacity>0 && landedPieces>=heavyCapacity*(heavyTier==1?.68f:.85f);
         if(!tossing && !heavyPile && (pileTop()<threshold || loaded)){heavyPile=true;anchorTower();}
     }
     void anchorTower(){

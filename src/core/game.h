@@ -1,7 +1,7 @@
 #pragma once
 #include "input_settings.h"
 #include "inventory.h"
-#include "regions.h"
+#include "stalls.h"
 #include <algorithm>
 #include <climits>
 #include <cstdint>
@@ -16,6 +16,11 @@ enum class ObsMode { off = 0, both = 1, only = 2 };
 
 struct Game {
     static constexpr int batchSize = 100, minimumTosses = 3;
+    // Every pot starts with ten skins when the main ingredient is a wrapper.
+    static constexpr int wrapperCount = 10;
+    static constexpr int soupPrice = 260;
+    // Seconds the soup pot needs per serving. Settlement already happened, so this is presentation.
+    static constexpr double soupSeconds = 3.0;
     enum class Action { key, toss, heavyToss };
     explicit Game(std::filesystem::path path, bool loadExisting = true);
     std::shared_ptr<const plugins::ContentRegistry> registry;
@@ -25,36 +30,35 @@ struct Game {
     plugins::Handle foodHandle(int i) const { return registry->of(plugins::Kind::ingredient).at(i); }
     int panTier() const { return inventory.wokTier; }
     int spatulaTier() const { return inventory.spatulaTier; }
-    int capacity() const { return panTier() == 1 ? 48 : (panTier() == 2 ? 108 : INT_MAX); }
+    int capacity() const { return panTier() == 1 ? 108 : (panTier() == 2 ? 216 : INT_MAX); }
     bool full() const { return taste::total(portions) >= capacity(); }
-    int regionDone(int r) const { return taste::completed(regionServings, r); }
-    bool regionDisplayed(int r) const {
-        if (r == 0)
-            return true;
+    int stallDone(int s) const { return taste::completed(dishServings, s); }
+    bool stallDisplayed(int s) const {
         for (int i = 0; i < ingredientCount(); ++i)
-            if (taste::regionFor(i) == r && displayed(i))
+            if (taste::seasoningStall(ingredient(i).seasonGroup) == s && displayed(i))
                 return true;
         return false;
     }
-    bool ownsRegionIngredient(int r) const {
+    bool ownsStallIngredient(int s) const {
         for (int i = 0; i < ingredientCount(); ++i)
-            if (taste::regionFor(i) == r && inventory.owned[foodHandle(i)])
+            if (taste::seasoningStall(ingredient(i).seasonGroup) == s && inventory.owned[foodHandle(i)])
                 return true;
         return false;
     }
-    bool claimRegion(int r) {
-        if (r < 0 || r >= 5 || regionDone(r) != 7 || (claimedRegionRewards & (1u << r)))
+    bool claimStall(int s) {
+        if (s < 0 || s >= taste::stallCount || stallDone(s) != taste::stallGoal[s] ||
+            (claimedStallRewards & (1u << s)))
             return false;
-        claimedRegionRewards |= 1u << r;
-        auto h = registry->gifts[r];
+        claimedStallRewards |= 1u << s;
+        auto h = registry->gifts[s];
         if (h != plugins::invalid)
             inventory.ownedIds.insert((*registry)[h].id);
         inventory.bind();
         dirty = true;
         return true;
     }
-    void focusRegion(int r) {
-        focusedRegion = focusedRegion == r ? -1 : r;
+    void focusStall(int s) {
+        focusedStall = focusedStall == s ? -1 : s;
         preferredSlot = -1;
         favorite = -1;
         remaining = 0;
@@ -65,10 +69,10 @@ struct Game {
             return;
         if (preferredSlot == id) {
             preferredSlot = -1;
-            focusedRegion = -1;
+            focusedStall = -1;
         } else {
             preferredSlot = id;
-            focusedRegion = id / 7;
+            focusedStall = taste::stallOf(id);
             favorite = -1;
         }
         remaining = 0;
@@ -80,7 +84,7 @@ struct Game {
         dirty = true;
     }
     void clearBias() {
-        favorite = preferredSlot = focusedRegion = -1;
+        favorite = preferredSlot = focusedStall = -1;
         remaining = 0;
         dirty = true;
     }
@@ -92,21 +96,21 @@ struct Game {
                     pool[i] = taste::desiredIngredient(preferredSlot, i);
                 else if (favorite >= 0)
                     pool[i] = i == favorite;
-                else if (focusedRegion >= 0) {
-                    const int r = focusedRegion, at = r * 7;
-                    pool[i] = taste::regionFor(i) == r || (!regionServings[at + 2] && ingredient(i).egg) ||
-                              (!regionServings[at + 3] && taste::vegetable(i, r != 0)) ||
-                              (!regionServings[at + 5] && taste::meat(i));
-                }
+                else if (focusedStall >= 0)
+                    pool[i] = taste::seasoningStall(ingredient(i).seasonGroup) == focusedStall ||
+                              (!dishServings[taste::dishAt(focusedStall, 2)] && taste::isEgg(i)) ||
+                              (!dishServings[taste::dishAt(focusedStall, 3)] && taste::isVegetable(i)) ||
+                              (!dishServings[taste::dishAt(focusedStall, taste::stallSlots[focusedStall] > 7 ? 4 : 5)] &&
+                               (taste::isMeatTopping(i) || taste::isSeafoodTopping(i) || taste::isBeefCube(i)));
             }
         return pool;
     }
     bool biasedIngredient(int id) const { return id >= 0 && id < ingredientCount() && biasPool()[id]; }
     int drawIngredient();
-    bool placeRegion(int r) {
+    bool placeStallSeasonings(int s) {
         bool any = false;
         for (int i = 0; i < ingredientCount(); ++i)
-            if (taste::regionFor(i) == r && inventory.owned[foodHandle(i)]) {
+            if (taste::seasoningStall(ingredient(i).seasonGroup) == s && inventory.owned[foodHandle(i)]) {
                 inventory.shownIds.insert(ingredient(i).id);
                 any = true;
             }
@@ -118,15 +122,15 @@ struct Game {
         if (!displayed(i))
             return 0;
         int weight = 1 + (i == favorite ? 2 : 0);
-        if (focusedRegion >= 0) {
-            const int r = focusedRegion, offset = r * 7;
-            if (taste::regionFor(i) == r)
+        if (focusedStall >= 0) {
+            if (taste::seasoningStall(ingredient(i).seasonGroup) == focusedStall)
                 weight += 3;
-            if (!regionServings[offset + 2] && ingredient(i).egg)
+            if (!dishServings[taste::dishAt(focusedStall, 2)] && taste::isEgg(i))
                 weight += 2;
-            if (!regionServings[offset + 3] && taste::vegetable(i, r != 0))
+            if (!dishServings[taste::dishAt(focusedStall, 3)] && taste::isVegetable(i))
                 weight += 2;
-            if (!regionServings[offset + 5] && taste::meat(i))
+            if (!dishServings[taste::dishAt(focusedStall, taste::stallSlots[focusedStall] > 7 ? 4 : 5)] &&
+                (taste::isMeatTopping(i) || taste::isSeafoodTopping(i) || taste::isBeefCube(i)))
                 weight += 2;
         }
         return weight;
@@ -143,7 +147,7 @@ struct Game {
     bool prefer(int id) {
         if (!displayed(id))
             return false;
-        preferredSlot = focusedRegion = -1;
+        preferredSlot = focusedStall = -1;
         if (favorite == id) {
             const int index = biasIndex(biasChance);
             if (index == 3)
@@ -156,11 +160,50 @@ struct Game {
         dirty = true;
         return true;
     }
+    // ---- soup pot ---------------------------------------------------------
+    plugins::Handle saucepanHandle() const { return registry->find("core:prop/saucepan"); }
+    bool ownsSaucepan() const {
+        const auto h = saucepanHandle();
+        return h != plugins::invalid && inventory.owned[h];
+    }
+    bool buySaucepan() {
+        const auto h = saucepanHandle();
+        if (h == plugins::invalid || ownsSaucepan() || coins < soupPrice)
+            return false;
+        coins -= soupPrice;
+        inventory.ownedIds.insert((*registry)[h].id);
+        inventory.bind();
+        dirty = true;
+        return true;
+    }
+    // The hot soup stall only takes a pot while the soup pot is owned and idle.
+    bool soupOpen() const { return ownsSaucepan() && soupRemaining <= 0; }
+    // True while a judged dish is still boiling and has not been paid for yet.
+    bool soupWaiting() const { return soupPending; }
+    // Whether the dish served by the latest `advance()` went into the soup pot. A dish served
+    // while the pot is still busy is not boiled, so this is not the same as `soupWaiting()`.
+    bool servedBoiled() const { return lastServeBoiled; }
+    // Returns true on the step the pot finishes, which is when the dish is settled and shown.
+    bool tickSoup(double seconds) {
+        if (soupRemaining <= 0)
+            return false;
+        soupRemaining = std::max(0.0, soupRemaining - seconds);
+        if (soupRemaining > 0)
+            return false;
+        settleSoup();
+        dirty = true;
+        return true;
+    }
+    // ---- staples ----------------------------------------------------------
     bool ownsStaple(int id) const {
         return id >= 0 && id < stapleCount() && inventory.owned[registry->of(plugins::Kind::staple)[id]];
     }
+    // Wrapper skins are only sold once the soup pot exists, so a skin never sits in a pot
+    // with no stall able to take it.
+    bool stapleForSale(int id) const { return id >= 0 && id < stapleCount() && !ownsStaple(id) &&
+                                              (!taste::isWrapper(id) || ownsSaucepan()); }
     bool buyStaple(int id) {
-        if (id < 0 || id >= stapleCount() || ownsStaple(id) || coins < staple(id).price)
+        if (!stapleForSale(id) || coins < staple(id).price)
             return false;
         coins -= staple(id).price;
         inventory.ownedIds.insert(staple(id).id);
@@ -190,26 +233,38 @@ struct Game {
         stapleMode = mode;
         dirty = true;
     }
+    // A pot can enter the wok right now. Wonton skins are the only main gated at entry: they
+    // have no pan-fried fallback, so they wait for the soup pot instead of a queue.
+    bool stapleAdmitted(int id) const {
+        return ownsStaple(id) && selectedStaples.contains(id) &&
+               !(taste::isWontonSkin(id) && soupRemaining > 0);
+    }
     Staples nextStaples() {
-        if (stapleMode == StapleMode::mixed)
-            return selectedStaples;
-        if (stapleMode == StapleMode::ordered) {
+        const bool wantBase = focusedStall >= 0 && stallDone(focusedStall) < taste::stallGoal[focusedStall];
+        auto weight = [&](int id) {
+            if (!stapleAdmitted(id))
+                return 0;
+            return 1 + (wantBase && taste::admits(focusedStall, id) && taste::isRiceNoodle(id) &&
+                                staple(id).nonRice
+                            ? 2
+                            : 0);
+        };
+        if (stapleMode == StapleMode::ordered)
             for (int offset = 0; offset < stapleCount(); ++offset) {
                 const int id = (stapleCursor + offset) % stapleCount();
-                if (selectedStaples.contains(id)) {
+                if (stapleAdmitted(id)) {
                     stapleCursor = (id + 1) % stapleCount();
                     return Staples(id);
                 }
             }
-        }
         std::vector<int> weights(stapleCount());
-        for (int i : selectedStaples.items)
-            weights[i] = 1 + (focusedRegion >= 0 &&
-                                      (!regionServings[focusedRegion * 7 + 4] ||
-                                       (preferredSlot >= 0 && preferredSlot % 7 == 4)) &&
-                                      staple(i).nonRice
-                                  ? 2
-                                  : 0);
+        for (int i = 0; i < stapleCount(); ++i)
+            weights[i] = weight(i);
+        if (std::accumulate(weights.begin(), weights.end(), 0) == 0) {
+            // Nothing selected can enter right now; fall back to plain rice rather than stall.
+            const int rice = registry->local[registry->find("core:staple/rice")];
+            return Staples(rice >= 0 ? rice : 0);
+        }
         return Staples(std::discrete_distribution<int>(weights.begin(), weights.end())(random));
     }
     bool hasSauce() const {
@@ -228,6 +283,32 @@ struct Game {
     int requiredTosses() const {
         const auto amounts = std::accumulate(portions.begin(), portions.end(), 0LL);
         return minimumTosses + int(std::min(5LL, amounts / 48));
+    }
+    // ---- wrapper skins ----------------------------------------------------
+    bool wrapperPot() const { return taste::isWrapper(taste::potBase(potStaples)); }
+    // Skins never accumulate heavy-wok progress, so a dumpling pot can be tossed until it is
+    // wrapped or the player serves.
+    bool heavyExempt() const { return wrapperPot(); }
+    int wrapperLower() const { return panTier() == 1 ? 11 : (panTier() == 2 ? 22 : 43); }
+    int wrapperUpper() const { return panTier() == 1 ? 22 : (panTier() == 2 ? 43 : 86); }
+    // One toss lets a few skins eat from the pot and swell into dumplings. A skin that cannot
+    // reach its lower bound stays a wrapper, which still records as a soup dish.
+    void wrapStep() {
+        if (!wrapperPot())
+            return;
+        const int lower = wrapperLower(), upper = wrapperUpper();
+        const long long available = taste::total(portions) - wrapSpent;
+        const int skins = wrapperCount - wrapped;
+        if (skins <= 0 || available < lower)
+            return;
+        const int feeding = int(std::min<long long>(skins, std::max<long long>(1, available / lower)));
+        const int each = int(std::clamp<long long>(available / feeding, lower, upper));
+        for (int i = 0; i < feeding; ++i) {
+            wrapSize[wrapped] = float(each) / float(upper);
+            ++wrapped;
+        }
+        wrapSpent += static_cast<long long>(each) * feeding;
+        dirty = true;
     }
     bool advance(Action action, int completedHeavyMs = 0);
     void setHeavyProgress(int workedMs, int targetMs, bool qualified);
@@ -263,12 +344,12 @@ struct Game {
     bool save();
     PortionBag portions{}, lastPortions{};
     InputSettings controls;
-    int preferredSlot = -1, biasChance = 80;
-    int focusedRegion = -1, regionPage = 0, lastSlot = -1, aromaBank = 0;
-    unsigned claimedRegionRewards = 0;
-    std::array<int, taste::count> regionServings{};
-    std::array<PortionBag, taste::count> regionFirst{};
-    std::array<Staples, taste::count> regionStaples{};
+    int preferredSlot = -1, biasChance = 80, soupChance = 65;
+    int focusedStall = -1, stallPage = 0, lastSlot = -1, aromaBank = 0;
+    unsigned claimedStallRewards = 0;
+    std::array<int, taste::count> dishServings{};
+    std::array<PortionBag, taste::count> dishFirst{};
+    std::array<Staples, taste::count> dishStaples{};
     ServingReward lastReward;
     std::string missingFavorite, missingBatch, missingCursor;
     int tosses = 0, heavyWorked = 0, heavyTarget = 0;
@@ -278,6 +359,21 @@ struct Game {
     int stapleCursor = 1, kitchenTab = 0;
     int favorite = -1, batchKind = -1, remaining = 0, blend = 0;
     bool discovery = false;
+    double soupRemaining = 0;
+    int wrapped = 0, lastWrapped = 0;
+    long long wrapSpent = 0;
+    std::array<float, wrapperCount> wrapSize{}, lastWrapSize{};
+    bool lastBoiled = false;
+    int lastBlend = 0;
+    // The boiled dish judged at the toss and still cooking. It is settled when the pot
+    // finishes, so it is kept apart from `last*`: a second dish served meanwhile settles on
+    // its own and must not overwrite what the pot is still cooking.
+    bool soupPending = false, soupDiscovery = false, lastServeBoiled = false;
+    int soupSlot = -1, soupWrapped = 0, soupBlend = 0;
+    PortionBag soupPortions{};
+    Staples soupStaples;
+    std::array<float, wrapperCount> soupWrapSize{};
+    ServingReward soupReward;
     std::mt19937 random{std::random_device{}()};
     std::filesystem::path file;
     std::int64_t coins = 0;
@@ -287,4 +383,7 @@ struct Game {
 
   private:
     void serve(Action action, int heavyDurationMs);
+    void settle(int slot, const PortionBag &amounts, const Staples &staples, ServingReward &reward,
+                bool first);
+    void settleSoup();
 };

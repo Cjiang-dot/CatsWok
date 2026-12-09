@@ -20,6 +20,12 @@ struct CatPose {
     static constexpr double sleepAfter=90;
     PoseSpring yaw, pitch, roll, eyesX, eyesY, hunt, squash, nod, ear, lean;
     PoseSpring leftReach, rightReach;
+    // Mesh cats read these instead of yaw and pitch. The same aim drives a stiffer,
+    // slightly underdamped pair, so a mesh head starts turning sooner and settles with
+    // a small overshoot. The vector cat redraws its outline every frame and keeps the
+    // original springs; a mesh only blends stored views, so it needs the extra push to
+    // read as equally lively.
+    PoseSpring fastYaw, fastPitch;
     float aimX = 0, aimY = 0, speed = 0, excitement = 0;
     float huntTarget = 0, tailPhase = 0, closure = 0, sleepy = 0;
     float ingredientSide = 0;
@@ -108,6 +114,8 @@ struct CatPose {
         y += (.45f-y)*sleepy;
         yaw.step(x,dt,88.f+h*75.f,14.5f+h*4.5f);
         pitch.step(y,dt,88.f+h*75.f,14.5f+h*4.5f);
+        fastYaw.step(x,dt,140.f+h*80.f,17.f+h*2.f);
+        fastPitch.step(y,dt,140.f+h*80.f,17.f+h*2.f);
         eyesX.step(x*.88f,dt,210.f+h*80.f,21);
         eyesY.step(y*.85f,dt,210.f+h*80.f,21);
         roll.step(yaw.value*(.11f+h*.05f)-yaw.value*pitch.value*.04f,dt,130,16);

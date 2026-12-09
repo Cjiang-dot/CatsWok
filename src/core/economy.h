@@ -4,8 +4,8 @@
 
 struct ServingReward {
     int base=0,bonus=0,heavy=0,tier=0,extras=0,amountTier=0;
-    int aroma=0,region=-1,slot=-1;
-    unsigned completedRegions=0;
+    int aroma=0,stall=-1,slot=-1;
+    unsigned completedStalls=0;
     std::int64_t total() const{return std::int64_t(base)+extras+bonus+heavy+aroma;}
 };
 struct AddOnFee {

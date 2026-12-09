@@ -50,7 +50,7 @@ int main(){
         scroll.jump(800);scroll.constrain(200);require(scroll.position==200 && scroll.target==200,"Resizing does not clamp scrolling");
 
         Game game(std::filesystem::temp_directory_path()/(L"CatKitchen-cache-never-save-"+std::to_wstring(GetCurrentProcessId())+L".txt"));
-        game.regionServings[0]=2;game.regionServings[18]=1;game.regionFirst[18][fixture::food("soy")]=5;game.regionStaples[18]=Staples(fixture::base("instant-noodles"));
+        game.dishServings[0]=2;game.dishServings[18]=1;game.dishFirst[18][fixture::food("soy")]=5;game.dishStaples[18]=Staples(fixture::base("instant-noodles"));
         UI ui;ui.focus=-1;
         for(float scale:{1.f,2.5f}){
             const int width=int(803*scale),height=int(650*scale);
@@ -67,7 +67,7 @@ int main(){
                 require(cache.builds==1,"Focus movement rebuilt the page");ui.focus=-1;
                 ++game.coins;cache.draw(actual.dc,ui,game,width,height,scale,ui.scroll);
                 require(cache.builds==2,"Coin changes leave stale cached content");
-                ++game.regionServings[2];cache.draw(actual.dc,ui,game,width,height,scale,ui.scroll);
+                ++game.dishServings[2];cache.draw(actual.dc,ui,game,width,height,scale,ui.scroll);
                 require(cache.builds==3,"Unlocking a recipe leaves stale album statistics");
                 ui.note=L"缓存更新检查";cache.draw(actual.dc,ui,game,width,height,scale,ui.scroll);
                 require(cache.builds==4,"Footer changes leave stale cached content");ui.note.clear();

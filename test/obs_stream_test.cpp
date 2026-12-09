@@ -269,7 +269,7 @@ void checkSave(const std::filesystem::path& directory) {
         std::ifstream input(path);
         data = json_min::parse(std::string{std::istreambuf_iterator<char>(input), {}}, true);
     }
-    assert(data.at("format").integer() == 5 && data.at("obsMode").integer() == 0);
+    assert(data.at("format").integer() == 6 && data.at("obsMode").integer() == 0);
     auto& fields = std::get<json_min::Value::Object>(data.data);
     fields.erase("obsMode");
     std::ofstream(path) << data.dump();

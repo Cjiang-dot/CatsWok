@@ -51,6 +51,19 @@ struct TrayLayout {
     }
 };
 struct SceneLayout {int width=art::width,height=art::height,offsetX=0,offsetY=0;};
+// Scene coordinates of the soup pot's centre. The pot's own body sits 15.4 units right of
+// its viewBox centre because of the handle, so the body lands on (93.5,320). The pot art is
+// 460x300 and is drawn 124 units wide.
+inline constexpr kitchen::Vec saucepanSpot{78, 320};
+inline constexpr float saucepanWidth=124.f,saucepanHeight=124.f*300.f/460.f;
+// The pot sits below the trays, so the window has to reach past its base or it is cut off.
+inline void includeSaucepan(character::Bounds& window,const Game& game){
+    if(!game.ownsSaucepan())return;
+    window.left=std::min(window.left,saucepanSpot.x-saucepanWidth/2-2);
+    window.right=std::max(window.right,saucepanSpot.x+saucepanWidth/2+2);
+    window.top=std::min(window.top,saucepanSpot.y-saucepanHeight/2-2);
+    window.bottom=std::max(window.bottom,saucepanSpot.y+saucepanHeight/2+2);
+}
 inline void includeTrays(character::Bounds& window,const TrayLayout& layout){
     for(int id:layout.order){
         const auto& p=layout.trays[id];
@@ -68,6 +81,7 @@ inline SceneLayout frameScene(character::Bounds window){
 inline SceneLayout sceneLayout(const Game& game,bool receiptVisible,character::Bounds window){
     window.bottom=std::max(window.bottom,receiptVisible?520.f:float(height));
     includeTrays(window,TrayLayout(game));
+    includeSaucepan(window,game);
     return frameScene(window);
 }
 inline SceneLayout sceneLayout(const Game& game,bool receiptVisible,const character::Skin& skin){
@@ -103,6 +117,7 @@ inline SceneLayout obsSceneLayout(const Game& game){
     const TrayLayout first(game,0);
     includeTrays(window,first);
     for(int page=1;page<first.pages;++page)includeTrays(window,TrayLayout(game,page));
+    includeSaucepan(window,game);
     return frameScene(window);
 }
 // Interaction geometry is independent of the tray illustration.

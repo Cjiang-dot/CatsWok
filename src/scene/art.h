@@ -31,6 +31,13 @@ public:
         GraphicsPath face;
         drawCharacter(face);
         drawKitchen(face);
+        drawSaucepan();
+        // The pot now sits where the progress panels are, so the panels paint over it.
+        ScopedGraphicsState prompts(graphics);
+        Matrix kitchenToScene;
+        kitchenTransform(kitchenToScene);
+        graphics.MultiplyTransform(&kitchenToScene);
+        ServingOverlay(graphics, game, motion).draw();
     }
 
 private:
@@ -39,6 +46,15 @@ private:
     const Motion& motion;
     NoodleVisuals* noodles;
     const character::Skin& skin;
+    // The mesh hood, kept from drawCharacter so the forelegs can stay out of it. Hood and
+    // arms form a loop in the painter's order (hands in front of the wok, wok in front of
+    // the hem, hem in front of the shoulders), so the arms are drawn last and are simply
+    // not painted where the hood is.
+    mutable std::unique_ptr<MeshDrawing> hood;
+    mutable Matrix hoodPose;
+    // The lining the hood's near layer repeats behind its own face opening, so the opening
+    // shows the inside of the hat and not the wearer. Negative means the hat needs none.
+    mutable int hoodBacking = -1;
     const plugins::Entry& equipped(plugins::Kind kind)const{return (*game.registry)[game.inventory.slot(kind)];}
     const plugins::Entry& body()const{return equipped(plugins::Kind::character);}
     TrayLayout layout;
@@ -76,17 +92,19 @@ private:
     void drawCharacter(GraphicsPath& face) const {
         const HeadSurface head(motion, skin);
         head.outline(face);
-        Matrix bodyPose;
-        bodyPose.Translate(skin.points[character::seat].x, skin.points[character::seat].y);
-        bodyPose.Scale(1.f + .022f * brace, 1.f - .033f * brace);
-        bodyPose.Translate(-skin.points[character::seat].x, -skin.points[character::seat].y);
+        hoodPose.Reset();
+        hoodPose.Translate(skin.points[character::seat].x, skin.points[character::seat].y);
+        hoodPose.Scale(1.f + .022f * brace, 1.f - .033f * brace);
+        hoodPose.Translate(-skin.points[character::seat].x, -skin.points[character::seat].y);
         {
             ScopedGraphicsState bracing(graphics);
-            graphics.MultiplyTransform(&bodyPose);
+            graphics.MultiplyTransform(&hoodPose);
             auto hat=game.inventory.slot(plugins::Kind::hat);
-            dressedCat(graphics,body(),hat==plugins::invalid?nullptr:&(*game.registry)[hat],game.paused,head,face,motion.springs[0],motion.springs[1]);
+            const plugins::Entry* worn=hat==plugins::invalid?nullptr:&(*game.registry)[hat];
+            hoodBacking = worn ? worn->frontBacking : -1;
+            hood=dressedCat(graphics,body(),worn,game.paused,head,face,motion.springs[0],motion.springs[1],true);
         }
-        face.Transform(&bodyPose);
+        face.Transform(&hoodPose);
         drawEffort(head);
     }
     void drawEffort(const HeadSurface& head) const {
@@ -107,12 +125,17 @@ private:
                 }
         }
     }
+    // The kitchen pass runs at 92% around the pot so the counter sits behind the cat.
+    // Written once because the forelegs have to name the same mapping again.
+    static void kitchenTransform(Matrix& m) {
+        m.Translate(faceX, 240);
+        m.Scale(.92f, .92f);
+        m.Translate(-faceX, -218);
+    }
     void drawKitchen(GraphicsPath& face) const {
         ScopedGraphicsState kitchenState(graphics);
         Matrix kitchenToScene;
-        kitchenToScene.Translate(faceX, 240);
-        kitchenToScene.Scale(.92f, .92f);
-        kitchenToScene.Translate(-faceX, -218);
+        kitchenTransform(kitchenToScene);
         graphics.MultiplyTransform(&kitchenToScene);
         kitchenToScene.Invert();
         face.Transform(&kitchenToScene);
@@ -128,12 +151,163 @@ private:
         drawWok(bowl, wokAppearance, panPose);
         const float x = pose.center.x;
         const float y = pose.center.y + 28;
+        // The arms go down whole, then the hood's near layer is painted over them, so the hem
+        // keeps its own antialiased edge instead of the stair steps a clipped arm leaves.
         drawForelegs(bowl, pose, panPose, face, x, y);
-        rice(graphics, motion, game, FoodLayer::exposed, noodles);
+        if (hood) {
+            ScopedGraphicsState over(graphics);
+            graphics.MultiplyTransform(&kitchenToScene); // kitchen -> scene
+            graphics.MultiplyTransform(&hoodPose);       // -> hood art
+            hood->drawFront(graphics, hoodBacking);
+        }
+        // Food that stays in the wok is clipped to its mouth; only the flight is free.
+        GraphicsPath mouth;
+        bowl.mouth(mouth);
+        mouth.Transform(&panPose);
+        rice(graphics, motion, game, FoodLayer::exposed, noodles, &mouth);
+        wrappedDumplings(graphics, motion, game, &mouth);
         drawSprinkles(x, y);
         rice(graphics, motion, game, FoodLayer::inAir, noodles);
         drawWokCues(bowl, panPose, x, y);
-        ServingOverlay(graphics, game, motion).draw();
+    }
+    // The soup pot sits beside the wok. A boiled dish is only judged when it leaves the wok;
+    // it is paid for and shown in the serving box once the pot has finished.
+    void drawSaucepan() const {
+        const auto& pot = sceneProp("core:prop/saucepan");
+        if (!game.ownsSaucepan() || !pot.svg)
+            return;
+        const float cx = saucepanSpot.x, cy = saucepanSpot.y;
+        const float scale = 124.f / std::max(1.f, pot.box[2]);
+        {
+            ScopedGraphicsState state(graphics);
+            graphics.TranslateTransform(cx, cy);
+            graphics.ScaleTransform(scale, scale);
+            graphics.TranslateTransform(-pot.box[0] - pot.box[2] / 2, -pot.box[1] - pot.box[3] / 2);
+            svg_asset::render(graphics, *pot.svg);
+        }
+        if (game.soupRemaining <= 0)
+            return;
+        if (game.soupWaiting())
+            boilInPot();
+        const auto& steam = sceneProp("core:prop/saucepan-steam");
+        for (int n = 0; n < 3; ++n) {
+            const float t = float(std::fmod(motion.now * .9 + n * .33, 1.0));
+            if (!steam.svg)
+                break;
+            ScopedGraphicsState state(graphics);
+            graphics.TranslateTransform(cx - 18 + n * 18, cy - 26 - 22 * t);
+            graphics.ScaleTransform(.5f, .5f);
+            svg_asset::render(graphics, *steam.svg, BYTE(200 * (1 - t)));
+        }
+        const std::wstring label = msg::saucepanBoiling.format(int(std::ceil(game.soupRemaining)));
+        ui_font::TextFont font(label, 12, true);
+        SolidBrush inkBrush(rgb(0x715B39));
+        graphics.DrawString(label.c_str(), -1, &font.font, PointF(cx - 30, cy + 30), &inkBrush);
+    }
+    // The pot's mouth in its own art units, and the same mouth in scene units. The pot boils
+    // the dish that just left the wok, so its pieces have to be drawn inside this opening.
+    static constexpr float potMouthX = 287.f, potMouthY = 100.5f, potMouthRX = 124.f, potMouthRY = 54.5f;
+    void potMouth(GraphicsPath& path) const {
+        const auto& pot = sceneProp("core:prop/saucepan");
+        const float scale = 124.f / std::max(1.f, pot.box[2]);
+        Matrix toScene;
+        toScene.Translate(saucepanSpot.x, saucepanSpot.y);
+        toScene.Scale(scale, scale);
+        toScene.Translate(-pot.box[0] - pot.box[2] / 2, -pot.box[1] - pot.box[3] / 2);
+        path.AddEllipse(potMouthX - potMouthRX, potMouthY - potMouthRY, potMouthRX * 2, potMouthRY * 2);
+        path.Transform(&toScene);
+        RectF bounds;
+        path.GetBounds(&bounds);
+        // Food may ride up over the back rim, but it never shows past the pot's sides or
+        // below its front lip.
+        path.SetFillMode(FillModeWinding);
+        path.AddRectangle(RectF(bounds.X, bounds.Y - 200.f, bounds.Width, 200.f + bounds.Height * .5f));
+    }
+    // The pot's front wall in scene units: everything below the front lip of its opening. The
+    // heap is painted first and this wall goes back over it, so the bottom row of pieces only
+    // shows its tops, the way food sits behind the rim of a pot.
+    void potFrontWall(GraphicsPath& path) const {
+        const auto& pot = sceneProp("core:prop/saucepan");
+        const float scale = 124.f / std::max(1.f, pot.box[2]);
+        const float mx = saucepanSpot.x + (potMouthX - pot.box[0] - pot.box[2] / 2) * scale;
+        const float my = saucepanSpot.y + (potMouthY - pot.box[1] - pot.box[3] / 2) * scale;
+        const float rx = potMouthRX * scale, ry = potMouthRY * scale;
+        const float left = saucepanSpot.x - saucepanWidth / 2 - 2, right = saucepanSpot.x + saucepanWidth / 2 + 2;
+        const float bottom = saucepanSpot.y + saucepanHeight / 2 + 4;
+        // Below the front lip inside the opening, and below the rim's own height beside it, so
+        // a bottom piece that hangs over the side sits behind the pot's wall instead of on it.
+        path.AddArc(RectF(mx - rx, my - ry, rx * 2, ry * 2), 0, 180);
+        path.AddLine(mx - rx, my, left, my);
+        path.AddLine(left, my, left, bottom);
+        path.AddLine(left, bottom, right, bottom);
+        path.AddLine(right, bottom, right, my);
+        path.AddLine(right, my, mx + rx, my);
+        path.CloseFigure();
+    }
+    // The dish that just left the wok boils here, piled exactly the way the takeaway box piles
+    // it: the same heap at the same size, so nothing is scaled down and nothing is cut off.
+    // The pot's own front wall is painted back over the foot of that heap, which leaves the
+    // bottom pieces showing only their tops and lets everything above them ride over the rim.
+    void boilInPot() const {
+        const auto& pot = sceneProp("core:prop/saucepan");
+        const float scale = 124.f / std::max(1.f, pot.box[2]);
+        const float mx = saucepanSpot.x + (potMouthX - pot.box[0] - pot.box[2] / 2) * scale;
+        const float my = saucepanSpot.y + (potMouthY - pot.box[1] - pot.box[3] / 2) * scale;
+        const float rx = potMouthRX * scale, ry = potMouthRY * scale;
+        const float t = float(motion.now);
+        // The broth the pieces are cooking in, lighter than the pot's own dark interior.
+        {
+            ScopedGraphicsState state(graphics);
+            GraphicsPath mouth;
+            potMouth(mouth);
+            graphics.SetClip(&mouth, CombineModeIntersect);
+            SolidBrush broth(rgb(0xD9A868));
+            graphics.FillEllipse(&broth, mx - rx * .92f, my - ry * .75f, rx * 1.84f, ry * 1.5f);
+            SolidBrush sheen(rgb(0xF2CB8E, BYTE(120)));
+            graphics.FillEllipse(&sheen, mx - rx * .62f, my - ry * .65f, rx * .83f, ry * .35f);
+        }
+        // The served heap itself, sitting in the pot and riding the simmer. The pot is not as
+        // wide as the box, so the heap is squeezed to its opening and stands taller instead of
+        // spreading out. Its foot goes below the front lip, so the wall painted back afterwards
+        // leaves it peeking out.
+        {
+            ScopedGraphicsState food(graphics);
+            // The heap drops into the pot at the moment the dish is judged, and springs as it
+            // lands. The serving box shows the same heap only once the boil has finished.
+            const auto pop = servingPop(float(motion.now - motion.potLandedAt));
+            graphics.TranslateTransform(mx, my + ry * .55f + std::sin(t * 2.6f) * .8f);
+            graphics.ScaleTransform(pop.x, pop.y);
+            const auto* live = motion.soupToppings.count ? &motion.soupToppings : nullptr;
+            boxedFood(graphics, game.soupPortions, live, game.soupStaples, 11, game.soupWrapped, true,
+                      rx * 1.1f / 56.f, float(game.soupBlend));
+        }
+        // Bubbles break the surface around the pieces, so the boil reads as movement.
+        {
+            ScopedGraphicsState state(graphics);
+            GraphicsPath mouth;
+            potMouth(mouth);
+            graphics.SetClip(&mouth, CombineModeIntersect);
+            for (int i = 0; i < 10; ++i) {
+                const float life = float(std::fmod(t * (1.3f + (i % 4) * .21f) + i * .37f, 1.0));
+                const float a = i * 2.399963f, r = std::sqrt((i + .5f) / 10.f) * .94f;
+                const float radius = (1.3f + (i % 3) * .8f) * (1.f - life * .45f);
+                Pen bubble(rgb(0xFFFBEA, BYTE(235 * (1.f - life * .8f))), 1.1f);
+                graphics.DrawEllipse(&bubble, mx + rx * .74f * r * std::cos(a) - radius,
+                                     my + ry * .56f * r * std::sin(a) - radius * .8f, radius * 2, radius * 1.6f);
+            }
+        }
+        // The pot's own front wall goes back over the heap, so the bottom row only shows its
+        // tops instead of hanging over the front of the pot.
+        {
+            ScopedGraphicsState state(graphics);
+            GraphicsPath wall;
+            potFrontWall(wall);
+            graphics.SetClip(&wall, CombineModeIntersect);
+            graphics.TranslateTransform(saucepanSpot.x, saucepanSpot.y);
+            graphics.ScaleTransform(scale, scale);
+            graphics.TranslateTransform(-pot.box[0] - pot.box[2] / 2, -pot.box[1] - pot.box[3] / 2);
+            svg_asset::render(graphics, *pot.svg);
+        }
     }
     void drawWok(const Bowl& bowl, const plugins::Entry& wokAppearance, Matrix& panPose) const {
         {
@@ -141,7 +315,10 @@ private:
             graphics.MultiplyTransform(&panPose);
             wokInterior(graphics, bowl, wokAppearance,motion.springs[2]);
         }
-        rice(graphics, motion, game, FoodLayer::inWok, noodles);
+        GraphicsPath mouth;
+        bowl.mouth(mouth);
+        mouth.Transform(&panPose);
+        rice(graphics, motion, game, FoodLayer::inWok, noodles, &mouth);
         ScopedGraphicsState front(graphics);
         graphics.MultiplyTransform(&panPose);
         wokFront(graphics, bowl, wokAppearance,motion.springs[2]);
@@ -171,7 +348,7 @@ private:
             ScopedGraphicsState utensil(graphics);
             graphics.TranslateTransform(rightGrip.X, rightGrip.Y);
             graphics.RotateTransform(pose.angle * 57.2957795f + inspectTilt);
-            spatula(graphics,equipped(plugins::Kind::spatula),motion.springs[3]);
+            spatula(graphics, equipped(plugins::Kind::spatula), motion.springs[3]);
         }
         auto leftTray = layout.trays[motion.handTray[0]].center,
              rightTray = layout.trays[motion.handTray[1]].center;
@@ -201,10 +378,36 @@ private:
             grip.X += (touch.X - grip.X) * idleWeight;
             grip.Y += (touch.Y - grip.Y) * idleWeight;
         }
-        ScopedGraphicsState arms(graphics);
-        graphics.SetClip(&face, CombineModeExclude);
-        paw(graphics, handle, leftRoot, -1, body(), skin);
-        paw(graphics, rightGrip, rightRoot, 1, body(), skin);
+        {
+            ScopedGraphicsState arms(graphics);
+            graphics.SetClip(&face, CombineModeExclude);
+            PointF leftOver, leftOutside, rightOver, rightOutside;
+            const bool leftDetour = potDetour(handle, leftRoot, leftOver, leftOutside);
+            const bool rightDetour = potDetour(rightGrip, rightRoot, rightOver, rightOutside);
+            paw(graphics, handle, leftRoot, -1, body(), skin, leftDetour ? &leftOver : nullptr,
+                leftDetour ? &leftOutside : nullptr);
+            paw(graphics, rightGrip, rightRoot, 1, body(), skin, rightDetour ? &rightOver : nullptr,
+                rightDetour ? &rightOutside : nullptr);
+        }
+    }
+    // The soup pot stands over the left trays, so an arm heading for a tray beneath it would
+    // be painted behind the pot and come out from under its base. Such an arm is routed above
+    // the rim and down the pot's outside instead: the first control point sits above the
+    // mouth and off to one side, the second keeps the descent outside the pot's flank and
+    // below its base, so the curve never crosses the pot's own box.
+    bool potDetour(PointF grip, PointF shoulder, PointF& over, PointF& outside) const {
+        if (!game.ownsSaucepan())
+            return false;
+        const float left = saucepanSpot.x - saucepanWidth / 2, right = saucepanSpot.x + saucepanWidth / 2;
+        const float top = saucepanSpot.y - saucepanHeight / 2, bottom = saucepanSpot.y + saucepanHeight / 2;
+        if (grip.X < left - 8.f || grip.X > right + 8.f || grip.Y < top - 8.f)
+            return false;
+        // Round the side the shoulder is already on, so the arm does not cross the whole pot.
+        const bool rightSide = shoulder.X >= saucepanSpot.x;
+        const float side = rightSide ? right + 26.f : left - 26.f;
+        over = PointF{side, top - 30.f};
+        outside = PointF{side, bottom + 16.f};
+        return true;
     }
     void drawSprinkles(float x, float y) const {
         // Short individual bursts overlap, so a fast typist gets a continuous rain.

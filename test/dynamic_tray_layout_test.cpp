@@ -6,9 +6,11 @@ int main(int argc, char **argv) {
     assert(argc == 2);
     Game game(std::filesystem::path(argv[1]) / "tray-profile" / "save.txt");
     auto original = plugins::snapshot();
-    for (int count : {33, 48, 80}) {
+    const int baseCount = int(original->of(plugins::Kind::ingredient).size());
+    for (int extra : {0, 9, 41}) {
+        const int count = baseCount + extra;
         auto r = std::make_shared<plugins::ContentRegistry>(*original);
-        for (int i = 33; i < count; ++i) {
+        for (int i = baseCount; i < count; ++i) {
             auto item = r->at(plugins::Kind::ingredient, 0);
             item.id = "core:ingredient/extra-" + std::to_string(i);
             item.seasoning = i % 2;
@@ -54,5 +56,5 @@ int main(int argc, char **argv) {
             assert(art::TrayLayout(game).visible[game.batchKind]);
         }
     }
-    std::cout << "Tray paging and picking passed for 33, 48 and 80 items\n";
+    std::cout << "Tray paging and picking passed for the real pantry plus 9 and 41 extra items\n";
 }

@@ -93,7 +93,7 @@ struct PetViewport {
         const float top = (scene.offsetY + 240 + (tray.center.y - 15 * tray.scale - 218) * .92f) * sy;
         std::wstring caption = ingredient(hovered).name;
         if (game.biasedIngredient(hovered)) {
-            caption = game.preferredSlot >= 0 || game.focusedRegion >= 0
+            caption = game.preferredSlot >= 0 || game.focusedStall >= 0
                 ? msg::groupTrayPreference.format(caption, game.biasChance)
                 : msg::singleTrayPreference.format(caption, game.biasChance);
         }

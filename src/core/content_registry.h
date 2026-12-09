@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <memory>
 #include <set>
+#include <vector>
 namespace catmesh {
 struct Model;
 }
@@ -55,15 +56,36 @@ struct Entry {
     Image art, back, detail, icon, tray, spoon;
     character::Point grip{};
     float scaleX = 1;
+    // Hats only: the mesh shape that marks the hat's face opening. The wearer's head is not
+    // painted above that shape's top edge, so ears never poke out past a covering hood.
+    // Negative leaves the head whole.
+    int earMask = -1;
+    // Hats only: the mesh shapes that make up the hat's own gaze. They slide with the
+    // wearer's aim, so a face painted onto a hood looks around instead of staring past the
+    // player. Empty leaves every shape where the mesh stores it.
+    std::vector<int> gazeParts;
+    // Hats only: a shape from the back pass that the front pass owes as well. A hood's face
+    // opening can cut its outer layer away without cutting the lining that sits behind that
+    // layer; drawn only in the back pass, the lining ends up under the wearer, so the
+    // opening shows skin instead of the inside of the hat. Negative asks for nothing.
+    int frontBacking = -1;
     Physical physical = Physical::solid;
     Wet wet = Wet::liquid;
     bool seasoning = false, nonRice = true;
     unsigned color = 0xaaaaaa, tint = 0;
     float strength = 0;
     std::set<std::string> tags;
-    int frontStart=0; bool grain=false,lightTint=false,subtle=false,fixedSpots=false; unsigned mound=0xF4DBA2; float trayScale=1.4f; int trayOrder=100; bool sparse=false; unsigned mark=0; int region = -1, group = 2, stride = 1;
-    bool fine = false, egg = false, vegetable = false, meat = false, scallion = false;
+    int frontStart=0; bool grain=false,lightTint=false,subtle=false,fixedSpots=false; unsigned mound=0xF4DBA2; float trayScale=1.4f; int trayOrder=100; bool sparse=false; unsigned mark=0; int group = 2, stride = 1;
+    bool fine = false, egg = false, vegetable = false, meat = false, scallion = false, seafood = false;
     Base base = Base::rigid;
+    // Seasonings count toward one stall's flavour group; -1 is a plain topping that belongs to none.
+    int seasonGroup = -1;
+    // Staples: 0 rice/noodle, 1 wrapper skin, 2 non-staple main (tofu, skewer).
+    int stapleKind = 0;
+    // Wrapper skins only: 0 none, 1 wonton skin, 2 dumpling skin.
+    int wrapperType = 0;
+    // Non-staple mains only: the single stall that admits them (griddle or grill).
+    int stapleStall = -1;
 };
 struct PackInfo {
     std::filesystem::path path;
@@ -94,7 +116,7 @@ struct ContentRegistry {
     std::array<std::vector<Handle>, 7> groups;
     std::array<Handle, size_t(Prop::count)> props{};
     std::array<Handle, 4> defaults{};
-    std::array<Handle, 5> gifts{};
+    std::array<Handle, 4> gifts{};
     std::vector<int> local;
     Handle find(std::string_view id) const {
         auto it = ids.find(id);

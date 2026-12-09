@@ -41,7 +41,7 @@ struct PortionBag {
     auto end() const { return counts.end(); }
     bool operator==(const PortionBag &b) const { return counts == b.counts && missing == b.missing; }
 };
-enum class StapleMode { ordered, random, mixed };
+enum class StapleMode { ordered, random };
 struct Staples {
     std::vector<int> items;
     std::set<std::string> missing;

@@ -245,7 +245,9 @@ struct Part {
     int parent = -1, role = 0, binding = 5, order = 0;
     Pass pass = Pass::front;
     bool groupBack = false, arm = false, preview = false, visible = true, winding = false, captured = false, fill = false,
-         stroke = false;
+         stroke = false, pupil = false;
+    // 1 is the innermost eye layer, 2 the one it sits in, 3 the rim around both.
+    int eyeRole = 0;
     uint32_t ink = 0, outline = 0;
     double width = 0, alpha = 1;
     std::array<Paint, 9> paints{};
@@ -260,11 +262,13 @@ struct Model {
     std::vector<Part> parts;
     std::vector<Bone> bones;
     std::vector<Clip> clips;
+    // Declaration names in part order, so a manifest can point at one shape by name.
+    std::vector<std::string> names;
     character::Bounds bounds;
 };
 struct Shape {
-    int part = 0, order = 0, clip = -1;
-    bool visible = false;
+    int part = 0, order = 0, clip = -1, parent = -1, eyeRole = 0;
+    bool visible = false, pupil = false;
     std::vector<std::vector<V>> lines;
 };
 struct Frame {
@@ -272,6 +276,95 @@ struct Frame {
     std::vector<Shape> shapes;
     std::vector<int> order;
 };
+// Secondary pose layered over the nine-view blend. The vector cat gets these head
+// springs from its projection; a mesh only stores view samples, so the same motion
+// is applied afterwards to the band of points that sits in the head.
+struct Pose {
+    V pivot{191, 121};
+    double cosRoll = 1, sinRoll = 0, dx = 0, dy = 0, squash = 0;
+    double headTop = 150, headBottom = 195, bodyWeight = 0;
+    // The vector cat slides its pupils toward the aim point, dilates them while it hunts
+    // and blinks. A mesh eye is three stacked shapes, so the innermost one moves and the
+    // two above it only close. eyeAimX and eyeAimY are the same -1..1 gaze springs the
+    // vector cat reads, eyeGrow the radius change in pixels, eyeClose the lid from 0 to 1.
+    double eyeAimX = 0, eyeAimY = 0, eyeGrow = 0, eyeClose = 0;
+};
+namespace detail {
+struct EyeBox {
+    double l = 1e9, t = 1e9, r = -1e9, b = -1e9;
+    bool ok() const { return l <= r; }
+    double cx() const { return (l + r) / 2; }
+    double cy() const { return (t + b) / 2; }
+    double rx() const { return (r - l) / 2; }
+    double ry() const { return (b - t) / 2; }
+};
+} // namespace detail
+inline void applyPose(Frame &f, const Pose &p) {
+    if (p.cosRoll != 1 || p.sinRoll != 0 || p.dx || p.dy || p.squash)
+        for (auto &s : f.shapes)
+            for (auto &line : s.lines)
+                for (auto &v : line) {
+                    double w = std::clamp((p.headBottom - v.y) / (p.headBottom - p.headTop), 0., 1.);
+                    w = p.bodyWeight + (1 - p.bodyWeight) * (w * w * (3 - 2 * w));
+                    double x = v.x - p.pivot.x, y = v.y - p.pivot.y;
+                    v = {p.pivot.x + w * p.dx + x * (1 - w + w * p.cosRoll) - y * w * p.sinRoll,
+                         p.pivot.y + w * p.dy + x * w * p.sinRoll + y * (1 - w + w * p.cosRoll) + y * w * p.squash};
+                }
+    if (!p.eyeAimX && !p.eyeAimY && !p.eyeGrow && !p.eyeClose)
+        return;
+    // Measure every eye layer in this frame first. The pupil then travels by a share of
+    // the room it actually has left in the direction it looks, so a foreshortened eye at
+    // an extreme turn still presses against the iris the way the vector cat's does.
+    std::vector<detail::EyeBox> boxes(f.shapes.size());
+    for (size_t i = 0; i < f.shapes.size(); ++i) {
+        if (!f.shapes[i].eyeRole)
+            continue;
+        for (auto &line : f.shapes[i].lines)
+            for (auto &v : line) {
+                boxes[i].l = std::min(boxes[i].l, v.x);
+                boxes[i].t = std::min(boxes[i].t, v.y);
+                boxes[i].r = std::max(boxes[i].r, v.x);
+                boxes[i].b = std::max(boxes[i].b, v.y);
+            }
+    }
+    const double close = 1 - std::clamp(p.eyeClose, 0., 1.) * .94;
+    for (size_t i = 0; i < f.shapes.size(); ++i) {
+        const int role = f.shapes[i].eyeRole;
+        if (!role || !boxes[i].ok())
+            continue;
+        const auto &mine = boxes[i];
+        // The whole eye closes about the rim, so every layer squashes toward one line.
+        double cx = mine.cx(), cy = mine.cy();
+        double sx = 0, sy = 0, scale = 1;
+        for (size_t k = 0; k < f.shapes.size(); ++k) {
+            if (!boxes[k].ok() || f.shapes[k].parent != f.shapes[i].parent || !f.shapes[k].eyeRole)
+                continue;
+            if (f.shapes[k].eyeRole == 3) {
+                cx = boxes[k].cx();
+                cy = boxes[k].cy();
+            }
+            // Only the pupil travels. Moving the iris too would thin the dark ring on one
+            // side and double it on the other, which reads as a broken outline.
+            if (role == 1 && f.shapes[k].eyeRole == 2) {
+                const double grow = p.eyeGrow;
+                scale = 1 + grow / std::max(1e-6, std::min(mine.rx(), mine.ry()));
+                const double right = boxes[k].r - (mine.r + grow), left = (mine.l - grow) - boxes[k].l;
+                const double down = boxes[k].b - (mine.b + grow), up = (mine.t - grow) - boxes[k].t;
+                const double aimX = std::clamp(p.eyeAimX, -1., 1.), aimY = std::clamp(p.eyeAimY, -1., 1.);
+                // Full gaze presses the pupil against the iris but always leaves a sliver
+                // of colour, the way the vector cat's does. A fixed share would eat that
+                // sliver once an extreme turn has squeezed the room down to a pixel or two.
+                constexpr double sliver = 1.2;
+                sx = aimX > 0 ? aimX * std::max(0., right - sliver) : aimX * std::max(0., left - sliver);
+                sy = aimY > 0 ? aimY * std::max(0., down - sliver) : aimY * std::max(0., up - sliver);
+            }
+        }
+        for (auto &line : f.shapes[i].lines)
+            for (auto &v : line)
+                // Dilate about the layer's own centre, then squash toward the rim's line.
+                v = {mine.cx() + (v.x - mine.cx()) * scale + sx, cy + (v.y - mine.cy()) * scale * close + sy};
+    }
+}
 inline V surface(int binding, V a, V p) {
     double cy = std::cos(a.x * .576), sy = std::sin(a.x * .576), cp = std::cos(a.y * .285),
            sp = std::sin(a.y * .285);
@@ -308,7 +401,9 @@ inline V baseProjection(const Part &p, V angle, V point) {
     return surface(p.binding, angle, point) + Cell(angle).curved(changes);
 }
 inline Frame evaluate(const Model &m, V angle, const Motion &motion = {}, bool hideArms = false) {
-    angle = {std::clamp(angle.x, -1., 1.), std::clamp(angle.y, -1., 1.)};
+    // The nine stored views cover -1 to 1. A stiffer follow spring overshoots its aim a
+    // little, so leave room past the edge for that settle instead of stopping dead.
+    angle = {std::clamp(angle.x, -1.12, 1.12), std::clamp(angle.y, -1.12, 1.12)};
     Frame out{Cell(angle), std::vector<Shape>(m.parts.size()), {}};
     std::vector<Transform> world;
     for (size_t i = 0; i < m.bones.size(); ++i) {
@@ -323,6 +418,9 @@ inline Frame evaluate(const Model &m, V angle, const Motion &motion = {}, bool h
         auto &s = out.shapes[i];
         s.part = int(i);
         s.visible = p.visible;
+        s.pupil = p.pupil;
+        s.eyeRole = p.eyeRole;
+        s.parent = p.parent;
         s.order = p.order;
         s.clip = p.clips[out.cell.nearest];
         double dv = 1e9, do_ = 1e9;
@@ -664,8 +762,10 @@ inline Model parse(std::string_view text, Split mode = Split::body) {
     auto &parts = root.at("parts").list(1, 256);
     Index ids;
     m.parts.resize(parts.size());
+    m.names.resize(parts.size());
     for (size_t i = 0; i < parts.size(); ++i) {
         require(ids.emplace(idOf(parts[i]), int(i)).second, "duplicate mesh ID");
+        m.names[i] = idOf(parts[i]);
         auto &p = m.parts[i];
         p.role = int(parts[i].at("role").integer(0, 6));
         p.order = p.role <= 2 ? p.role * 10 : 100 + int(i) * 10;
@@ -685,6 +785,36 @@ inline Model parse(std::string_view text, Split mode = Split::body) {
         size_t count = 0;
         for (int i = p.parent; i >= 0; i = m.parts[i].parent)
             require(++count < m.parts.size(), "cyclic mesh group");
+    }
+    // An eye group stacks rim, iris and pupil. Order the drawn shapes by area so the
+    // runtime knows which layer each one is: the innermost slides furthest, the next one
+    // follows by the room the rim leaves, and the rim only closes.
+    for (size_t g = 0; g < parts.size(); ++g) {
+        if (m.parts[g].role != 5 || idOf(parts[g]).rfind("eye", 0) != 0)
+            continue;
+        std::vector<std::pair<double, int>> drawn;
+        for (size_t i = 0; i < parts.size(); ++i) {
+            auto &p = m.parts[i];
+            if (p.parent != int(g) || p.role == 5 || p.role == 6)
+                continue;
+            double l = 1e9, t = 1e9, r = -1e9, b = -1e9;
+            for (auto &path : p.paths)
+                for (auto &v : path.points) {
+                    l = std::min(l, v.x);
+                    t = std::min(t, v.y);
+                    r = std::max(r, v.x);
+                    b = std::max(b, v.y);
+                }
+            if (l > r)
+                continue;
+            drawn.emplace_back((r - l) * (b - t), int(i));
+        }
+        if (drawn.size() < 2)
+            continue;
+        std::sort(drawn.begin(), drawn.end());
+        m.parts[drawn.front().second].pupil = true;
+        for (size_t k = 0; k < drawn.size() && k < 3; ++k)
+            m.parts[drawn[k].second].eyeRole = int(k) + 1;
     }
     split(m, ids, mode);
     measure(m);

@@ -37,7 +37,8 @@ private:
             graphics.TranslateTransform(0, 33);
             graphics.ScaleTransform(pop.x, pop.y);
             graphics.TranslateTransform(0, -33);
-            servedDish(graphics, &game.lastPortions, &motion.boxedToppings, game.lastStaples);
+            servedDish(graphics, &game.lastPortions, &motion.boxedToppings, game.lastStaples, 11,
+                       game.lastWrapped, game.lastBoiled, float(game.lastBlend));
         }
         servingCounts(graphics, game.lastPortions);
         const auto& paid = game.lastReward;
@@ -53,7 +54,7 @@ private:
             lines.push_back(msg::aromaBonus.format(paid.aroma));
         if (paid.bonus)
             lines.push_back(msg::discoveryBonus.format(paid.bonus));
-        if (paid.completedRegions)
+        if (paid.completedStalls)
             lines.push_back(msg::regionGiftReady.wide());
         ui_font::TextFont title(name, 13, true);
         RectF titleBounds, detailBounds;

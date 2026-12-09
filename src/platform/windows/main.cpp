@@ -957,8 +957,16 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     } catch (const player_files::InUse&) {
         MessageBoxW(nullptr,msg::saveAlreadyOpen.wide(),appName,MB_OK|MB_ICONINFORMATION);
         status=0;
-    } catch (const std::exception&) {
-        MessageBoxW(nullptr,msg::gameDataPermissionError.wide(),appName,MB_OK|MB_ICONERROR);
+    } catch (const std::exception &error) {
+        // The dialog used to hide what actually failed, which made a missing save field look
+        // like a permissions problem. Show the reason underneath the general hint.
+        std::wstring text = msg::gameDataPermissionError.wide();
+        if (const int size = MultiByteToWideChar(CP_UTF8, 0, error.what(), -1, nullptr, 0); size > 1) {
+            std::wstring detail(size - 1, 0);
+            MultiByteToWideChar(CP_UTF8, 0, error.what(), -1, detail.data(), size);
+            text += L"\n\n" + detail;
+        }
+        MessageBoxW(nullptr,text.c_str(),appName,MB_OK|MB_ICONERROR);
     }
     Gdiplus::GdiplusShutdown(graphics);
     return status;

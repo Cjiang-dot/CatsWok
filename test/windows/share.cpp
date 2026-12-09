@@ -39,7 +39,7 @@ int main(){
             App app(instance,file);app.session.game.coins=77;app.session.game.progress=24;app.session.game.portions[fixture::food("egg")]=12;
             fixture::grant(app.session.game,"core:wok/cream");fixture::showAll(app.session.game);
             fixture::allStaples(app.session.game);
-            app.session.game.regionServings[13]=3;app.session.game.claimedRegionRewards=1;app.session.game.aromaBank=9;
+            app.session.game.dishServings[13]=3;app.session.game.claimedStallRewards=1;app.session.game.aromaBank=9;
             app.session.game.controls.toss=TossControl::both;app.session.game.controls.gesture=MouseGesture::uniform;app.session.game.dirty=true;
             require(app.session.game.save(),"Share test save failed");
             const auto portions=app.session.game.portions;
@@ -70,11 +70,11 @@ int main(){
             app.openTools();const auto tools=app.toolsWindow;
             SendMessageW(GetDlgItem(tools,toolsRestartId),BM_CLICK,0,0);
             Game cancelled(file);
-            require(testDialogs==1 && (dialogFlags&MB_DEFBUTTON2) && app.session.game.coins==77 && cancelled.coins==77 && cancelled.regionServings[13]==3 && cancelled.controls.gesture==MouseGesture::uniform,"Cancelling or default confirmation changes share progress");
+            require(testDialogs==1 && (dialogFlags&MB_DEFBUTTON2) && app.session.game.coins==77 && cancelled.coins==77 && cancelled.dishServings[13]==3 && cancelled.controls.gesture==MouseGesture::uniform,"Cancelling or default confirmation changes share progress");
             testConfirmation=IDYES;SendMessageW(GetDlgItem(tools,toolsRestartId),BM_CLICK,0,0);Game reset(file);
             require(testDialogs==2 && reset.coins==0 && fixture::starter(reset),"Confirmed share restart does not restore initial ownership/money");
-            require(reset.portions==PortionBag{} && reset.progress==0 && reset.selectedStaples==Staples(fixture::base("rice")) && reset.claimedRegionRewards==0 && reset.aromaBank==0,"Share restart leaves cooking, staples or gifts behind");
-            require(std::all_of(reset.regionServings.begin(),reset.regionServings.end(),[](int n){return n==0;}) && reset.controls.toss==TossControl::mouse && reset.controls.gesture==MouseGesture::slowFast,"Share restart retains album records or old settings");
+            require(reset.portions==PortionBag{} && reset.progress==0 && reset.selectedStaples==Staples(fixture::base("rice")) && reset.claimedStallRewards==0 && reset.aromaBank==0,"Share restart leaves cooking, staples or gifts behind");
+            require(std::all_of(reset.dishServings.begin(),reset.dishServings.end(),[](int n){return n==0;}) && reset.controls.toss==TossControl::mouse && reset.controls.gesture==MouseGesture::slowFast,"Share restart retains album records or old settings");
             const auto blocked=root/L"blocked";std::filesystem::create_directory(blocked);app.session.game.file=blocked;app.session.game.coins=123;
             require(!(app.controls.tool(kitchen::ToolAction::restart, seconds(), []{return true;})==kitchen::ToolResult::applied) && app.session.game.coins==123,"Failed share restart overwrites live progress");app.session.game.file=file;
             SendMessageW(tools,WM_KEYDOWN,VK_ESCAPE,0);testForeground=shop;

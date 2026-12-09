@@ -128,7 +128,7 @@ struct Controls {
     }
     bool flipAlbumPage(int amount) {
         if (!amount || session.game.kitchenTab != 4) return false;
-        kitchen.flipRegion(session.game, amount > 0 ? 1 : -1);
+        kitchen.flipStall(session.game, amount > 0 ? 1 : -1);
         changed();
         return true;
     }

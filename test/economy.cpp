@@ -28,46 +28,54 @@ int main(int argc, char **argv) {
                 !fresh.toggleStaple(fixture::base("rice")),
             "Staple purchase or last-selection protection failed");
     require(fresh.toggleStaple(fixture::base("instant-noodles")), "Purchased staple cannot be selected");
-    for (auto mode : {StapleMode::ordered, StapleMode::random, StapleMode::mixed}) {
+    for (auto mode : {StapleMode::ordered, StapleMode::random}) {
         fresh.stapleMode = mode;
         for (int i = 0; i < 100; ++i)
             for (int id : fresh.nextStaples().items)
                 require(fresh.ownsStaple(id), "A locked staple enters the cooking pool");
     }
-    constexpr int base[2][7] = {{10, 12, 15, 14, 16, 22, 28}, {14, 18, 20, 18, 26, 38, 48}};
-    for (int r = 0; r < 5; ++r)
-        for (int s = 0; s < 7; ++s) {
-            Game game(root / L"never-save.txt");
-            game.focusedRegion = r;
-            game.potStaples.items = {fixture::base("rice"), fixture::base("instant-noodles")};
-            game.regionServings.fill(1);
-            game.regionServings[r * 7 + s] = 0;
-            PortionBag p{};
-            p[fixture::food("scallion")] = 24;
-            p[fixture::food("egg")] = 1;
-            p[fixture::food("greens")] = 1;
-            p[fixture::food("ham")] = 1;
-            if (r) {
-                p[fixture::food("scallion")] = 1;
-                for (int k = 0; k < ingredientCount(); ++k)
-                    if (taste::regionFor(k) == r) {
-                        p[k] = 24;
-                        break;
-                    }
-            }
-            game.portions = p;
-            const int first = r == 0 ? (s < 5 ? 15 : 25) : (s < 5 ? 20 : 35);
-            require(cook(game) && game.lastSlot == r * 7 + s && game.lastReward.base == base[r != 0][s] &&
-                        game.lastReward.bonus == first,
-                    "One of the 35 slots has wrong base or first reward");
-            require(game.coins == base[r != 0][s] + first + addOnFee(p).total(),
-                    "Income does not equal its receipt rows");
-            const auto snapshot = game.regionFirst[r * 7 + s];
-            game.portions = p;
-            game.portions[fixture::food("egg")] += 1;
-            require(cook(game) && game.lastReward.bonus == 0 && game.regionFirst[r * 7 + s] == snapshot,
-                    "Repeat cooking repeats a bonus or overwrites first snapshot");
-        }
+    // Every one of the 37 slots keeps a price and a first-discovery bonus.
+    constexpr int basic[7] = {10, 12, 15, 14, 16, 22, 28}, flavor[7] = {14, 18, 20, 18, 26, 38, 48};
+    require(taste::count == 37 && taste::stallSlots[0] == 15 && taste::stallSlots[1] == 8 &&
+                taste::stallSlots[2] == 7 && taste::stallSlots[3] == 7,
+            "The cookbook is not 15 + 8 + 7 + 7 slots");
+    require(taste::stallGoal[0] == 14 && taste::stallGoal[1] == 8 && taste::stallGoal[2] == 7 &&
+                taste::stallGoal[3] == 7,
+            "A stall threshold changed");
+    for (int id = 0; id < taste::count; ++id) {
+        const bool starter = taste::starterHalf(id);
+        const int k = taste::priceSlot(id);
+        require(taste::base(id) == (starter ? basic[k] : flavor[k]) && taste::base(id) > 0,
+                "A slot lost its base price");
+        require(taste::bonus(id) == (starter ? (k < 5 ? 15 : 25) : (k < 5 ? 20 : 35)),
+                "A slot lost its first-discovery bonus");
+    }
+    // The starter stall still pays 14 + 15 for its first garden fried rice, and repeats pay no bonus.
+    {
+        Game game(root / L"never-save.txt");
+        game.potStaples.items = {fixture::base("rice")};
+        game.dishServings.fill(1);
+        game.dishServings[3] = 0;
+        PortionBag greens{};
+        greens[fixture::food("greens")] = 1;
+        game.portions = greens;
+        require(cook(game) && game.lastSlot == 3 && game.lastReward.base == 14 && game.lastReward.bonus == 15,
+                "The starter stall's vegetable slot changed price or bonus");
+        const auto snapshot = game.dishFirst[3];
+        game.portions = greens;
+        game.portions[fixture::food("egg")] += 1;
+        require(cook(game) && game.lastReward.bonus == 0 && game.dishFirst[3] == snapshot,
+                "Repeat cooking repeats a bonus or overwrites first snapshot");
+    }
+    // The extra pan-fried dumpling slot never counts toward the stir-fry stall's 14/14.
+    {
+        std::array<int, taste::count> records{};
+        for (int s = 0; s < 7; ++s)
+            records[taste::dishAt(0, s)] = records[taste::dishAt(0, 7 + s)] = 1;
+        require(taste::completed(records, 0) == 14, "The stir-fry threshold counts the extra slot");
+        records[taste::dishAt(0, 14)] = 1;
+        require(taste::completed(records, 0) == 14, "The extra slot moved the stir-fry threshold");
+    }
     for (const auto boundary : std::array<std::pair<int, int>, 11>{{{0, 0},
                                                                     {1, 2},
                                                                     {23, 2},
@@ -79,9 +87,9 @@ int main(int argc, char **argv) {
                                                                     {143, 11},
                                                                     {144, 15},
                                                                     {INT_MAX, 15}}}) {
-        PortionBag p{};
-        p[fixture::food("chilli")] = boundary.first;
-        require(addOnFee(p).volume == boundary.second, "Portion fee boundary is incorrect");
+        PortionBag bag{};
+        bag[fixture::food("chilli")] = boundary.first;
+        require(addOnFee(bag).volume == boundary.second, "Portion fee boundary is incorrect");
     }
     PortionBag p{};
     p[fixture::food("scallion")] = p[fixture::food("salt")] = 1;
@@ -115,5 +123,5 @@ int main(int argc, char **argv) {
                 (*fresh.registry)[fixture::handle("p:9567d56f144e/orange-white-cat:character/orange-white-cat")]
                         .price == 420,
             "Existing store prices changed");
-    std::puts("All 35 prices, first rewards, immutable snapshots, fee boundaries, pan tiers and overflow passed.");
+    std::puts("All 37 prices, first rewards, immutable snapshots, fee boundaries, pan tiers and overflow passed.");
 }

@@ -82,13 +82,14 @@ struct PageCache {
         for(bool value:game.inventory.shown)mix(value);
         for(int i:game.selectedStaples.items)mix(i);
         mix(int(game.stapleMode));for(int i:game.potStaples.items)mix(i);
-        mix(game.regionPage);mix(game.focusedRegion+1);mix(game.claimedRegionRewards);
+        mix(game.stallPage);mix(game.focusedStall+1);mix(game.claimedStallRewards);
+        mix(game.soupChance);mix(game.ownsSaucepan());mix(int(std::lround(game.soupRemaining*10)));
         mix(game.preferredSlot+1);mix(game.biasChance);mix(ui.settingsPage);
         mix(int(game.controls.toss));mix(game.controls.key.vk);mix(game.controls.key.scan);mix(game.controls.key.flags);
         mix(game.controls.mouseAdd);mix(int(game.controls.gesture));mix(ui.capturingKey);
-        for(int n:game.regionServings)mix(n);
-        for(auto& b:game.regionStaples)for(int n:b.items)mix(n);
-        for(const auto& entry:game.regionFirst)for(int n:entry)mix(n);
+        for(int n:game.dishServings)mix(n);
+        for(auto& b:game.dishStaples)for(int n:b.items)mix(n);
+        for(const auto& entry:game.dishFirst)for(int n:entry)mix(n);
         for(wchar_t c:ui.note)mix(c);
         mix(ui.foodSearch.size());for(wchar_t c:ui.foodSearch)mix(c);
         // Scroll and keyboard focus do not change the cached content.
@@ -98,10 +99,17 @@ struct PageCache {
         if(width<=0 || height<=0)return false;
         const int logicalWidth=int(std::lround(width/scale)),logicalHeight=int(std::lround(height/scale));
         const auto current=fingerprint(ui,game,width,height,scale);
+        // The cookbook scrolls a canvas taller than the window, so its cached page has to be
+        // painted at the full content height rather than at the card-list height.
+        const bool album=game.kitchenTab==4;
         if(!ready || current!=key){
             auto view=ui;view.scroll=0;view.focus=-1;
-            const int rows=(int(view.entries(game).size())+1)/2;
-            const int fullHeight=std::max(logicalHeight,int(view.top(game)+rows*view.rowHeight(game)+48));
+            int fullHeight=logicalHeight;
+            if(album)fullHeight=std::max(logicalHeight,int(UI::stallContentHeight(game.stallPage))+48);
+            else{
+                const int rows=(int(view.entries(game).size())+1)/2;
+                fullHeight=std::max(logicalHeight,int(view.top(game)+rows*view.rowHeight(game)+48));
+            }
             const int pixelsHeight=std::max(height,int(std::ceil(fullHeight*scale)))+2;
             if(!page.resize(width,pixelsHeight))return false;
             {

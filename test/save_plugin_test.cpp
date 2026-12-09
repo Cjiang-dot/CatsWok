@@ -18,7 +18,7 @@ int main(int argc, char **argv) {
     assert(fresh.coins == 0 && read(dir / "save.legacy.bak").find("coins 99") != std::string::npos);
     auto archive = zip_reader::store(
         {{"manifest.json",
-          R"({"format":1,"author":{"name":"Example","url":"https://example.org"},"pack":{"id":"extra","version":"1.0.0","license":"MIT","name":"title"},"hats":[{"id":"blue","mode":"svg-pair","front":"assets/test.svg","name":"title","price":12}],"ingredients":[{"id":"berry","name":"title","morsel":"assets/test.svg","tags":["vegetable"],"tasteRegion":"coast"}],"staples":[{"id":"bread","name":"title","icon":"assets/test.svg","morsel":"assets/test.svg"}]})"},
+          R"({"format":1,"author":{"name":"Example","url":"https://example.org"},"pack":{"id":"extra","version":"1.0.0","license":"MIT","name":"title"},"hats":[{"id":"blue","mode":"svg-pair","front":"assets/test.svg","name":"title","price":12}],"ingredients":[{"id":"berry","name":"title","morsel":"assets/test.svg","tags":["vegetable"],"tasteStall":"griddle"}],"staples":[{"id":"bread","name":"title","icon":"assets/test.svg","morsel":"assets/test.svg"}]})"},
          {"strings/en-US.yaml", "title: Blue"},
          {"assets/test.svg",
           R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><path fill="#445599" d="M 0 0 L 1 1 Z"/></svg>)"}});
@@ -34,7 +34,7 @@ int main(int argc, char **argv) {
         auto i = content().local.at(content().find(berry));
         game.portions[i] = 6;
         game.potStaples = Staples(content().local.at(content().find(bread)));
-        assert(taste::regionFor(i) == 2 && taste::vegetable(i, false));
+        assert(taste::seasoningStall(ingredient(i).seasonGroup) == 2 && ingredient(i).vegetable);
         assert(game.save());
     }
     fs::rename(pack, dir / "disabled");
