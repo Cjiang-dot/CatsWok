@@ -101,7 +101,7 @@ struct Game {
                               (!dishServings[taste::dishAt(focusedStall, 2)] && taste::isEgg(i)) ||
                               (!dishServings[taste::dishAt(focusedStall, 3)] && taste::isVegetable(i)) ||
                               (!dishServings[taste::dishAt(focusedStall, taste::stallSlots[focusedStall] > 7 ? 4 : 5)] &&
-                               (taste::isMeatTopping(i) || taste::isSeafoodTopping(i) || taste::isBeefCube(i)));
+                               (taste::isMeatTopping(i) || taste::isSeafoodTopping(i) || taste::isBeefTopping(i)));
             }
         return pool;
     }
@@ -130,7 +130,7 @@ struct Game {
             if (!dishServings[taste::dishAt(focusedStall, 3)] && taste::isVegetable(i))
                 weight += 2;
             if (!dishServings[taste::dishAt(focusedStall, taste::stallSlots[focusedStall] > 7 ? 4 : 5)] &&
-                (taste::isMeatTopping(i) || taste::isSeafoodTopping(i) || taste::isBeefCube(i)))
+                (taste::isMeatTopping(i) || taste::isSeafoodTopping(i) || taste::isBeefTopping(i)))
                 weight += 2;
         }
         return weight;

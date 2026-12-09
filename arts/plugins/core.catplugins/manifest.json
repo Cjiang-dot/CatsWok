@@ -564,22 +564,6 @@
       "trayOrder": 60
     },
     {
-      "id": "beef-cube",
-      "name": "ingredient.beef-cube",
-      "price": 105,
-      "color": "#A2503F",
-      "morsel": "assets/svg/serving/tray-ingredients/beef-cube-raw.svg",
-      "shelf": "ingredient",
-      "physicalKind": "solid",
-      "tags": [
-        "beef-cube",
-        "meat"
-      ],
-      "tasteStall": "custom",
-      "description": "ingredient.beef-cube.description",
-      "trayOrder": 61
-    },
-    {
       "id": "white-pepper",
       "name": "ingredient.white-pepper",
       "price": 35,
@@ -770,18 +754,21 @@
       "mound": "#D9B98A"
     },
     {
-      "id": "meat-skewer",
-      "name": "staple.meat-skewer",
+      "id": "beef-cube",
+      "name": "staple.beef-cube",
       "price": 80,
       "stride": 6,
       "countsAsNonRiceBase": true,
       "renderMode": "rigid",
       "stapleKind": "side",
       "tasteStall": "grill",
-      "icon": "assets/svg/serving/main-ingredients/meat-skewer-purchase.svg",
-      "description": "staple.meat-skewer.description",
-      "morsel": "assets/svg/serving/main-ingredients/meat-skewer-wok.svg",
-      "mound": "#C98F6B"
+      "icon": "assets/svg/serving/tray-ingredients/beef-cube-raw.svg",
+      "description": "staple.beef-cube.description",
+      "morsel": "assets/svg/serving/tray-ingredients/beef-cube-raw.svg",
+      "mound": "#9A5A3F",
+      "skewered": true,
+      "skewerArt": "assets/svg/serving/main-ingredients/bamboo-skewer.svg",
+      "servedArt": "assets/svg/serving/tray-ingredients/beef-cube-cooked.svg"
     }
   ],
   "props": [

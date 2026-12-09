@@ -323,7 +323,8 @@ static std::vector<std::wstring> details(const plugins::PackInfo& p,int width){
                 auto& body=r[k==plugins::Kind::character?h:game.inventory.slot(plugins::Kind::character)];
                 kitchen::Motion neutral;art::HeadSurface head(neutral,body.rig?*body.rig:character::active());GraphicsPath face;head.outline(face);
                 g.ScaleTransform(.32f,.32f);g.TranslateTransform(-191,-120);
-                art::dressedCat(g,body,k==plugins::Kind::hat&&h!=plugins::invalid?&r[h]:nullptr,false,head,face);
+                std::unique_ptr<art::MeshDrawing> worn;
+                art::dressedCat(g,body,k==plugins::Kind::hat&&h!=plugins::invalid?&r[h]:nullptr,false,head,face,{},{},false,&worn);
             }
         }
     }

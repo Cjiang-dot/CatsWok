@@ -21,7 +21,19 @@
         "fill": "#AEF432",
         "stroke": "#70BC28",
         "paw": "#399B35"
-      }
+      },
+      "overHat": [
+        "shape_15",
+        "shape_16",
+        "shape_17",
+        "shape_18",
+        "shape_19",
+        "shape_20",
+        "shape_21",
+        "shape_22",
+        "shape_23",
+        "shape_24"
+      ]
     }
   ]
 }

@@ -332,8 +332,10 @@ inline void coneWall(Graphics& g,const ConeRings& rings,bool front,const svg_ass
 
 
 // Returns the mesh hood so the caller can hand the arms its footprint: they grip the wok in
-// front of the body and are drawn after the hood, so they have to stay out of it.
-inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry& body,const plugins::Entry* hat,bool paused,const HeadSurface& h,GraphicsPath& face,const catmesh::Motion& bodyMotion={},const catmesh::Motion& hatMotion={},bool hoodFrontLater=false){
+// front of the body and are drawn after the hood, so they have to stay out of it. `bodyOut`
+// takes the wearer's own drawing, so the caller can lay the shapes the body keeps in front of
+// the hat back on top once the hood's near layer is painted.
+inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry& body,const plugins::Entry* hat,bool paused,const HeadSurface& h,GraphicsPath& face,const catmesh::Motion& bodyMotion={},const catmesh::Motion& hatMotion={},bool hoodFrontLater=false,std::unique_ptr<MeshDrawing>* bodyOut=nullptr){
     using plugins::Style;
     // Mesh cats read the stiffer follow pair so the head starts turning sooner and
     // settles with a small overshoot. The vector cat keeps the original springs.
@@ -390,35 +392,50 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
     };
     accessory(false);
     {
-        // A hood that covers the ears stops the wearer's head at its own face opening, so
-        // the skull above that line is never painted and no ear tip shows from under the
-        // hat. The opening moves with the hat, so the cut follows every turn and nod.
+        // A hood that covers the ears keeps the wearer's head inside its own outline: the
+        // face shows through the opening, and below the hem the body carries on as usual.
+        // An ear that reaches past the hat's side would otherwise still show, because the
+        // hat only covers the head it actually overlaps. The outline moves with the hat, so
+        // the cut follows every turn and nod.
         float earLine = 0;
         const bool hatched = hat && hood && hood->partTop(hat->earMask, earLine);
         ScopedGraphicsState ears(g);
         if (hatched) {
+            GraphicsPath hoodShape;
+            hood->silhouette(hoodShape);
+            RectF hoodBounds;
+            hoodShape.GetBounds(&hoodBounds);
             GraphicsPath keep;
-            keep.AddRectangle(RectF(-2000.f, earLine, 6000.f, 4000.f));
+            keep.AddRectangle(RectF(-2000.f, hoodBounds.GetBottom(), 6000.f, 4000.f));
+            keep.AddPath(&hoodShape, FALSE);
+            keep.SetFillMode(FillModeWinding);
             g.SetClip(&keep, CombineModeIntersect);
         }
-        if (body.mesh)
-            MeshDrawing(*body.mesh, angle, bodyMotion, !body.meshArms, pose).draw(g);
-        else
+        if (body.mesh) {
+            auto worn = std::make_unique<MeshDrawing>(*body.mesh, angle, bodyMotion, !body.meshArms, pose);
+            worn->draw(g);
+            if (bodyOut)
+                *bodyOut = std::move(worn);
+        } else
             cat(g, body.alternate, paused, h, face);
     }
     // A mesh hood's near layer can wait: the scene paints the forelegs whole and then lays
     // this layer over them, so the hem keeps a clean edge instead of clipping the arms into
     // stair steps. Everything else keeps the usual order.
-    if (!(hoodFrontLater && hood))
+    if (!(hoodFrontLater && hood)) {
         accessory(true);
+        // Where the caller is not going to lay the near layer itself, the shapes the body
+        // keeps in front of its hat go back on top here, so a preview matches the scene.
+        if (hood && bodyOut && *bodyOut)
+            for (int part : body.overHat)
+                (*bodyOut)->drawPart(g, part);
+    }
     return std::move(hood);
 }
 
-// An arm normally bends at one elbow. When it has to reach round something, `over` and
-// `outside` give it a second control point: the curve leaves the shoulder, clears the
-// obstacle above and beside it, and comes back to the grip. Both null keeps the usual bend.
+// An arm bends at one elbow and reaches straight for its grip.
 inline void paw(Graphics& g, PointF grip, PointF shoulder, int side, const plugins::Entry& body,
-                const character::Skin& skin, const PointF* over = nullptr, const PointF* outside = nullptr) {
+                const character::Skin& skin) {
     if(body.meshArms)return;
     const bool orange=body.alternate;
     const auto& material=skin.paints[side<0?character::armFillL:character::armFillR]->layers[0];
@@ -430,29 +447,18 @@ inline void paw(Graphics& g, PointF grip, PointF shoulder, int side, const plugi
     slack=slack*slack*(3.f-2.f*slack);
     const float bend=slack*std::min(24.f,distance*.42f)/std::max(1.f,distance);
     const PointF elbow{shoulder.X+dx*.53f+dy*bend,shoulder.Y+dy*.53f-dx*bend+3.f};
-    const bool detour=over&&outside;
 
     // Bind the SVG's x=0 shoulder and x=60 grip to the moving arm.
     // Control handles beyond either joint follow its tangent to round the caps.
     auto pose=[&](float x,float y){
         const float t=std::clamp(x/character::armSpan,0.f,1.f),u=1.f-t;
         PointF center,tangent;
-        if(detour){
-            const float uu=u*u,tt=t*t;
-            center={uu*u*shoulder.X+3*uu*t*over->X+3*u*tt*outside->X+tt*t*grip.X,
-                    uu*u*shoulder.Y+3*uu*t*over->Y+3*u*tt*outside->Y+tt*t*grip.Y};
-            const float tx=3*uu*(over->X-shoulder.X)+6*u*t*(outside->X-over->X)+3*tt*(grip.X-outside->X);
-            const float ty=3*uu*(over->Y-shoulder.Y)+6*u*t*(outside->Y-over->Y)+3*tt*(grip.Y-outside->Y);
-            const float norm=std::max(.01f,std::hypot(tx,ty));
-            tangent={tx/norm,ty/norm};
-        }else{
-            center={u*u*shoulder.X+2*u*t*elbow.X+t*t*grip.X,
-                    u*u*shoulder.Y+2*u*t*elbow.Y+t*t*grip.Y};
-            const float tx=u*(elbow.X-shoulder.X)+t*(grip.X-elbow.X);
-            const float ty=u*(elbow.Y-shoulder.Y)+t*(grip.Y-elbow.Y);
-            const float norm=std::max(.01f,std::hypot(tx,ty));
-            tangent={tx/norm,ty/norm};
-        }
+        center={u*u*shoulder.X+2*u*t*elbow.X+t*t*grip.X,
+                u*u*shoulder.Y+2*u*t*elbow.Y+t*t*grip.Y};
+        const float tx=u*(elbow.X-shoulder.X)+t*(grip.X-elbow.X);
+        const float ty=u*(elbow.Y-shoulder.Y)+t*(grip.Y-elbow.Y);
+        const float norm=std::max(.01f,std::hypot(tx,ty));
+        tangent={tx/norm,ty/norm};
         const float beyond=x-std::clamp(x,0.f,character::armSpan);
         const PointF surface{center.X-tangent.Y*y,center.Y+tangent.X*y};
         return surface+PointF(tangent.X*beyond,tangent.Y*beyond);

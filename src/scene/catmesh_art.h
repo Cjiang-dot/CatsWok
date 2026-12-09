@@ -194,6 +194,19 @@ class MeshDrawing {
         top = boxes[part].Y;
         return true;
     }
+    // The hat's own painted area in the same coordinates. A hood hands it down so the wearer
+    // can be kept inside it: an ear that reaches past the hat's outline must not show.
+    void silhouette(GraphicsPath &path) const {
+        // Only what the hat actually paints: preview and hidden shapes would make the area
+        // far larger than the hat and let the wearer show through again.
+        for (int i : frame.order) {
+            const auto &p = model.parts[i];
+            if (p.preview || !p.visible || !paths[i])
+                continue;
+            path.AddPath(paths[i].get(), FALSE);
+        }
+        path.SetFillMode(FillModeWinding);
+    }
     void draw(Graphics &g, catmesh::Pass pass = catmesh::Pass::front, int begin = 0, int end = INT_MAX) const {
         for (int i : frame.order) {
             auto &p = model.parts[i];

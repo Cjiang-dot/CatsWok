@@ -53,9 +53,9 @@ struct TrayLayout {
 struct SceneLayout {int width=art::width,height=art::height,offsetX=0,offsetY=0;};
 // Scene coordinates of the soup pot's centre. The pot's own body sits 15.4 units right of
 // its viewBox centre because of the handle, so the body lands on (93.5,320). The pot art is
-// 460x300 and is drawn 124 units wide.
+// 460x300 and is drawn as wide as the soup bowl it serves into, 132 units.
 inline constexpr kitchen::Vec saucepanSpot{78, 320};
-inline constexpr float saucepanWidth=124.f,saucepanHeight=124.f*300.f/460.f;
+inline constexpr float saucepanWidth=132.f,saucepanHeight=132.f*300.f/460.f;
 // The pot sits below the trays, so the window has to reach past its base or it is cut off.
 inline void includeSaucepan(character::Bounds& window,const Game& game){
     if(!game.ownsSaucepan())return;

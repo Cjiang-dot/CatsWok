@@ -54,6 +54,11 @@ struct Entry {
     std::array<unsigned, 3> palette{0x262423, 0x100f0e, 0xffffff};
     Style style = Style::plain;
     Image art, back, detail, icon, tray, spoon;
+    // Staples only: a main that is served threaded on a stick. The wok still draws the raw
+    // `art` piece by piece; a served portion lays `servedArt` pieces along `skewerArt`
+    // instead, so the cooked meat leaves the kitchen on bamboo skewers.
+    Image skewerArt, servedArt;
+    bool skewered = false;
     character::Point grip{};
     float scaleX = 1;
     // Hats only: the mesh shape that marks the hat's face opening. The wearer's head is not
@@ -69,6 +74,10 @@ struct Entry {
     // layer; drawn only in the back pass, the lining ends up under the wearer, so the
     // opening shows skin instead of the inside of the hat. Negative asks for nothing.
     int frontBacking = -1;
+    // Characters only: the mesh shapes this body keeps in front of whatever hat it wears,
+    // such as antennae growing out of the skull. They are painted again once the hat's near
+    // layer is down, so a hood never swallows them. Empty leaves the usual order.
+    std::vector<int> overHat;
     Physical physical = Physical::solid;
     Wet wet = Wet::liquid;
     bool seasoning = false, nonRice = true;

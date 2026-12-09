@@ -422,6 +422,20 @@ struct Assets {
                     ++i;
                 }
             }
+            // Shapes this body keeps in front of whatever hat it wears, such as antennae that
+            // grow out of the skull. A hood would paint over them, so the scene lays them
+            // back on top once the hat's near layer is down.
+            if (j.has("overHat")) {
+                require(bool(e.mesh), "overHat needs a catmesh character");
+                for (const auto &name : j.at("overHat").list()) {
+                    int found = -1;
+                    for (size_t i = 0; i < e.mesh->names.size() && found < 0; ++i)
+                        if (e.mesh->names[i] == name.str())
+                            found = int(i);
+                    require(found >= 0, "unknown overHat " + name.str());
+                    e.overHat.push_back(found);
+                }
+            }
         } else if (e.kind == Kind::hat) {
             require(j.text("slot", "hat") == "hat", "unknown hat slot");
             // A hood that covers the ears names the shape of its own face opening; the
@@ -448,6 +462,32 @@ struct Assets {
             if (j.has("gaze")) {
                 for (const auto &name : j.at("gaze").list())
                     e.gazeParts.push_back(shape(name.str(), "gaze"));
+                // A face painted on a hat has to stay on the hat through every turn. A mesh
+                // may store a view where the far eye is switched off, which leaves the hood
+                // blank as soon as the head turns past halfway; the eyes slide with the head
+                // rather than foreshortening, so keeping both at every view reads correctly.
+                // Each eye also keeps the layer its front view uses, so it stays under the
+                // beak instead of dropping to the bottom of the stack where the mesh parked
+                // it for the views it was hidden in.
+                if (!e.gazeParts.empty()) {
+                    auto m = std::make_shared<catmesh::Model>(*e.mesh);
+                    for (int part : e.gazeParts) {
+                        auto &p = m->parts[part];
+                        int layer = -1;
+                        for (auto &k : p.keys)
+                            if (k.hasOrder)
+                                layer = std::max(layer, k.order);
+                        if (layer < 0)
+                            layer = p.order;
+                        for (auto &k : p.keys) {
+                            if (k.hasVisible)
+                                k.visible = true;
+                            if (k.hasOrder)
+                                k.order = layer;
+                        }
+                    }
+                    e.mesh = m;
+                }
             }
             if (j.has("frontBacking"))
                 e.frontBacking = shape(j.at("frontBacking").str(), "frontBacking");
@@ -515,6 +555,14 @@ struct Assets {
                                   {{"rigid", Base::rigid}, {"strand", Base::strand}, {"ribbon", Base::ribbon}});
             e.icon = img("icon");
             e.art = img(e.base == Base::rigid ? "morsel" : "strandStyle");
+            // A main that leaves the kitchen on a stick names the stick and the cooked piece.
+            // Both are optional; without them the served portion keeps the wok's own pieces.
+            if (j.boolean("skewered")) {
+                require(e.base == Base::rigid, "only a rigid main can be skewered");
+                e.skewered = true;
+                e.skewerArt = img("skewerArt");
+                e.servedArt = img("servedArt");
+            }
             e.nonRice = j.boolean("countsAsNonRiceBase", true);
             if (j.has("stride"))
                 e.stride = int(j.at("stride").integer(1, 100));

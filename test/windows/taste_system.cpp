@@ -21,7 +21,7 @@ int main(){
         Game defaults(root/L"defaults");require(fixture::starter(defaults),"Default inventory");
         const int rice=fixture::base("rice"),noodles=fixture::base("instant-noodles");
         const int wonton=fixture::base("wonton-wrapper"),dumpling=fixture::base("dumpling-wrapper");
-        const int tofu=fixture::base("tofu"),skewer=fixture::base("meat-skewer");
+        const int tofu=fixture::base("tofu"),beefCube=fixture::base("beef-cube");
         std::array<int,taste::count> empty{};
 
         // The stir-fry stall collects the rarest missing satisfied slot first.
@@ -67,11 +67,15 @@ int main(){
         // Non-staple mains only enter their own stall.
         require(taste::matches(2,soup,Staples(tofu),false)!=0,"Tofu cannot enter the griddle stall");
         require(taste::matches(3,soup,Staples(tofu),false)==0,"Tofu escaped into the grill stall");
-        require(taste::matches(3,soup,Staples(skewer),false)!=0,"A meat skewer cannot enter the grill stall");
-        PortionBag cube{};cube[fixture::food("beef-cube")]=1;
-        require(taste::matches(2,cube,Staples(tofu),false)&(1u<<5),"Cubed beef does not fill the griddle theme slot");
+        require(taste::matches(3,soup,Staples(beefCube),false)!=0,"Cubed beef cannot enter the grill stall");
+        // The beef theme slot is a topping again: sliced beef or offal, never the pot's own base.
         PortionBag sliced{};sliced[fixture::food("beef")]=1;
-        require(!(taste::matches(2,sliced,Staples(tofu),false)&(1u<<5)),"Sliced beef filled the cubed-beef slot");
+        require(taste::matches(2,sliced,Staples(tofu),false)&(1u<<5),"Sliced beef does not fill the griddle theme slot");
+        PortionBag offal{};offal[fixture::food("offal")]=1;
+        require(taste::matches(3,offal,Staples(beefCube),false)&(1u<<5),"Beef offal does not fill the grill theme slot");
+        PortionBag pork{};pork[fixture::food("pork")]=1;
+        require(!(taste::matches(2,pork,Staples(tofu),false)&(1u<<5)),"Pork filled the beef theme slot");
+        require(!(taste::matches(3,PortionBag{},Staples(beefCube),false)&(1u<<5)),"The cubed beef base filled its own theme slot");
         PortionBag squid{};squid[fixture::food("squid")]=1;
         require(taste::matches(2,squid,Staples(tofu),false)&(1u<<4),"Squid does not count as seafood");
 

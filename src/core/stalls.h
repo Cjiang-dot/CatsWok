@@ -83,7 +83,7 @@ inline bool isVegetable(int id) {
 inline bool isEgg(int id) { return ingredient(id).egg; }
 inline bool isMeatTopping(int id) { return ingredient(id).meat && !ingredient(id).seafood; }
 inline bool isSeafoodTopping(int id) { return ingredient(id).seafood; }
-inline bool isBeefCube(int id) { return isSlug(id, "beef-cube"); }
+inline bool isBeefTopping(int id) { return isSlug(id, "beef") || isSlug(id, "offal"); }
 
 // Main ingredients: 0 rice/noodle, 1 wrapper skin, 2 non-staple main.
 inline bool isRiceNoodle(int s) { return staple(s).stapleKind == 0; }
@@ -126,14 +126,14 @@ inline unsigned matches(int stall, const PortionBag &p, const Staples &staples, 
     if (isWrapper(base))
         heavy = false; // Skins never accumulate heavy-wok progress, so they never serve heavy.
     const long long all = total(p);
-    bool egg = false, veg = false, meat = false, seafood = false, beefCube = false;
+    bool egg = false, veg = false, meat = false, seafood = false, beef = false;
     for (int i = 0; i < ingredientCount(); ++i)
         if (p[i] > 0) {
             egg |= isEgg(i);
             veg |= isVegetable(i);
             meat |= isMeatTopping(i);
             seafood |= isSeafoodTopping(i);
-            beefCube |= isBeefCube(i);
+            beef |= isBeefTopping(i);
         }
     bool conditions[15]{};
     if (stall == 0) {
@@ -176,7 +176,7 @@ inline unsigned matches(int stall, const PortionBag &p, const Staples &staples, 
         conditions[2] = egg;
         conditions[3] = veg;
         conditions[4] = seafood;
-        conditions[5] = beefCube;
+        conditions[5] = beef;
         conditions[6] = (heavy && r >= 15) || (r >= 24 && r * 100 >= all * 70);
     }
     unsigned bits = 0;
@@ -268,7 +268,7 @@ inline bool desiredIngredient(int dish, int id) {
     case 4:
         return isSeafoodTopping(id) || mine;
     case 5:
-        return (stall != 1 && isBeefCube(id)) || mine;
+        return (stall != 1 && isBeefTopping(id)) || mine;
     default:
         return mine;
     }

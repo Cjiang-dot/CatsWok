@@ -11,9 +11,10 @@ inline float kitchenPieceScale(int id){
 }
 // Skins and side mains share the 24-unit tile of the older staples, but their art fills only
 // 13.5 to 19.2 of it, so a raw skin reads half the size of a folded dumpling (39 to 55 units
-// in the wok). Bring them up to the dumpling size the wok already draws.
+// in the wok). Bring them up to the dumpling size the wok already draws, at 80% of the size
+// they were first drawn at.
 inline float staplePieceScale(int kind){
-    return staple(kind).stapleKind!=0?3.f:1.f;
+    return staple(kind).stapleKind!=0?2.4f:1.f;
 }
 
 inline void morsel(Graphics& g,int kind,float x,float y,float size,float angle=0,BYTE alpha=255){
@@ -231,14 +232,17 @@ inline void renderFolded(Graphics& g,const plugins::Image& unit,const PortionBag
 // built around and how far the slots spread there. The sides are painted first so the centre
 // heap stays on top of whatever overflowed to them. `amounts` and `blend` carry the
 // seasoning the pieces were folded with, so a served dumpling keeps the colour it had in
-// the wok.
+// the wok. `limitX` is the half width the container can take: a piece is moved inwards until
+// its own width fits, so a narrow container stacks its pieces instead of spilling past its
+// sides.
 inline void platedPieces(Graphics& g,const char* id,float width,int from,int to,
                          float originX=0.f,float originY=0.f,float spread=1.f,float spreadY=1.f,
-                         const PortionBag* amounts=nullptr,float blend=90.f){
+                         const PortionBag* amounts=nullptr,float blend=90.f,float limitX=0.f){
     const PlatedFamily family=platedFamily(id);
     if(!family.family)return;
     const PortionBag none{};
     const PortionBag& seasoned=amounts?*amounts:none;
+    const float room=limitX>0.f?std::max(0.f,limitX-width/2.f):0.f;
     for(int pass=0;pass<2;++pass)
         for(int slot=from;slot<to;++slot){
             if((slot<platedCentre)!=(pass==1))continue;
@@ -246,7 +250,8 @@ inline void platedPieces(Graphics& g,const char* id,float width,int from,int to,
             if(!unit.svg)continue;
             const float size=unit.box[2]>1.f?width/unit.box[2]:1.f;
             ScopedGraphicsState piece(g);
-            g.TranslateTransform(originX+platedSlotX[slot]*spread,originY+platedSlotY[slot]*spreadY);
+            const float x=originX+platedSlotX[slot]*spread;
+            g.TranslateTransform(limitX>0.f?std::clamp(x,originX-room,originX+room):x,originY+platedSlotY[slot]*spreadY);
             g.RotateTransform(float((slot*37)%19)-9.f);
             g.ScaleTransform(size,size);
             g.TranslateTransform(-unit.box[0]-unit.box[2]/2,-unit.box[1]-unit.box[3]/2);
@@ -288,6 +293,39 @@ inline int dishItems(std::array<DishItem,ricePieces+ToppingPile::capacity>& item
     return int(count);
 }
 
+// How long a served skewer reaches either side of its own centre, in the container's units.
+// The stick is drawn a little longer than the row of cubes it carries, so both ends show.
+inline constexpr float skewerReach=30.f;
+// How far apart the cubes ride the stick. Three cooked cubes fill it without touching.
+inline constexpr float skewerGap=17.f;
+
+// One skewer of cooked meat, drawn around its own centre. The stick's art runs corner to
+// corner of its own box, so it is turned flat first and the cubes are then laid along it.
+// `angle` is the whole skewer's own slant; the cubes keep the stick's line.
+inline void skewerPiece(Graphics& g,const plugins::Entry& entry,PointF at,float angle,const PortionBag& p,float piece){
+    if(!entry.skewerArt.svg||!entry.servedArt.svg)return;
+    ScopedGraphicsState state(g);
+    g.TranslateTransform(at.X,at.Y);
+    g.RotateTransform(angle);
+    {
+        // The stick spans about 23.8 units of its 24-unit box, at roughly -34 degrees.
+        ScopedGraphicsState stick(g);
+        g.RotateTransform(34.36f);
+        const float size=skewerReach*2.f*1.18f/23.8f*piece;
+        g.ScaleTransform(size,size);
+        svg_asset::render(g,*entry.skewerArt.svg,255);
+    }
+    const float cube=skewerGap/18.f*1.12f*piece;
+    for(int i=-1;i<=1;++i){
+        ScopedGraphicsState meat(g);
+        g.TranslateTransform(i*skewerGap*piece,0);
+        g.ScaleTransform(cube,cube);
+        svg_asset::renderPaint(g,*entry.servedArt.svg,255,[&](std::size_t,unsigned color){
+            return foodTint(color,p,90);
+        });
+    }
+}
+
 inline void dishPiece(Graphics& g,const DishItem& item,PointF at,const PortionBag& p,
                       const Staples& staples,float piece){
     if(item.kind>=0){
@@ -295,6 +333,14 @@ inline void dishPiece(Graphics& g,const DishItem& item,PointF at,const PortionBa
         morsel(g,item.kind,at.X,at.Y,kitchenPieceScale(item.kind)*1.12f*piece,angle);
     }else{
         const auto part=staplePart(staples,item.index);
+        const auto& entry=staple(part.kind);
+        // A skewered main leaves the kitchen threaded: one stick carries three cooked
+        // pieces, so the box shows a few skewers rather than the wok's loose cubes.
+        if(entry.skewered){
+            if(part.ordinal%(entry.stride*4))return;
+            skewerPiece(g,entry,at,float((item.index*37)%160)-80,p,piece);
+            return;
+        }
         if(!stapleVisible(part))return;
         stapleMorsel(g,part.kind,at.X,at.Y,staplePieceScale(part.kind)*piece,float((item.index*37)%160)-80,p,90,255,item.index);
     }
@@ -302,18 +348,20 @@ inline void dishPiece(Graphics& g,const DishItem& item,PointF at,const PortionBa
 
 // The food itself, drawn around the foam box's own origin. `mound` is off for wrapper pots,
 // whose silhouette comes from the plated pieces instead. `piece` undoes the container's own
-// scale so a piece keeps the size it had in the wok.
+// scale so a piece keeps the size it had in the wok. `limitX` is the half width the container
+// can take; a piece is moved inwards until it fits, so nothing spills past the sides.
 inline void dishFood(Graphics& g,const PortionBag& p,const ToppingPile* live,const Staples& staples,
-                     int albumToppings,bool mound,float piece=1.f,float narrow=1.f){
+                     int albumToppings,bool mound,float piece=1.f,float narrow=1.f,float limitX=0.f){
     bool seasoned=false;for(int i=0;i<ingredientCount();++i)seasoned|=p[i]>0&&ingredient(i).strength>0&&ingredient(i).wet!=plugins::Wet::oil;
     const auto first=live?bottomRow(live->count,ToppingPile::rows)*ToppingPile::perRow:0;
     const int liveCount=live?int(live->count-first):0;
     bool hasToppings=false;
     for(int k=0;k<ingredientCount();++k)if(kitchen::stacks(k) && p[k])hasToppings=true;
     const DishHeap heap(mound?(live?liveCount:(hasToppings?24:0)):26,narrow);
-    if(mound){
+    const int baseStaple=staplePart(staples,0).kind;
+    // A skewered main has no loose heap under it: the sticks are the heap.
+    if(mound&&!staple(baseStaple).skewered){
         GraphicsPath shape;heap.outline(shape);
-        const int baseStaple=staplePart(staples,0).kind;
         unsigned baseColor=staple(baseStaple).mound;
         art::shape(g,shape,foodTint(seasoned?riceTint(baseColor,0xD9AE78,.5f):baseColor,p,90),seasoned?0xB78C5C:0xD2B27B,1.3f);
     }
@@ -321,7 +369,24 @@ inline void dishFood(Graphics& g,const PortionBag& p,const ToppingPile* live,con
     const int count=dishItems(items,p,live,albumToppings,mound);
     struct Item {PointF point;int at;};
     std::array<Item,ricePieces+ToppingPile::capacity> placed{};
-    for(int i=0;i<count;++i)placed[i]={heap.point(items[i].heapIndex,items[i].fill),i};
+    for(int i=0;i<count;++i){
+        PointF at=heap.point(items[i].heapIndex,items[i].fill);
+        if(limitX>0.f){
+            // How far the piece reaches either side of its own centre, so it is moved inwards
+            // until its own art fits inside the container instead of hanging over the side.
+            float half;
+            if(items[i].kind>=0)
+                half=ingredient(items[i].kind).art.box[2]*kitchenPieceScale(items[i].kind)*1.12f*piece*.5f;
+            else{
+                const auto& base=staple(staplePart(staples,items[i].index).kind);
+                half=base.skewered?skewerReach*piece:
+                     base.art.box[2]*staplePieceScale(staplePart(staples,items[i].index).kind)*piece*.5f;
+            }
+            const float room=std::max(0.f,limitX-half);
+            at.X=std::clamp(at.X,-room,room);
+        }
+        placed[i]={at,i};
+    }
     // A simple 2D drawing order keeps the lower pieces at the front.
     std::stable_sort(placed.begin(),placed.begin()+count,[&](const Item& a,const Item& b){
         return a.point.Y<b.point.Y;
@@ -334,17 +399,18 @@ inline void dishFood(Graphics& g,const PortionBag& p,const ToppingPile* live,con
 // food area. The soup pot draws the very same heap, so what boils in the pot is piled exactly
 // like what is served: no second set of sizes and no second way of stacking. `narrow` is for a
 // container that is not as wide as the box; the heap then stands taller rather than spreading.
+// `limitX` is the half width the container can take, so no piece is left hanging past its sides.
 inline void boxedFood(Graphics& g,const PortionBag& p,const ToppingPile* live,const Staples& staples,
-                      int albumToppings,int wrapped,bool soup,float narrow=1.f,float blend=90.f){
+                      int albumToppings,int wrapped,bool soup,float narrow=1.f,float blend=90.f,float limitX=0.f){
     const int base=taste::potBase(staples);
     if(taste::isWrapper(base)){
         const char* id=platedSkin(base,soup,wrapped>=Game::wrapperCount);
         const PlatedFamily family=platedFamily(id);
         platedPieces(g,id,dumplingWidth,0,family.family?std::min(family.count,int(std::size(platedSlotX))):0,
-                     0.f,0.f,narrow,1.f/narrow,&p,blend);
-        dishFood(g,p,live,staples,albumToppings,false,1.f,narrow);
+                     0.f,0.f,narrow,1.f/narrow,&p,blend,limitX);
+        dishFood(g,p,live,staples,albumToppings,false,1.f,narrow,limitX);
     }else{
-        dishFood(g,p,live,staples,albumToppings,true,1.f,narrow);
+        dishFood(g,p,live,staples,albumToppings,true,1.f,narrow,limitX);
     }
 }
 
@@ -455,9 +521,12 @@ inline void servedDish(Graphics& g,const PortionBag* amounts,const ToppingPile* 
         GraphicsPath mouth;
         append(mouth,layers[2]);
         mouth.SetFillMode(FillModeWinding);
-        mouth.AddRectangle(RectF(-60,-400,120,385));
+        // The air above the back rim is as wide as the whole box, so a pile that spreads past
+        // the opening is never cut off at the sides.
+        mouth.AddRectangle(RectF(-66,-400,132,385));
         g.SetClip(&mouth,CombineModeIntersect);
-        boxedFood(g,*amounts,live,staples,albumToppings,wrapped,false,1.f,blend);
+        // The box is 132 units wide, so no piece is left hanging past its sides.
+        boxedFood(g,*amounts,live,staples,albumToppings,wrapped,false,1.f,blend,66.f);
     }
     // The low front pieces sit behind the foam rim and its thick front wall.
     ScopedGraphicsState front(g);

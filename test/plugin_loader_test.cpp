@@ -120,7 +120,7 @@ int main(int argc, char **argv) {
     auto black = r->find("core:character/black-cat");
     auto copy = r->find("p:9567d56f144e/core:character/black-cat");
     assert(black != invalid && copy != invalid && black != copy && r->slot(copy) == black);
-    assert(r->of(Kind::ingredient).size() == 39);
+    assert(r->of(Kind::ingredient).size() == 38);
     for (auto gift : r->gifts)
         assert(gift != invalid && !(*r)[gift].free);
     std::cout << "Plugin discovery, isolation, versions and translations passed\n";
