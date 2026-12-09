@@ -736,22 +736,8 @@
       "tasteStall": "griddle",
       "icon": "assets/svg/serving/main-ingredients/tofu-purchase.svg",
       "description": "staple.tofu.description",
-      "morsel": "assets/svg/serving/main-ingredients/tofu-wok.svg",
+      "morsel": "assets/svg/serving/main-ingredients/tofu-pan-fried.svg",
       "mound": "#F4EAD2"
-    },
-    {
-      "id": "dried-tofu",
-      "name": "staple.dried-tofu",
-      "price": 45,
-      "stride": 8,
-      "countsAsNonRiceBase": true,
-      "renderMode": "rigid",
-      "stapleKind": "side",
-      "tasteStall": "griddle",
-      "icon": "assets/svg/serving/main-ingredients/dried-tofu-purchase.svg",
-      "description": "staple.dried-tofu.description",
-      "morsel": "assets/svg/serving/main-ingredients/dried-tofu-wok.svg",
-      "mound": "#D9B98A"
     },
     {
       "id": "beef-cube",
@@ -1003,6 +989,16 @@
       "id": "pan-fried-wrapper-6",
       "name": "prop.pan-fried-wrapper-6",
       "asset": "assets/svg/serving/wrapper-dishes/pan-fried-wrapper-6.svg"
+    },
+    {
+      "id": "egg-dumpling-1",
+      "name": "prop.egg-dumpling-1",
+      "asset": "assets/svg/ingredients/egg-dumpling.svg"
+    },
+    {
+      "id": "egg-dumpling-pan-fried-1",
+      "name": "prop.egg-dumpling-pan-fried-1",
+      "asset": "assets/svg/ingredients/egg-dumpling-pan-fried.svg"
     }
   ],
   "characters": [

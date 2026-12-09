@@ -182,11 +182,24 @@ inline PointF soupSpot(int index,bool surface){
 // picture of the whole plate, which would spread the pieces apart as it grows them.
 inline constexpr float dumplingWidth=48.f;
 
+// How many egg portions a portion carries. Ten is the amount that turns a dumpling skin into an
+// egg dumpling; the dish keeps its slot, only the picture changes.
+inline int eggPortions(const PortionBag& p){
+    int total=0;
+    for(int i=0;i<ingredientCount();++i)
+        if(taste::isEgg(i))total+=p[i];
+    return total;
+}
+
 // A wrapper pot is drawn from its plated art. Skins that were never wrapped read as wrapper
 // soup, which is a real dish recording the same slot, so only the picture differs. The art is
 // picked by container, never by skin: the soup pieces are authored on the bowl's 360 canvas
-// and would fly out of a foam box.
-inline const char* platedSkin(int base,bool soup,bool complete){
+// and would fly out of a foam box. A dumpling skin that took ten egg portions is served as an
+// egg dumpling instead, boiled in the bowl and pan-fried in the box; a wonton skin has no egg
+// form.
+inline const char* platedSkin(int base,bool soup,bool complete,int egg=0){
+    if(taste::isDumplingSkin(base)&&egg>=10)
+        return soup?"core:prop/egg-dumpling":"core:prop/egg-dumpling-pan-fried";
     if(soup)
         return taste::isWontonSkin(base)?(complete?"core:prop/wonton":"core:prop/boiled-wrapper-soup")
                                         :(complete?"core:prop/boiled-dumplings":"core:prop/boiled-wrapper-soup");
@@ -198,6 +211,9 @@ inline const char* platedSkin(int base,bool soup,bool complete){
 struct PlatedFamily {const char* family;int count;};
 inline PlatedFamily platedFamily(const char* id){
     const std::string_view key(id);
+    // Each egg dumpling was drawn as a single piece, so every piece of the heap reuses it.
+    if(key=="core:prop/egg-dumpling")return {"core:prop/egg-dumpling-",1};
+    if(key=="core:prop/egg-dumpling-pan-fried")return {"core:prop/egg-dumpling-pan-fried-",1};
     if(key=="core:prop/pan-fried-dumplings")return {"core:prop/pan-fried-dumpling-",5};
     if(key=="core:prop/pan-fried-wrapper-soup")return {"core:prop/pan-fried-wrapper-",6};
     if(key=="core:prop/boiled-dumplings")return {"core:prop/boiled-dumpling-",5};
@@ -404,7 +420,7 @@ inline void boxedFood(Graphics& g,const PortionBag& p,const ToppingPile* live,co
                       int albumToppings,int wrapped,bool soup,float narrow=1.f,float blend=90.f,float limitX=0.f){
     const int base=taste::potBase(staples);
     if(taste::isWrapper(base)){
-        const char* id=platedSkin(base,soup,wrapped>=Game::wrapperCount);
+        const char* id=platedSkin(base,soup,wrapped>=Game::wrapperCount,eggPortions(p));
         const PlatedFamily family=platedFamily(id);
         platedPieces(g,id,dumplingWidth,0,family.family?std::min(family.count,int(std::size(platedSlotX))):0,
                      0.f,0.f,narrow,1.f/narrow,&p,blend,limitX);
@@ -462,7 +478,7 @@ inline void servedDish(Graphics& g,const PortionBag* amounts,const ToppingPile* 
             ui_font::TextFont font(msg::unknownDishIcon.wide(),60,true);
             SolidBrush brush(rgb(0x777C70));g.DrawString(msg::unknownDishIcon.wide(),1,&font.font,PointF(150,60),&brush);
         }else{
-            const char* id=skin?platedSkin(base,true,complete):nullptr;
+            const char* id=skin?platedSkin(base,true,complete,amounts?eggPortions(*amounts):0):nullptr;
             const PlatedFamily family=id?platedFamily(id):PlatedFamily{nullptr,0};
             const int plated=family.family?std::min(family.count,int(std::size(platedSlotX))):0;
             const int held=std::min(plated,soupStapleSlots);

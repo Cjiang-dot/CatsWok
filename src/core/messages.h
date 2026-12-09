@@ -82,6 +82,7 @@ inline constexpr auto saucepanBoiling = CATSWOK_MESSAGE("d08ee977-abf2-477c-ab71
 inline constexpr auto saucepanBought = CATSWOK_MESSAGE("f65afa6f-e571-4c07-9a1c-34a62ff01389");
 inline constexpr auto wontonSkinBlocked = CATSWOK_MESSAGE("638e80ba-5fa1-46ba-87da-08954954cdfd");
 inline constexpr auto extraSlot = CATSWOK_MESSAGE("39030607-530d-4733-8169-aed55b5dd1c4");
+inline constexpr auto stallLockedHint = CATSWOK_MESSAGE("2b76af57-cc54-44fd-9ba4-4d9e96e6a8e2");
 inline constexpr auto soupChanceTitle = CATSWOK_MESSAGE("a07b5041-4ad3-4248-83d0-f29372581e96");
 inline constexpr auto soupChanceExplanation = CATSWOK_MESSAGE("9c00377a-dd5f-44d2-8922-b844559fcc57");
 inline constexpr auto soupChanceValue = CATSWOK_MESSAGE("950acf45-c00e-465b-be0e-c7558790c46c");

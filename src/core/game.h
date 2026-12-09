@@ -176,6 +176,33 @@ struct Game {
         dirty = true;
         return true;
     }
+    // ---- stalls -----------------------------------------------------------
+    // The stir-fry stall is open from the start. The hot soup stall needs the soup pot, and the
+    // griddle and grill stalls open as soon as their main ingredient is bought, so there is no
+    // separate unlock step: buying tofu opens the griddle, buying beef cubes opens the grill.
+    // A locked stall has no main to cook, so it can never become a candidate anyway; this only
+    // tells the cookbook what to say while the stall is still closed.
+    bool stallUnlocked(int s) const {
+        if (s == 0)
+            return true;
+        if (s == 1)
+            return ownsSaucepan();
+        for (int i = 0; i < stapleCount(); ++i)
+            if (staple(i).stapleStall == s && ownsStaple(i))
+                return true;
+        return false;
+    }
+    // What the player still has to buy before stall `s` opens, for the cookbook hint.
+    std::wstring stallGateName(int s) const {
+        if (s == 1) {
+            const auto h = saucepanHandle();
+            return h == plugins::invalid ? std::wstring{} : (*registry)[h].name;
+        }
+        for (int i = 0; i < stapleCount(); ++i)
+            if (staple(i).stapleStall == s)
+                return staple(i).name;
+        return {};
+    }
     // The hot soup stall only takes a pot while the soup pot is owned and idle.
     bool soupOpen() const { return ownsSaucepan() && soupRemaining <= 0; }
     // True while a judged dish is still boiling and has not been paid for yet.
@@ -344,7 +371,7 @@ struct Game {
     bool save();
     PortionBag portions{}, lastPortions{};
     InputSettings controls;
-    int preferredSlot = -1, biasChance = 80, soupChance = 65;
+    int preferredSlot = -1, biasChance = 80, soupChance = 35;
     int focusedStall = -1, stallPage = 0, lastSlot = -1, aromaBank = 0;
     unsigned claimedStallRewards = 0;
     std::array<int, taste::count> dishServings{};

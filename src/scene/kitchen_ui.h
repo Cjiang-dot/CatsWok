@@ -259,12 +259,19 @@ static std::vector<std::wstring> details(const plugins::PackInfo& p,int width){
         text(g,taste::names[s].wide(),23,178,width-250.f,18,0x51442F,true,26);
         text(g,msg::cookbookProgress.format(std::count_if(game.dishServings.begin(),game.dishServings.end(),[](int x){return x>0;}),taste::count),width-200.f,177,180,12,0x8C7A64);
         const float progressWidth=std::max(70.f,width-338.f);
-        art::roundBox(g,0xDED9C5,24,210,progressWidth,10,5);
-        if(n)art::roundBox(g,0x8AA26A,24,210,std::max(5.f,progressWidth*n/goal),10,5);
-        text(g,msg::stallGoalProgress.format(n,goal),progressWidth+33,203,100,13,0x728154,true,25);
         const bool claimed=(game.claimedStallRewards&(1u<<s))!=0;
-        button(g,{width-224.f,204,204,29},claimed?msg::giftAlreadyClaimed.wide():(n==goal?msg::claimGift.wide():msg::regionalGiftRequirement.format(goal,goal)),n==goal,!claimed);
-        text(g,taste::giftNames[s].wide(),width-224.f,235,204,10.5f,0x8C7A64,false,20);
+        if(game.stallUnlocked(s)){
+            art::roundBox(g,0xDED9C5,24,210,progressWidth,10,5);
+            if(n)art::roundBox(g,0x8AA26A,24,210,std::max(5.f,progressWidth*n/goal),10,5);
+            text(g,msg::stallGoalProgress.format(n,goal),progressWidth+33,203,100,13,0x728154,true,25);
+            button(g,{width-224.f,204,204,29},claimed?msg::giftAlreadyClaimed.wide():(n==goal?msg::claimGift.wide():msg::regionalGiftRequirement.format(goal,goal)),n==goal,!claimed);
+            text(g,taste::giftNames[s].wide(),width-224.f,235,204,10.5f,0x8C7A64,false,20);
+        }else{
+            // A closed stall has nothing to collect yet, so the bar and the gift give way to
+            // the one thing that opens it.
+            art::roundBox(g,0xDED9C5,24,210,progressWidth,10,5);
+            text(g,msg::stallLockedHint.format(game.stallGateName(s)),progressWidth+33,203,width-338.f-progressWidth,13,0x9A8A6C,true,25);
+        }
         button(g,{22,237,137,31},game.focusedStall==s?msg::stopFocusing.wide():msg::focusThisRegion.wide(),game.focusedStall==s);
         if(!game.stallDisplayed(s))button(g,{169,237,220,31},game.ownsStallIngredient(s)?msg::setOutLocalSeasonings.wide():msg::shopLocalSeasonings.wide());
         std::wstring tickets;for(int i=0;i<ingredientCount();++i)if(taste::seasoningStall(ingredient(i).seasonGroup)==s){if(!tickets.empty())tickets+=msg::ingredientSeparator.wide();tickets+=ingredient(i).name;}
