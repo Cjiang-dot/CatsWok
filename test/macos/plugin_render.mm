@@ -76,7 +76,8 @@ void manage(kitchen::Session &session) {
     assert(game.select(game.registry->find(id)));
     ui.setTab(game, 5);
     controls.click(340, 142, 820, 650);
-    assert(ui.settingsPage == 2);
+    assert(ui.trayEditor(game));
+    ui.settingsPage = 2;
     auto findPack = [&] {
         for (size_t i = 0; i < game.registry->packs.size(); ++i)
             if (game.registry->packs[i].key == "9567d56f144e/alien-cat")

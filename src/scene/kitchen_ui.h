@@ -136,7 +136,7 @@ struct UI {
         if(trayEditor(game))settingsPage=0;
         trayBatch=false;traySelection.clear();selectedTrays.clear();cancelPointer();note.clear();return true;
     }
-    static RectF trayEditorTab(){return {466,130,150,30};}
+    static RectF trayEditorTab(){return {319,130,150,30};}
     static RectF trayTools(int index,int width){const float w=(width-72.f)/5;return {36+index*w,606,w-7,32};}
     static RectF trayBatchButton(int index,int width,int height){return {width-340.f+index*108.f,height-39.f,102,32};}
     struct TrayBoard {
@@ -370,7 +370,6 @@ static std::vector<std::wstring> details(const plugins::PackInfo& p,int width){
         const auto& input=game.controls;
         button(g,{25,130,135,30},msg::controls.wide(),settingsPage==0);
         button(g,{172,130,135,30},msg::favoriteOdds.wide(),settingsPage==1);
-        button(g,{319,130,135,30},msg::pluginsTab.wide(),settingsPage==2);
         button(g,trayEditorTab(),msg::trayLayoutTitle.wide(),settingsPage==3);
         if(settingsPage==3){paintTrayEditor(g,game,width);return;}
         if(settingsPage==2){paintPlugins(g,game,width);return;}
@@ -690,7 +689,6 @@ public:
         if(game.kitchenTab==5){
             const auto p=settingsPoint(x,y,width,height);x=p.X;y=p.Y;
             if(inside({25,130,135,30},x,y) || inside({172,130,135,30},x,y)){settingsPage=x<170?0:1;capturingKey=false;note.clear();return false;}
-            if(inside({319,130,135,30},x,y)){settingsPage=2;capturingKey=false;note.clear();return false;}
             if(inside(trayEditorTab(),x,y)){openTrayEditor(game);return false;}
             if(settingsPage==3)return clickTrayEditor(game,x,y,width);
             if(settingsPage==2)return clickPlugins(game,x,y,width);
