@@ -109,7 +109,7 @@ int main(){
             const auto board=backkitchen::UI::trayBoard(original,820);
             const auto center=original.trays[id].center;
             const float x=board.x+center.x*board.scale,y=board.y+center.y*board.scale;
-            require(ui.pointerDown(shop,x,y,820,650,2.0) && ui.selectedTray==id,"Editor misses the frontmost tray");
+            require(ui.pointerDown(shop,x,y,820,650,2.0) && ui.selectedTrays==std::set<int>{id},"Editor misses the frontmost tray");
             bool moved=false;
             for(int dx:{-4,4,-2,2}){
                 auto target=original.positions[id];target.gx+=dx;target.gy-=dx;
@@ -120,6 +120,39 @@ int main(){
                 moved=true;break;
             }
             require(moved,"Could not find an open drop position");
+            const art::TrayLayout afterSingle(shop);
+            const auto groupBoard=backkitchen::UI::trayBoard(afterSingle,820);
+            const auto centerNow=afterSingle.trays[id].center;
+            const float groupX=groupBoard.x+centerNow.x*groupBoard.scale,groupY=groupBoard.y+centerNow.y*groupBoard.scale;
+            int secondTray=-1;
+            float secondX=0,secondY=0;
+            for(int other:afterSingle.order){
+                const auto point=afterSingle.trays[other].center;
+                if(other!=id && afterSingle.hit(point)==other){
+                    secondTray=other;secondX=groupBoard.x+point.x*groupBoard.scale;secondY=groupBoard.y+point.y*groupBoard.scale;break;
+                }
+            }
+            require(secondTray>=0 && ui.trayRightClick(shop,secondX,secondY,820,650) && ui.selectedTrays.size()==2,"Right click did not add a tray to the layout selection");
+            require(ui.trayRightClick(shop,secondX,secondY,820,650) && ui.selectedTrays.size()==1,"Right click did not deselect the tray");
+            require(ui.trayRightClick(shop,secondX,secondY,820,650),"Could not reselect the second tray");
+            require(ui.pointerDown(shop,groupX,groupY,820,650,3.0) && ui.selectedTrays.size()==2,"Left drag of an existing selection replaced the group");
+            const auto blocked=afterSingle.positions[secondTray];
+            require(!afterSingle.canMove({{id,blocked},{secondTray,blocked}}),"A group move can put two trays in the same space");
+            bool movedGroup=false;
+            for(int dx:{-3,3,-2,2,-1,1})for(int dy:{0,-1,1,-2,2}){
+                if(movedGroup)break;
+                art::TrayMoves moves;
+                for(int selected:ui.selectedTrays){auto p=afterSingle.positions[selected];p.gx+=dx;p.gy+=dy;moves.emplace(selected,p);}
+                const float endX=groupX+(dx-dy)*art::trayStepX*groupBoard.scale;
+                const float endY=groupY+(dx+dy)*art::trayStepY*groupBoard.scale;
+                if(!backkitchen::inside(groupBoard.rect,endX,endY)||!afterSingle.canMove(moves))continue;
+                require(ui.pointerMove(shop,endX,endY,820,650) && ui.dragValid,"Legal group drag was rejected");
+                require(ui.pointerUp(shop,endX,endY,820,650,3.2),"Group drag did not consume the release");
+                const art::TrayLayout afterGroup(shop);
+                for(const auto& [id,p]:moves)require(afterGroup.positions[id]==p,"Group drag lost a tray or changed its offset");
+                movedGroup=true;
+            }
+            require(movedGroup,"Could not find an open position for the group");
             const auto reset=backkitchen::UI::trayTools(3,820);
             require(ui.click(shop,reset.X+7,reset.Y+7,820,650) && shop.inventory.trayPositions.empty(),"Restore defaults leaves custom tray positions");
             require(ui.exitTrayMode(shop),"Layout editor cannot exit independently of the shop");

@@ -214,6 +214,11 @@ static unsigned binding(CGKeyCode key) {
     host->controls->kitchen.pointerDown(host->session->game,p.x,p.y,int(self.bounds.size.width),int(self.bounds.size.height),now());
     self.needsDisplay=YES;
 }
+- (void)rightMouseDown:(NSEvent*)event {
+    const auto p=[self convertPoint:event.locationInWindow fromView:nil];
+    auto* host=self.host;
+    if(host->controls->kitchen.trayRightClick(host->session->game,p.x,p.y,int(self.bounds.size.width),int(self.bounds.size.height)))self.needsDisplay=YES;
+}
 - (void)mouseDragged:(NSEvent*)event {
     const auto p=[self convertPoint:event.locationInWindow fromView:nil];
     auto* host=self.host;

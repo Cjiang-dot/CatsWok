@@ -85,8 +85,9 @@ struct PageCache {
         mix(game.stallPage);mix(game.focusedStall+1);mix(game.claimedStallRewards);
         mix(game.soupChance);mix(game.alternateSoup);mix(game.ownsSaucepan());mix(int(std::lround(game.soupRemaining*10)));
         mix(game.preferredSlot+1);mix(game.biasChance);mix(ui.settingsPage);
-        mix(ui.trayBatch);mix(ui.selectedTray+1);mix(ui.dragTray+1);mix(ui.dragMoved);mix(ui.dragValid);
-        mix(ui.dragPosition.gx);mix(ui.dragPosition.gy);mix(ui.dragPosition.layer);mix(ui.dragPosition.flipped);
+        mix(ui.trayBatch);mix(ui.selectedTrays.size());mix(ui.dragMoves.size());mix(ui.dragValid);
+        for(int id:ui.selectedTrays)mix(id);
+        for(const auto& [id,p]:ui.dragMoves){mix(id);mix(p.gx);mix(p.gy);mix(p.layer);mix(p.flipped);}
         for(const auto& id:ui.traySelection){mix(id.size());for(unsigned char c:id)mix(c);}
         for(const auto& [id,p]:game.inventory.trayPositions){
             mix(id.size());for(unsigned char c:id)mix(c);

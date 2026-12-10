@@ -76,6 +76,16 @@ int main(){
             SendMessageW(shop,WM_LBUTTONDOWN,MK_LBUTTON,spot);
             SendMessageW(shop,WM_LBUTTONUP,0,spot);
             require(!app.session.game.displayed(seasoning),"Native short press does not toggle the tray");
+            app.controls.kitchen.openTrayEditor(app.session.game);
+            const art::TrayLayout layout(app.session.game);
+            const auto board=backkitchen::UI::trayBoard(layout,820);
+            const int front=layout.order.back();
+            const auto center=layout.trays[front].center;
+            const LPARAM trayPoint=MAKELPARAM(int(board.x+center.x*board.scale),int(board.y+center.y*board.scale));
+            SendMessageW(shop,WM_RBUTTONUP,0,trayPoint);
+            require(app.controls.kitchen.selectedTrays.count(front)==1,"Native right click does not add a tray in the layout editor");
+            SendMessageW(shop,WM_RBUTTONUP,0,trayPoint);
+            require(app.controls.kitchen.selectedTrays.empty(),"Native right click does not remove a selected tray");
             DestroyWindow(shop);testForeground=nullptr;require(!app.ingredientSearch && !app.searchFont,"Closing kitchen leaks search control/font");
         }
         UnregisterClassW(shopClass,instance);for(const auto& file:std::filesystem::directory_iterator(root))std::filesystem::remove(file.path());std::filesystem::remove(root);

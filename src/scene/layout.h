@@ -99,6 +99,7 @@ inline TrayPosition nearestTraySlot(TrayPosition wanted,const std::vector<TrayPo
         }
     return wanted;
 }
+using TrayMoves=std::map<int,TrayPosition>;
 struct TrayLayout {
     static constexpr int capacity=Inventory::traysPerPage;
     std::vector<TrayPosition> positions;
@@ -153,14 +154,28 @@ struct TrayLayout {
             for(const auto& face:trayFaces(positions[*it]))if(trayContains(face,point))return *it;
         return -1;
     }
-    bool canMove(int id,const TrayPosition& p) const {
-        std::vector<TrayPosition> others;
-        for(int other:order)if(other!=id)others.push_back(positions[other]);
-        return trayFits(p,others);
+    bool canMove(const TrayMoves& moves) const {
+        for(const auto& [id,p]:moves)
+            if(id<0 || id>=int(visible.size()) || !visible[id] || !p.valid())return false;
+        std::vector<TrayPosition> result;
+        for(int id:order){
+            const auto found=moves.find(id);
+            const auto& p=found==moves.end()?positions[id]:found->second;
+            if(std::any_of(result.begin(),result.end(),[&](const auto& other){return trayOccupies(p,other);}))return false;
+            result.push_back(p);
+        }
+        return traysVisible(std::move(result));
+    }
+    bool canMove(int id,const TrayPosition& p) const{return canMove({{id,p}});}
+    void saveMoves(Game& game,const TrayMoves& moves) const {
+        for(int tray:order){
+            const auto found=moves.find(tray);
+            game.inventory.trayPositions[ingredient(tray).id]=found==moves.end()?positions[tray]:found->second;
+        }
+        game.dirty=true;
     }
     void saveMove(Game& game,int id,const TrayPosition& p) const {
-        for(int tray:order)game.inventory.trayPositions[ingredient(tray).id]=tray==id?p:positions[tray];
-        game.dirty=true;
+        saveMoves(game,{{id,p}});
     }
 };
 struct SceneLayout {int width=art::width,height=art::height,offsetX=0,offsetY=0;};

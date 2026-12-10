@@ -252,6 +252,10 @@ struct App {
         }),this);
         g_signal_connect(page,"size-allocate",reinterpret_cast<GCallback>(+[](GtkWidget*,GdkRectangle*,App* a){a->refresh();}),this);
         g_signal_connect(page,"button-press-event",reinterpret_cast<GCallback>(+[](GtkWidget*,GdkEventButton* e,App* a)->gboolean{
+            if(e->button==3 && e->type==GDK_BUTTON_PRESS){
+                if(!a->controls.kitchen.trayRightClick(a->session.game,e->x,e->y,a->width(),a->height()))return FALSE;
+                a->refresh();return TRUE;
+            }
             if(e->button!=1)return FALSE;
             if(e->type==GDK_2BUTTON_PRESS && backkitchen::onToolsTitle(e->x,e->y)){a->openTools();return TRUE;}
             if(e->type!=GDK_BUTTON_PRESS)return FALSE;

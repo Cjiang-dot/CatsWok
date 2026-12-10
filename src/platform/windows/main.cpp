@@ -761,6 +761,12 @@ LRESULT CALLBACK shopProc(HWND window,UINT msg,WPARAM param,LPARAM data){
         if(GetCapture()==window)ReleaseCapture();
         app->kitchenChanged(changed);return 0;
     }
+    case WM_RBUTTONUP:{
+        const auto client=app->kitchenClient();
+        if(app->controls.kitchen.trayRightClick(app->session.game,short(LOWORD(data))/app->kitchenScale,
+                                                short(HIWORD(data))/app->kitchenScale,client.cx,client.cy))app->updateShop();
+        return 0;
+    }
     case WM_MOUSEMOVE:{
         const auto client=app->kitchenClient();
         if(app->controls.kitchen.pointerMove(app->session.game,short(LOWORD(data))/app->kitchenScale,
