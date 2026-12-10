@@ -10,38 +10,157 @@ using kitchen::faceX;
 using kitchen::eyeY;
 inline constexpr int width = 384, height = 422;
 
-struct TrayPlacement { kitchen::Vec center; float scale; bool mirrored; };
-// Compact grids nest the trays along their rims. Center a short last row under the full rows.
-constexpr TrayPlacement traySlot(bool seasoning,int slot,float scale,int count){
-    const int columns=std::clamp(count,1,3);
-    const int row=slot/columns;
-    const int inRow=std::min(columns,count-row*columns);
-    const float column=slot%columns+(columns-inRow)*.5f;
-    const float x=78.f-column*46.f;
-    const float y=59.f+row*33.f;
-    return {{seasoning?x:380.f-x,y},scale*.72f,!seasoning};
-}
+struct TrayPlacement { kitchen::Vec center; float scale=1.f; bool mirrored=false; };
 inline float trayScale(int id){return ingredient(id).trayScale;}
+
+inline constexpr float trayStepX=17.f,trayStepY=8.5f,trayDepth=10.2f;
+inline constexpr kitchen::Vec trayOrigin{18.f,106.f};
+using TrayFace=std::array<kitchen::Vec,4>;
+using TrayFaces=std::array<TrayFace,3>;
+inline constexpr int trayLength(const TrayPosition& p){return p.flipped?1:2;}
+inline constexpr int trayWidth(const TrayPosition& p){return p.flipped?2:1;}
+inline kitchen::Vec trayCorner(const TrayPosition& p){
+    return trayOrigin+kitchen::Vec{(p.gx-p.gy)*trayStepX,(p.gx+p.gy)*trayStepY-p.layer*trayDepth};
+}
+inline TrayFaces trayFaces(const TrayPosition& p){
+    const auto a=trayCorner(p),u=kitchen::Vec{trayStepX,trayStepY}*float(trayLength(p)),
+               v=kitchen::Vec{-trayStepX,trayStepY}*float(trayWidth(p));
+    const auto b=a+u,c=a+u+v,d=a+v,down=kitchen::Vec{0, trayDepth};
+    return {{{a,b,c,d},{d,c,c+down,d+down},{c,b,b+down,c+down}}};
+}
+inline int traySortKey(const TrayPosition& p){return p.layer*20000+(p.gx+p.gy)*80+p.gx;}
+inline bool trayContains(const TrayFace& face,kitchen::Vec point){
+    bool positive=false,negative=false;
+    for(size_t i=0;i<face.size();++i){
+        const auto a=face[i],edge=face[(i+1)%face.size()]-a,d=point-a;
+        const float cross=edge.x*d.y-edge.y*d.x;
+        positive|=cross>.001f;negative|=cross<-.001f;
+    }
+    return !(positive&&negative);
+}
+inline bool trayOccupies(const TrayPosition& a,const TrayPosition& b){
+    return a.layer==b.layer && a.gx<b.gx+trayLength(b) && b.gx<a.gx+trayLength(a) &&
+           a.gy<b.gy+trayWidth(b) && b.gy<a.gy+trayWidth(a);
+}
+// Use the same painter order as the editor. Sample the open top of each tray before accepting
+// a placement, including the two vertical sides of every tray drawn in front of it.
+inline bool traysVisible(std::vector<TrayPosition> positions){
+    std::stable_sort(positions.begin(),positions.end(),[](const auto& a,const auto& b){return traySortKey(a)<traySortKey(b);});
+    std::vector<TrayFaces> faces;
+    for(const auto& p:positions)faces.push_back(trayFaces(p));
+    for(size_t i=0;i<faces.size();++i){
+        const auto& top=faces[i][0];
+        bool visible=false;
+        for(int v=0;v<10 && !visible;++v)for(int u=0;u<10 && !visible;++u){
+            const auto point=top[0]+(top[1]-top[0])*((u+.5f)/10)+(top[3]-top[0])*((v+.5f)/10);
+            visible=std::none_of(faces.begin()+i+1,faces.end(),[&](const auto& cover){
+                return std::any_of(cover.begin(),cover.end(),[&](const auto& face){return trayContains(face,point);});
+            });
+        }
+        if(!visible)return false;
+    }
+    return true;
+}
+inline bool trayFits(const TrayPosition& candidate,const std::vector<TrayPosition>& others){
+    if(!candidate.valid() || std::any_of(others.begin(),others.end(),[&](const auto& p){return trayOccupies(candidate,p);}))
+        return false;
+    auto positions=others;
+    positions.push_back(candidate);
+    return traysVisible(std::move(positions));
+}
+inline TrayPosition traySlot(bool seasoning,int index){
+    static constexpr TrayPosition main[]={
+        {0,0},{2,0},{0,1},{2,1},{0,2},{2,2},{0,3},{2,3},
+        {1,1,1},{1,2,1},{2,1,2},{2,2,2,true},{-3,4},{-3,5},{-3,4,1,true}
+    };
+    static constexpr TrayPosition small[]={{5,5},{7,5},{6,5,1}};
+    static constexpr TrayPosition scatter[]={{7,4},{8,5},{9,4},{10,5},{8,6}};
+    TrayPosition p;
+    if(index<int(std::size(main)))p=main[index];
+    else if(seasoning && index<18)p=small[index-15];
+    else if(!seasoning && index<20)p=scatter[index-15];
+    else{
+        const int extra=index-(seasoning?18:20),row=extra/3,col=extra%3;
+        p={ (seasoning?-9:10)+row+col*2, (seasoning?7:-3)+row };
+    }
+    if(!seasoning){p.gx+=13;p.gy-=13;}
+    return p;
+}
+inline TrayPosition nearestTraySlot(TrayPosition wanted,const std::vector<TrayPosition>& others){
+    if(trayFits(wanted,others))return wanted;
+    for(int radius=1;radius<=TrayPosition::gridLimit*2;++radius)
+        for(int dx=-radius;dx<=radius;++dx){
+            const int dy=radius-std::abs(dx);
+            for(int sign:{-1,1}){
+                auto p=wanted;p.gx+=dx;p.gy+=sign*dy;
+                if(trayFits(p,others))return p;
+                if(!dy)break;
+            }
+        }
+    return wanted;
+}
 struct TrayLayout {
     static constexpr int capacity=Inventory::traysPerPage;
+    std::vector<TrayPosition> positions;
     std::vector<TrayPlacement> trays;
     std::vector<int> order;
     std::vector<bool> visible;
     int page=0,pages=1;
     explicit TrayLayout(const Game& game):TrayLayout(game,game.trayPage){}
-    TrayLayout(const Game& game,int requestedPage):trays(ingredientCount()),visible(ingredientCount()){
-        for(int i=0;i<ingredientCount();++i){
-            bool left=isSeasoning(i);
-            trays[i]=traySlot(left,0,trayScale(i),1);
-        }
+    TrayLayout(const Game& game,int requestedPage){
+        struct Cache {
+            std::shared_ptr<const plugins::ContentRegistry> registry;
+            std::vector<int> order;
+            std::map<plugins::ContentId,TrayPosition> positions;
+            std::map<int,TrayLayout> pages;
+        };
+        static thread_local Cache cache;
         const auto& sorted=game.inventory.trayOrder;
         pages=std::max(1,(int(sorted.size())+capacity-1)/capacity);
         page=std::clamp(requestedPage,0,pages-1);
+        if(cache.registry!=game.registry || cache.order!=sorted || cache.positions!=game.inventory.trayPositions){
+            cache.registry=game.registry;cache.order=sorted;cache.positions=game.inventory.trayPositions;
+            cache.pages.clear();
+        }
+        if(auto found=cache.pages.find(page);found!=cache.pages.end()){*this=found->second;return;}
+        positions.resize(ingredientCount());trays.resize(ingredientCount());visible.resize(ingredientCount());
         order.assign(sorted.begin()+page*capacity,sorted.begin()+std::min(int(sorted.size()),(page+1)*capacity));
-        int counts[2]{},slots[2]{};
-        for(int i:order)++counts[isSeasoning(i)];
-        for(int i:order){bool left=isSeasoning(i);visible[i]=true;trays[i]=traySlot(left,slots[left]++,trayScale(i),counts[left]);}
-        std::stable_sort(order.begin(),order.end(),[&](int a,int b){return trays[a].center.y<trays[b].center.y;});
+        std::vector<TrayPosition> occupied;
+        for(int i:order){
+            auto found=game.inventory.trayPositions.find(ingredient(i).id);
+            if(found!=game.inventory.trayPositions.end() && trayFits(found->second,occupied)){
+                visible[i]=true;positions[i]=found->second;occupied.push_back(found->second);
+            }
+        }
+        int slots[2]{};
+        for(int i:order){
+            const bool left=isSeasoning(i);
+            const auto wanted=traySlot(left,slots[left]++);
+            if(!visible[i]){
+                positions[i]=nearestTraySlot(wanted,occupied);
+                occupied.push_back(positions[i]);visible[i]=true;
+            }
+            const auto& p=positions[i];
+            const auto top=trayFaces(p)[0];
+            trays[i]={(top[0]+top[2])*.5f,1.f,p.flipped};
+        }
+        sort();
+        cache.pages.emplace(page,*this);
+    }
+    void sort(){std::stable_sort(order.begin(),order.end(),[&](int a,int b){return traySortKey(positions[a])<traySortKey(positions[b]);});}
+    int hit(kitchen::Vec point) const {
+        for(auto it=order.rbegin();it!=order.rend();++it)
+            for(const auto& face:trayFaces(positions[*it]))if(trayContains(face,point))return *it;
+        return -1;
+    }
+    bool canMove(int id,const TrayPosition& p) const {
+        std::vector<TrayPosition> others;
+        for(int other:order)if(other!=id)others.push_back(positions[other]);
+        return trayFits(p,others);
+    }
+    void saveMove(Game& game,int id,const TrayPosition& p) const {
+        for(int tray:order)game.inventory.trayPositions[ingredient(tray).id]=tray==id?p:positions[tray];
+        game.dirty=true;
     }
 };
 struct SceneLayout {int width=art::width,height=art::height,offsetX=0,offsetY=0;};
@@ -59,13 +178,8 @@ inline void includeSaucepan(character::Bounds& window,const Game& game){
     window.bottom=std::max(window.bottom,saucepanSpot.y+saucepanHeight/2+2);
 }
 inline void includeTrays(character::Bounds& window,const TrayLayout& layout){
-    for(int id:layout.order){
-        const auto& p=layout.trays[id];
-        window.left=std::min(window.left,faceX+(p.center.x-30*p.scale-faceX)*.92f-8);
-        window.right=std::max(window.right,faceX+(p.center.x+30*p.scale-faceX)*.92f+8);
-        window.top=std::min(window.top,240+(p.center.y-30*p.scale-218)*.92f-8);
-        window.bottom=std::max(window.bottom,240+(p.center.y+30*p.scale-218)*.92f+8);
-    }
+    for(int id:layout.order)for(const auto& face:trayFaces(layout.positions[id]))for(auto p:face)
+        character::include(window,{faceX+(p.x-faceX)*.92f,240+(p.y-218)*.92f},16.f);
 }
 inline SceneLayout frameScene(character::Bounds window){
     const int padding=int(std::ceil(-window.left));
@@ -118,22 +232,7 @@ inline SceneLayout obsSceneLayout(const Game& game){
 inline constexpr std::array<kitchen::Vec,6> trayHull{{{-27,-4},{-9,-14.4f},{27,6.4f},{25,17},{8,27},{-25,7}}};
 inline const svg_asset::Asset* trayArt(){return plugins::content().prop(plugins::Prop::tray).svg.get();}
 inline int hitTray(const Game& game,float sceneX,float sceneY){
-    const TrayLayout layout(game);
-    float x=(sceneX-faceX)/.92f+faceX,y=(sceneY-240)/.92f+218;
-    // Frontmost visible box wins at shared edges. Test its actual convex silhouette.
-    for(auto it=layout.order.rbegin();it!=layout.order.rend();++it){
-        int id=*it;
-        if(!game.displayed(id))continue;
-        const auto& p=layout.trays[id];
-        float dx=(x-p.center.x)/p.scale*(p.mirrored?-1:1),dy=(y-p.center.y)/p.scale;
-        bool inside=true;
-        for(size_t j=0;j<std::size(trayHull);++j){
-            auto a=trayHull[j],b=trayHull[(j+1)%std::size(trayHull)];
-            if((b.x-a.x)*(dy-a.y)<(b.y-a.y)*(dx-a.x)){inside=false;break;}
-        }
-        if(inside)return id;
-    }
-    return -1;
+    return TrayLayout(game).hit({(sceneX-faceX)/.92f+faceX,(sceneY-240)/.92f+218});
 }
 
 }

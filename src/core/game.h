@@ -345,6 +345,27 @@ struct Game {
     }
     bool advance(Action action, int completedHeavyMs = 0);
     void setHeavyProgress(int workedMs, int targetMs, bool qualified);
+    bool setTraysShown(const std::set<plugins::ContentId>& selected,bool shown) {
+        bool changed=false;
+        for(const auto& id:selected){
+            const auto h=registry->find(id);
+            if(h==plugins::invalid || (*registry)[h].kind!=plugins::Kind::ingredient || !inventory.owned[h])
+                continue;
+            changed|=shown?inventory.shownIds.insert(id).second:inventory.shownIds.erase(id)!=0;
+        }
+        if(changed)refreshInventory();
+        return changed;
+    }
+    void refreshInventory() {
+        inventory.bind();
+        if (!displayed(favorite))
+            favorite = -1;
+        if (!displayed(batchKind)) {
+            batchKind = -1;
+            remaining = 0;
+        }
+        dirty = true;
+    }
     bool select(plugins::Handle h) {
         h = registry->slot(h);
         if (h == plugins::invalid)
@@ -364,14 +385,7 @@ struct Game {
                 inventory.shownIds.insert(item.id);
         } else
             inventory.equipped.at(item.kind) = remove ? EquippedSlots{}.at(item.kind) : item.id;
-        inventory.bind();
-        if (!displayed(favorite))
-            favorite = -1;
-        if (!displayed(batchKind)) {
-            batchKind = -1;
-            remaining = 0;
-        }
-        dirty = true;
+        refreshInventory();
         return true;
     }
     bool save();

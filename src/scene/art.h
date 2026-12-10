@@ -21,13 +21,6 @@ public:
         graphics.SetSmoothingMode(SmoothingModeAntiAlias);
         graphics.SetPixelOffsetMode(PixelOffsetModeHighQuality);
         graphics.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-        {
-            ScopedGraphicsState backTrays(graphics);
-            graphics.TranslateTransform(faceX, 240);
-            graphics.ScaleTransform(.92f, .92f);
-            graphics.TranslateTransform(-faceX, -218);
-            drawTrays(true);
-        }
         GraphicsPath face;
         drawCharacter(face);
         drawKitchen(face);
@@ -91,12 +84,11 @@ private:
         }
         return nearestTray;
     }
-    void drawTrays(bool behind) const {
+    void drawTrays() const {
         for (int id : layout.order)
-            if (game.displayed(id) && (layout.trays[id].center.y < 180) == behind)
-                tray(graphics, layout.trays[id], id, game.biasedIngredient(id),
-                     !scooping || id != motion.scoopKind, id == idleTray ? motion.cat.idleTap : 0,
-                     game.biasChance);
+            if (game.displayed(id))
+                brickTray(graphics, layout.positions[id], id, game.biasedIngredient(id),game.biasChance,
+                     !scooping || id != motion.scoopKind, id == idleTray ? motion.cat.idleTap : 0);
     }
     void drawCharacter(GraphicsPath& face) const {
         const HeadSurface head(motion, skin);
@@ -150,7 +142,7 @@ private:
         graphics.MultiplyTransform(&kitchenToScene);
         kitchenToScene.Invert();
         face.Transform(&kitchenToScene);
-        drawTrays(false);
+        drawTrays();
         const auto& wokAppearance=equipped(plugins::Kind::wok);
         const Bowl bowl(motion, wokAppearance);
         const auto pose = motion.wokPose();

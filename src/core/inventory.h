@@ -18,8 +18,21 @@ struct EquippedSlots {
         }
     }
 };
+struct TrayPosition {
+    static constexpr int gridLimit = 36, topLayer = 8;
+    int gx = 0, gy = 0, layer = 0;
+    bool flipped = false;
+    bool valid() const {
+        return gx >= -gridLimit && gx <= gridLimit && gy >= -gridLimit && gy <= gridLimit &&
+               layer >= 0 && layer <= topLayer;
+    }
+    bool operator==(const TrayPosition& other) const {
+        return gx == other.gx && gy == other.gy && layer == other.layer && flipped == other.flipped;
+    }
+};
 struct Inventory {
     std::set<std::string> ownedIds, shownIds;
+    std::map<plugins::ContentId, TrayPosition> trayPositions;
     EquippedSlots equipped;
     std::array<plugins::Handle, 4> resolved{};
     std::vector<bool> owned, shown;

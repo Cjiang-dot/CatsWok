@@ -153,6 +153,17 @@ Game::Game(fs::path path, bool loadExisting) : registry(bindDirectory(path)), fi
     auto number = [&](const char *k, int lo = 0, int hi = INT_MAX) { return int(v.at(k).integer(lo, hi)); };
     inventory.ownedIds = ids(v.at("owned"));
     inventory.shownIds = ids(v.at("shown"));
+    if (v.has("trayPositions")) {
+        for (const auto &[id, saved] : v.at("trayPositions").object()) {
+            if (!validId(id))
+                continue;
+            const auto &values = saved.list(4, 4);
+            TrayPosition position{int(values[0].integer(-TrayPosition::gridLimit, TrayPosition::gridLimit)),
+                                  int(values[1].integer(-TrayPosition::gridLimit, TrayPosition::gridLimit)),
+                                  int(values[2].integer(0, TrayPosition::topLayer)), values[3].flag()};
+            inventory.trayPositions.emplace(id, position);
+        }
+    }
     for (int i = 0; i < 4; ++i)
         inventory.equipped.at(Kind(i)) = stable(v.at("equipped").at(kinds[i]), true);
     inventory.bind();
@@ -257,6 +268,10 @@ bool Game::save() {
     v["format"] = 6;
     v["owned"] = ids(inventory.ownedIds);
     v["shown"] = ids(inventory.shownIds);
+    J positions = J::Object{};
+    for (const auto &[id, p] : inventory.trayPositions)
+        positions[id] = J::Array{p.gx, p.gy, p.layer, p.flipped};
+    v["trayPositions"] = std::move(positions);
     for (int i = 0; i < 4; ++i)
         v["equipped"][std::string(kinds[i])] = inventory.equipped.at(Kind(i));
     v["coins"] = coins;

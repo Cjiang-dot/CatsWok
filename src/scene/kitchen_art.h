@@ -97,6 +97,45 @@ inline void tray(Graphics& g,const TrayPlacement& placement,int id,bool selected
     }
 }
 
+inline void brickTray(Graphics& g,const TrayPosition& position,int id,bool biased,int chance,
+                      bool spoonInside=true,float nudge=0,bool selected=false,bool invalid=false){
+    const auto faces=trayFaces(position);
+    auto path=[](GraphicsPath& out,const TrayFace& face){
+        PointF points[4];
+        for(int n=0;n<4;++n)points[n]={face[n].x,face[n].y};
+        out.AddPolygon(points,4);
+    };
+    const auto center=(faces[0][0]+faces[0][2])*.5f;
+    Pen edge(rgb(invalid?0xB85042:selected?0x8C7443:0x67716C),selected?1.7f:1.05f);
+    edge.SetLineJoin(LineJoinRound);
+    const unsigned colors[]={0xECEADB,0xCBCBB9,0xAAB3A6};
+    for(int f:{1,2,0}){
+        GraphicsPath face;path(face,faces[f]);
+        SolidBrush fill(rgb(colors[f]));g.FillPath(&fill,&face);g.DrawPath(&edge,&face);
+    }
+    TrayFace interior=faces[0];
+    for(auto& point:interior)point=center+(point-center)*.83f;
+    GraphicsPath lip;path(lip,interior);
+    SolidBrush contents(rgb(isWet(id)?ingredient(id).color:0xD7D0B6));g.FillPath(&contents,&lip);
+    {
+        ScopedGraphicsState clip(g);g.SetClip(&lip,CombineModeIntersect);
+        const auto u=interior[1]-interior[0],v=interior[3]-interior[0];
+        if(!isWet(id)||ingredient(id).wet!=plugins::Wet::liquid){
+            static constexpr kitchen::Vec samples[]={{.22f,.22f},{.53f,.2f},{.79f,.27f},{.34f,.52f},
+                                                     {.72f,.61f},{.17f,.75f},{.54f,.78f}};
+            for(int i=0;i<(ingredient(id).sparse?4:7);++i){
+                const auto at=interior[0]+u*samples[i].x+v*samples[i].y;
+                morsel(g,id,at.x+nudge*.4f,at.y,1.12f,float((id*19+i*47)%95)-45.f);
+            }
+        }
+    }
+    if(needsSpoon(id)&&spoonInside)spoon(g,center.x,center.y-1,position.flipped?8.f:-20.f,true,.54f,ingredient(id).color,id);
+    if(biased){
+        const auto at=faces[0][2];
+        oval(g,biasColor(chance),at.x-2.7f,at.y-6.f,5.4f,5.4f);
+    }
+}
+
 using kitchen::sprinklePieces;
 using kitchen::ToppingPile;
 
