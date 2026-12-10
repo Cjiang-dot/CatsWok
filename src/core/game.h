@@ -318,6 +318,12 @@ struct Game {
     bool heavyExempt() const { return wrapperPot(); }
     int wrapperLower() const { return panTier() == 1 ? 11 : (panTier() == 2 ? 22 : 43); }
     int wrapperUpper() const { return panTier() == 1 ? 22 : (panTier() == 2 ? 43 : 86); }
+    static constexpr int cookSteps = 4;
+    bool mainCooked(StaplePart part) const {
+        const auto &entry = staple(part.kind);
+        // Spread each batch through the pile so cooked pieces show on its surface.
+        return entry.cookedArt && (part.ordinal / entry.stride) % cookSteps < mainCookTosses;
+    }
     // One toss lets a few skins eat from the pot and swell into dumplings. A skin that cannot
     // reach its lower bound stays a wrapper, which still records as a soup dish.
     void wrapStep() {
@@ -381,6 +387,7 @@ struct Game {
     ServingReward lastReward;
     std::string missingFavorite, missingBatch, missingCursor;
     int tosses = 0, heavyWorked = 0, heavyTarget = 0;
+    int mainCookTosses = 0;
     bool heavyQualified = false;
     Staples selectedStaples, potStaples, lastStaples;
     StapleMode stapleMode = StapleMode::ordered;

@@ -555,6 +555,10 @@ struct Assets {
                                   {{"rigid", Base::rigid}, {"strand", Base::strand}, {"ribbon", Base::ribbon}});
             e.icon = img("icon");
             e.art = img(e.base == Base::rigid ? "morsel" : "strandStyle");
+            if (j.has("cookedArt")) {
+                require(e.base == Base::rigid, "only a rigid main can use cooked art");
+                e.cookedArt = img("cookedArt");
+            }
             // A main that leaves the kitchen on a stick names the stick and the cooked piece.
             // Both are optional; without them the served portion keeps the wok's own pieces.
             if (j.boolean("skewered")) {

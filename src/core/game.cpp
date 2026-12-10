@@ -58,6 +58,9 @@ bool Game::advance(Action action, int completedHeavyMs) {
         if (tosses < INT_MAX) ++tosses;
         stir(30);
         wrapStep();
+        if (mainCookTosses < cookSteps && std::any_of(potStaples.items.begin(), potStaples.items.end(),
+                                                       [](int id) { return bool(staple(id).cookedArt); }))
+            ++mainCookTosses;
     }
 
     const int needed = requiredTosses();
@@ -133,6 +136,7 @@ void Game::serve(Action action, int heavyDurationMs) {
     }
 
     tosses = 0;
+    mainCookTosses = 0;
     setHeavyProgress(0, 0, false);
     portions = {};
     blend = 0;

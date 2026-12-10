@@ -57,7 +57,7 @@ struct Entry {
     // Staples only: a main that is served threaded on a stick. The wok still draws the raw
     // `art` piece by piece; a served portion lays `servedArt` pieces along `skewerArt`
     // instead, so the cooked meat leaves the kitchen on bamboo skewers.
-    Image skewerArt, servedArt;
+    Image skewerArt, servedArt, cookedArt;
     bool skewered = false;
     character::Point grip{};
     float scaleX = 1;

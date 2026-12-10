@@ -168,6 +168,7 @@ Game::Game(fs::path path, bool loadExisting) : registry(bindDirectory(path)), fi
     heavyWorked = number("heavyWorked");
     heavyQualified = v.boolean("heavyQualified");
     tosses = number("tosses");
+    mainCookTosses = v.has("mainCookTosses") ? number("mainCookTosses", 0, cookSteps) : 0;
     blend = number("blend", 0, 90);
     favorite = readIndex(v.at("favorite"), Kind::ingredient, missingFavorite);
     batchKind = readIndex(v.at("batch"), Kind::ingredient, missingBatch);
@@ -269,6 +270,7 @@ bool Game::save() {
     v["heavyWorked"] = heavyWorked;
     v["heavyQualified"] = heavyQualified;
     v["tosses"] = tosses;
+    v["mainCookTosses"] = mainCookTosses;
     v["blend"] = blend;
     v["favorite"] = favorite < 0 ? missingFavorite : ingredient(favorite).id;
     v["batch"] = batchKind < 0 ? missingBatch : ingredient(batchKind).id;

@@ -87,14 +87,15 @@ inline void softNoodle(Graphics& g,int kind,unsigned seed,const PortionBag& p,fl
         Pen light(rgb(foodTint(gloss.stroke,p,blend),BYTE(alpha*gloss.strokeOpacity)),gloss.width);g.DrawPath(&light,&highlight);
     }
 }
-inline void stapleMorsel(Graphics& g,int kind,float x,float y,float size,float angle,const PortionBag& p,float blend,BYTE alpha=255,unsigned seed=0,NoodleFlex flex={}){
+inline void stapleMorsel(Graphics& g,int kind,float x,float y,float size,float angle,const PortionBag& p,float blend,BYTE alpha=255,unsigned seed=0,NoodleFlex flex={},bool cooked=false){
     ScopedGraphicsState state(g);
     g.TranslateTransform(x,y);g.RotateTransform(angle);g.ScaleTransform(size,size);
     const auto& entry=staple(kind);const float stain=lightStain(p);
+    const auto& art=cooked&&entry.cookedArt?entry.cookedArt:entry.art;
     if(entry.base!=plugins::Base::rigid)softNoodle(g,kind,seed,p,blend,stain,alpha,flex);
-    else if(entry.art.svg)svg_asset::renderPaint(g,*entry.art.svg,alpha,[&](std::size_t i,unsigned c){
+    else if(art.svg)svg_asset::renderPaint(g,*art.svg,alpha,[&](std::size_t i,unsigned c){
         return entry.fixedSpots&&i>=2?c:foodTint(c,p,blend);
     });
-    else image(g,entry.art,alpha,9);
+    else image(g,art,alpha,9);
 }
 }

@@ -366,7 +366,7 @@ inline void dishPiece(Graphics& g,const DishItem& item,PointF at,const PortionBa
             return;
         }
         if(!stapleVisible(part))return;
-        stapleMorsel(g,part.kind,at.X,at.Y,staplePieceScale(entry)*piece,float((item.index*37)%160)-80,p,90,255,item.index);
+        stapleMorsel(g,part.kind,at.X,at.Y,staplePieceScale(entry)*piece,float((item.index*37)%160)-80,p,90,255,item.index,{},true);
     }
 }
 
@@ -721,7 +721,7 @@ inline void riceLayer(Graphics& g,const Motion& m,const Game& game,FoodLayer lay
         const auto& entry=staple(part.kind);
         if(!entry.grain||!entry.art.svg){
             const auto flex=noodles?noodles->local(i,grain.angle):NoodleFlex{};
-            stapleMorsel(g,part.kind,p.X,p.Y,staplePieceScale(entry),grain.angle*57.3f,m.visible,game.blend,BYTE(255*opacity),i,flex);return;
+            stapleMorsel(g,part.kind,p.X,p.Y,staplePieceScale(entry),grain.angle*57.3f,m.visible,game.blend,BYTE(255*opacity),i,flex,game.mainCooked(part));return;
         }
         auto sprite=entry.art.svg.get();
         const float dx=std::cos(grain.angle)*(1.7f+grain.variation),dy=std::sin(grain.angle)*1.65f;

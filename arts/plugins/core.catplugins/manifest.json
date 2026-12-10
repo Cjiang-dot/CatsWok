@@ -736,7 +736,8 @@
       "tasteStall": "griddle",
       "icon": "assets/svg/serving/main-ingredients/tofu-purchase.svg",
       "description": "staple.tofu.description",
-      "morsel": "assets/svg/serving/main-ingredients/tofu-pan-fried.svg",
+      "morsel": "assets/svg/serving/main-ingredients/tofu-wok.svg",
+      "cookedArt": "assets/svg/serving/main-ingredients/tofu-pan-fried.svg",
       "mound": "#F4EAD2"
     },
     {
@@ -751,6 +752,7 @@
       "icon": "assets/svg/serving/main-ingredients/beef-cube-purchase.svg",
       "description": "staple.beef-cube.description",
       "morsel": "assets/svg/serving/main-ingredients/beef-cube-wok.svg",
+      "cookedArt": "assets/svg/serving/tray-ingredients/beef-cube-cooked.svg",
       "mound": "#9A5A3F",
       "skewered": true,
       "skewerArt": "assets/svg/serving/main-ingredients/bamboo-skewer.svg",

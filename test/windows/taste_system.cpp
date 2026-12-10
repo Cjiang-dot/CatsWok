@@ -168,6 +168,31 @@ int main(){
             pot.soupRemaining=0;
             require(pot.stapleAdmitted(wonton),"An idle soup pot refuses wonton skins");
         }
+        for(int kind:{tofu,beefCube}){
+            const auto &main=staple(kind);
+            Game cooking(root/(main.id=="core:staple/tofu"?L"tofu-cook.txt":L"beef-cook.txt"));
+            fixture::grant(cooking,main.id);
+            cooking.potStaples=cooking.selectedStaples=Staples(kind);
+            cooking.portions[fixture::food("chilli")]=108;
+            const auto cookedPieces=[&](const Game &pot){
+                int result=0;
+                for(int n=0;n<kitchen::grainCount;n+=main.stride)
+                    result+=pot.mainCooked({kind,n});
+                return result;
+            };
+            require(main.art.svg && main.cookedArt.svg && cookedPieces(cooking)==0,"A main begins cooked or is missing an art state");
+            cooking.advance(Game::Action::key);
+            require(cookedPieces(cooking)==0,"Typing cooks a main before the first toss");
+            require(!cooking.advance(Game::Action::toss),"The first toss served a full pot");
+            const int first=cookedPieces(cooking);
+            require(first>0 && first<kitchen::grainCount/main.stride,"The first toss must cook only some pieces");
+            require(cooking.save(),"Could not save a partially cooked main");
+            Game restored(cooking.file);
+            require(cookedPieces(restored)==first,"Partial doneness was lost on reload");
+            require(!restored.advance(Game::Action::toss) && cookedPieces(restored)>first,"A second toss did not cook another batch");
+            require(cook(restored) && cookedPieces(restored)==0,"Doneness leaked into the next pot");
+        }
+
         // A wrapper pot wraps skins on every toss and never enters the heavy wok.
         {
             Game wrap(root/L"wrap.txt");wrap.coins=1000;wrap.buySaucepan();wrap.buyStaple(dumpling);
