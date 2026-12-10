@@ -4,5 +4,5 @@
   <path d="M 82 19 C 94 27 96 42 100 53 C 103 62 111 70 108 78 C 107 83 103 85 99 83 C 94 81 92 75 86 71 C 82 68 77 66 73 66 C 70 66 69 69 68 73" fill="none" stroke="#181719" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M 8 59 C 14 44 24 31 39 22 C 53 12 70 10 82 19 C 69 23 55 28 53 42 C 51 55 58 65 66 71 C 70 75 72 79 70 83 L 14 77 Z" fill="#C84950"/>
   <path d="M 8 59 C 14 44 24 31 39 22 C 53 12 70 10 82 19" fill="none" stroke="#181719" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M 9 54 C 14 51 19 54 22 59 C 28 56 35 58 39 63 C 45 61 52 63 56 68 C 62 65 68 68 72 73 C 77 74 81 78 80 84 C 80 90 75 94 69 93 C 65 99 56 100 51 95 C 45 98 37 96 33 91 C 27 92 20 89 17 84 C 11 83 7 80 6 75 C 1 71 2 64 5 61 C 5 58 6 56 9 54 Z" fill="#F9F3E9" stroke="#181719" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 6 51 C 12 48 18 51 21 56 C 27 53 34 55 39 61 C 45 58 52 61 56 66 C 62 63 69 66 73 71 C 80 73 83 79 82 85 C 82 91 76 95 69 93 C 64 99 55 99 50 95 C 44 99 35 98 31 93 C 23 95 17 92 13 86 C 7 86 2 81 1 76 C -4 72 -4 64 0 59 C 0 55 2 52 6 51 Z" fill="#F9F3E9" stroke="#181719" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
