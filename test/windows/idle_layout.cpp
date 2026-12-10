@@ -69,6 +69,8 @@ int main(){
                 "Switching character retained the previous character's bounds");
 
         fixture::showAll(game);
+        game.coins=1000;
+        require(game.buySaucepan(),"Could not buy the soup pot for the layout check");
         const auto scene=art::sceneLayout(game);
         const art::PetViewport viewport{scene, float(scene.width)*.8f, float(scene.height)*1.2f};
         require(viewport.ingredientAt(game,-1,20)==-1 && viewport.ingredientAt(game,20,viewport.height)==-1,
@@ -77,14 +79,15 @@ int main(){
         require(gaze.length()<.001f,"Window scaling displaced the pet's eye line");
         const art::TrayLayout layout(game);
         require(scene.width<720 && scene.height>=420 && scene.height<480,"The new pantry is still stretched horizontally or excessively tall");
-        float low=10000,high=-10000;int facing[2]={};
+        float low=10000,high=-10000;
         for(int id=0;id<ingredientCount();++id){
-            const auto& p=layout.trays[id];++facing[p.mirrored];
+            const auto& p=layout.trays[id];
             low=std::min(low,p.center.y);high=std::max(high,p.center.y);
             for(const auto& corner:art::trayHull){
                 const float x=scene.offsetX+art::faceX+(p.center.x+(p.mirrored?-corner.x:corner.x)*p.scale-art::faceX)*.92f;
                 const float y=240+(p.center.y+corner.y*p.scale-218)*.92f;
                 require(x>=0 && x<=scene.width && y>=0 && y<=scene.height,"An ingredient box extends outside the desktop canvas");
+                if(isSeasoning(id))require(y<art::saucepanSpot.y-art::saucepanHeight/2,"A seasoning box is over the soup pot");
             }
             const float x=art::faceX+(p.center.x-art::faceX)*.92f;
             const float y=240+(p.center.y+4*p.scale-218)*.92f;
@@ -93,30 +96,30 @@ int main(){
                     "Scaled tray hover disagrees with its visible position");
             require(isSeasoning(id)?p.center.x<190:p.center.x>190,"Pantry ingredients crossed their assigned kitchen side");
         }
-        require(low<60 && high>350 && facing[0]>8 && facing[1]>8,"The pantry lacks upper, lower or crossed box placements");
+        require(low<60 && high<260,"The pantry exceeds the compact grid height");
         for(int count=1;count<=ingredientCount();++count){
-            std::vector<int> columns(ingredientCount());int maximumColumn=0;
+            const int columns=std::min(3,count);
+            const int lastRow=(count-1)/columns;
+            const auto left=art::traySlot(true,lastRow*columns,1.4f,count);
+            const auto right=art::traySlot(true,count-1,1.4f,count);
+            require(std::abs((left.center.x+right.center.x)/2-(78.f-(columns-1)*23.f))<.01f,"The final row is not centered");
             for(int index=0;index<count;++index){
                 const auto placement=art::traySlot(true,index,1.4f,count);
-                const int column=int(std::lround((78-placement.center.x-(placement.mirrored?37.f:0.f))/74));
-                require(column>=0 && column<ingredientCount(),"A herringbone slot has an invalid column");
-                ++columns[column];maximumColumn=std::max(maximumColumn,column);
-                float nearestTurned=10000;
+                require(placement.scale<1.02f && !placement.mirrored && placement.center.y==59.f+(index/columns)*33.f,
+                        "A tray is outside its row or has the wrong scale or direction");
                 for(int other=0;other<count;++other)if(other!=index){
                     const auto neighbour=art::traySlot(true,other,1.4f,count);
                     const float gap=trayGap(placement,neighbour);
-                    require(gap>=.5f,"Packed boxes overlap instead of meeting end to side");
-                    if(placement.mirrored!=neighbour.mirrored)nearestTurned=std::min(nearestTurned,gap);
+                    require(gap>-5.f,"The grid covers more than the rim of a neighbouring tray");
                 }
-                if(count>1)require(nearestTurned<5,"A box has no close perpendicular neighbour in the herringbone packing");
             }
-            for(int column=1;column<=maximumColumn;++column)
-                require(columns[column]<columns[column-1],"The pixel-circle outline does not taper towards its outer edge");
+            if(count>1)require(trayGap(art::traySlot(true,0,1.4f,count),art::traySlot(true,1,1.4f,count))<0.f,
+                              "Same-row trays no longer overlap at the rim");
         }
         kitchen::Motion motion;motion.restorePot(game.portions);const auto pieces=motion.toppings.count;
         for(int frame=0;frame<30*60;++frame){motion.now=(frame+1)/60.;motion.pointer({},1.f/60);require(!motion.step(1.f/60),"An idle action produces a cooking toss");}
         require(motion.toppings.count==pieces && motion.visible==game.portions && motion.pan.length()==0,"Idle actions add ingredients or move the player's wok");
-        std::printf("Delayed sleep, four idle gestures, input interruption, busy/empty pantry and crossed %dx%d tray layout passed.\n",scene.width,scene.height);
+        std::printf("Delayed sleep, four idle gestures, input interruption, busy/empty pantry and compact %dx%d tray grid passed.\n",scene.width,scene.height);
     }
     Gdiplus::GdiplusShutdown(token);
 }

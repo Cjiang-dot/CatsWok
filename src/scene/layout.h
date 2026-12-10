@@ -11,21 +11,15 @@ using kitchen::eyeY;
 inline constexpr int width = 384, height = 422;
 
 struct TrayPlacement { kitchen::Vec center; float scale; bool mirrored; };
-// A herringbone lattice: alternate rows turn a box's short end against its
-// neighbour's long side. Columns taper outwards like the edge of a pixel circle.
-constexpr int trayInnerRows(int count){
-    int rows=1;
-    while(((rows+1)/2)*((rows+1)/2)<count)rows+=2;
-    return rows;
-}
+// Compact grids nest the trays along their rims. Center a short last row under the full rows.
 constexpr TrayPlacement traySlot(bool seasoning,int slot,float scale,int count){
-    int rows=trayInnerRows(count),column=0;
-    while(slot>=rows){slot-=rows;rows=std::max(1,rows-2);++column;}
-    const int row=slot==0?0:((slot+1)/2)*(slot%2?1:-1);
-    const bool turn=row%2!=0;
-    const float x=78.f-column*74.f-(turn?37.f:0.f);
-    const float y=204.f+row*40.f;
-    return {{seasoning?x:380.f-x,y},scale,seasoning?turn:!turn};
+    const int columns=std::clamp(count,1,3);
+    const int row=slot/columns;
+    const int inRow=std::min(columns,count-row*columns);
+    const float column=slot%columns+(columns-inRow)*.5f;
+    const float x=78.f-column*46.f;
+    const float y=59.f+row*33.f;
+    return {{seasoning?x:380.f-x,y},scale*.72f,!seasoning};
 }
 inline float trayScale(int id){return ingredient(id).trayScale;}
 struct TrayLayout {
