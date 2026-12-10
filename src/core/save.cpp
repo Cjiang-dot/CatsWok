@@ -239,6 +239,18 @@ Game::Game(fs::path path, bool loadExisting) : registry(bindDirectory(path)), fi
             for (int i = 0; i < wrapperCount; ++i)
                 soupWrapSize[i] = i < int(soupSizes.size()) ? float(soupSizes[i].integer(0, 1000)) / 1000.f : 0.f;
         }
+        if (v.has("soupQueue")) {
+            for (const auto& saved : v.at("soupQueue").list()) {
+                const int slot = int(saved.at("slot").integer(taste::dishAt(1,0), taste::dishAt(1,taste::stallSlots[1]-1)));
+                SoupOrder order{slot, int(saved.at("wrapped").integer(0,wrapperCount)),
+                                int(saved.at("blend").integer(0,90)), bag(saved.at("pot")),
+                                bases(saved.at("bases")), {}, reward(saved.at("reward"))};
+                const auto& sizes=saved.at("wrapSize").list(wrapperCount,wrapperCount);
+                for(int i=0;i<wrapperCount;++i)
+                    order.wrapSize[i]=float(sizes[i].integer(0,1000))/1000.f;
+                soupQueue.push_back(std::move(order));
+            }
+        }
     }
     biasChance = biasRates[biasIndex(number("bias"))];
     aromaBank = number("aroma");
@@ -258,8 +270,12 @@ Game::Game(fs::path path, bool loadExisting) : registry(bindDirectory(path)), fi
         dishFirst[i] = bag(record.at("pot"));
         dishStaples[i] = bases(record.at("bases"));
     }
-    // A legacy save is rewritten in the new format on the next save.
-    dirty = legacy;
+    // An earlier build saved an empty wok while the selected wonton skins were blocked.
+    const bool emptyWok=potStaples.items.empty();
+    if(emptyWok)potStaples=nextStaples();
+    const bool resumeSoup=soupRemaining<=0 && (soupPending || !soupQueue.empty());
+    if(resumeSoup)soupRemaining=.001;
+    dirty=legacy || emptyWok || resumeSoup;
 }
 bool Game::save() {
     if (!dirty)
@@ -328,6 +344,17 @@ bool Game::save() {
         for (int i = 0; i < wrapperCount; ++i)
             soupSizes.emplace_back(int(std::lround(soupWrapSize[i] * 1000)));
         v["soupWrapSize"] = std::move(soupSizes);
+    }
+    if(!soupQueue.empty()){
+        J::Array queued;
+        for(const auto& order:soupQueue){
+            J::Array sizes;
+            for(float size:order.wrapSize)sizes.emplace_back(int(std::lround(size*1000)));
+            queued.emplace_back(J::Object{{"slot",order.slot},{"wrapped",order.wrapped},{"blend",order.blend},
+                                          {"pot",bag(order.portions)},{"bases",bases(order.staples)},
+                                          {"wrapSize",std::move(sizes)},{"reward",reward(order.reward)}});
+        }
+        v["soupQueue"]=std::move(queued);
     }
     J::Array sizes, lastSizes;
     for (int i = 0; i < wrapperCount; ++i) {

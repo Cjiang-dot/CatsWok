@@ -210,6 +210,11 @@ private:
         ui_font::TextFont font(label, 12, true);
         SolidBrush inkBrush(rgb(0x715B39));
         graphics.DrawString(label.c_str(), -1, &font.font, PointF(cx - 30, cy + 30), &inkBrush);
+        if(game.queuedSoups()){
+            const auto queued=msg::saucepanQueued.format(game.queuedSoups());
+            ui_font::TextFont queueFont(queued,11,true);
+            graphics.DrawString(queued.c_str(),-1,&queueFont.font,PointF(cx-30,cy+47),&inkBrush);
+        }
     }
     // The pot's mouth in its own art units, and the same mouth in scene units. The pot boils
     // the dish that just left the wok, so its pieces have to be drawn inside this opening.

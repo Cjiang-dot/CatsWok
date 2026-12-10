@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <climits>
 #include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <limits>
 #include <random>
@@ -19,7 +20,7 @@ struct Game {
     // Every pot starts with ten skins when the main ingredient is a wrapper.
     static constexpr int wrapperCount = 10;
     static constexpr int soupPrice = 260;
-    // Seconds the soup pot needs per serving. Settlement already happened, so this is presentation.
+    // Seconds each dish boils before its proceeds are settled.
     static constexpr double soupSeconds = 3.0;
     enum class Action { key, toss, heavyToss };
     explicit Game(std::filesystem::path path, bool loadExisting = true);
@@ -207,30 +208,18 @@ struct Game {
     bool soupOpen() const { return ownsSaucepan() && soupRemaining <= 0; }
     // True while a judged dish is still boiling and has not been paid for yet.
     bool soupWaiting() const { return soupPending; }
-    // Whether the dish served by the latest `advance()` went into the soup pot. A dish served
-    // while the pot is still busy is not boiled, so this is not the same as `soupWaiting()`.
+    // Whether the latest dish was sent to boil or joined the queue.
     bool servedBoiled() const { return lastServeBoiled; }
-    // Returns true on the step the pot finishes, which is when the dish is settled and shown.
-    bool tickSoup(double seconds) {
-        if (soupRemaining <= 0)
-            return false;
-        soupRemaining = std::max(0.0, soupRemaining - seconds);
-        if (soupRemaining > 0)
-            return false;
-        settleSoup();
-        preparePot();
-        dirty = true;
-        return true;
-    }
+    std::size_t queuedSoups() const { return soupQueue.size(); }
+    bool tickSoup(double seconds);
     // ---- staples ----------------------------------------------------------
     bool ownsStaple(int id) const {
         return id >= 0 && id < stapleCount() && inventory.owned[registry->of(plugins::Kind::staple)[id]];
     }
     // Wrapper skins are only sold once the soup pot exists, so a skin never sits in a pot
     // with no stall able to take it.
-    bool wontonBlocked(int id) const { return soupRemaining > 0 && taste::isWontonSkin(id); }
     bool stapleForSale(int id) const { return id >= 0 && id < stapleCount() && !ownsStaple(id) &&
-                                              (!taste::isWrapper(id) || ownsSaucepan()) && !wontonBlocked(id); }
+                                              (!taste::isWrapper(id) || ownsSaucepan()); }
     bool buyStaple(int id) {
         if (!stapleForSale(id) || coins < staple(id).price)
             return false;
@@ -262,20 +251,8 @@ struct Game {
         stapleMode = mode;
         dirty = true;
     }
-    // A pot can enter the wok right now. Wonton skins are the only main gated at entry: they
-    // have no pan-fried fallback, so they wait for the soup pot instead of a queue.
     bool stapleAdmitted(int id) const {
-        return ownsStaple(id) && selectedStaples.contains(id) && !wontonBlocked(id);
-    }
-    bool waitingForStaple() const { return potStaples.items.empty(); }
-    bool preparePot() {
-        if (!waitingForStaple())
-            return false;
-        potStaples = nextStaples();
-        if (waitingForStaple())
-            return false;
-        dirty = true;
-        return true;
+        return ownsStaple(id) && selectedStaples.contains(id);
     }
     Staples nextStaples() {
         const bool wantBase = focusedStall >= 0 && stallDone(focusedStall) < taste::stallGoal[focusedStall];
@@ -299,13 +276,6 @@ struct Game {
         for (int i = 0; i < stapleCount(); ++i)
             weights[i] = weight(i);
         if (std::accumulate(weights.begin(), weights.end(), 0) == 0) {
-            for (int id : selectedStaples.items) {
-                if (ownsStaple(id) && wontonBlocked(id)) {
-                    Staples waiting;
-                    waiting.items.clear();
-                    return waiting;
-                }
-            }
             // Keep the recovery base for a broken or unavailable selection.
             const int rice = registry->local[registry->find("core:staple/rice")];
             return Staples(rice >= 0 ? rice : 0);
@@ -460,6 +430,15 @@ struct Game {
     bool paused = false, dirty = false;
 
   private:
+    struct SoupOrder {
+        int slot, wrapped, blend;
+        PortionBag portions;
+        Staples staples;
+        std::array<float, wrapperCount> wrapSize;
+        ServingReward reward;
+    };
+    std::deque<SoupOrder> soupQueue;
+    void startSoup(SoupOrder&& order);
     void serve(Action action, int heavyDurationMs);
     void settle(int slot, const PortionBag &amounts, const Staples &staples, ServingReward &reward,
                 bool first);

@@ -53,6 +53,62 @@ int main(int argc, char** argv) {
           reopened.game.controls.gesture == MouseGesture::uniform, "load reopened save");
     check(reopened.motion.visible == reopened.game.portions, "restore in-progress pot");
 
+    const auto soupFile=file.parent_path()/"wonton-session.txt";
+    Session wontons(soupFile);
+    auto& game=wontons.game;
+    const int wonton=game.registry->local.at(game.registry->find("core:staple/wonton-wrapper"));
+    game.coins=1000;
+    check(game.buySaucepan() && game.buyStaple(wonton),"buy wonton skins");
+    game.selectedStaples=game.potStaples=Staples(wonton);
+    game.controls.toss=TossControl::both;
+    const auto slot=taste::dishAt(1,5);
+    game.preferredSlot=slot;
+    wontons.startClock(now);
+    auto tossBatch=[&]{
+        const int tossCount=game.requiredTosses();
+        for(int toss=0;toss<tossCount;++toss){
+            const int before=game.tosses;
+            const auto serial=wontons.motion.tossSerial;
+            wontons.pressToss(now);
+            check(wontons.motion.tossSerial>serial,"wonton key toss starts");
+            for(int frame=0;frame<180 && game.tosses==before;++frame){
+                now+=1./120.;
+                wontons.step(now,{});
+            }
+            check(game.tosses!=before,"wonton toss landed");
+        }
+    };
+    wontons.season(now);
+    tossBatch();
+    check(game.soupWaiting() && game.potStaples==Staples(wonton) && game.heavyExempt() && !wontons.motion.isHeavy(),
+          "second wonton batch enters the wok");
+    const auto firstTimer=game.soupRemaining;
+    const auto coinsBefore=game.coins;
+    const auto wokPosition=wontons.motion.wokPose().center;
+    for(int i=0;i<8;++i){
+        now+=1./120.;
+        wontons.step(now,{{.5f,0.f}});
+    }
+    check((wontons.motion.wokPose().center-wokPosition).length()>.1f,"wok drag while the soup pot boils");
+    wontons.season(now);
+    wontons.season(now);
+    check(game.portions[scallion]==2,"seasoning the second wonton pan");
+    tossBatch();
+    check(game.queuedSoups()==1 && game.soupRemaining<firstTimer && game.soupPortions[scallion]==1 &&
+          game.coins==coinsBefore && game.dishServings[slot]==0 && wontons.motion.lastBox<0,
+          "second wonton order waits while the first keeps boiling");
+    now+=game.soupRemaining+.01;
+    check(wontons.step(now,{}) && game.queuedSoups()==0 && game.soupWaiting() &&
+          game.dishServings[slot]==1 && game.lastPortions[scallion]==1 && game.soupPortions[scallion]==2 &&
+          wontons.motion.boxedToppings.count==3 && wontons.motion.soupToppings.count==6,
+          "first wonton order pays and the second starts on the same frame");
+    const auto firstPayout=game.coins;
+    now+=game.soupRemaining+.01;
+    check(wontons.step(now,{}) && !game.soupWaiting() && game.dishServings[slot]==2 &&
+          game.lastPortions[scallion]==2 && game.lastReward.bonus==0 &&
+          game.coins==firstPayout+game.lastReward.total(),"second wonton order pays once");
+    check(!wontons.step(now+4,{}) && Session(soupFile).game.dishServings[slot]==2,"settled wontons survive reopening");
+
     reopened.game.file = file / "unwritable";
     check(!reopened.restart(now) && reopened.game.coins == 231, "failed reset preserves progress");
     std::puts("Session input, landing, payout, persistence, pause and reset passed.");

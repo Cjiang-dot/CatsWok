@@ -150,33 +150,55 @@ int main(){
             require(restored.alternateSoup && cook(restored) && restored.servedBoiled(),"Reload lost the alternating setting or next turn");
         }
 
-        // Soup pot: skins are only sold once it exists, and wonton skins wait while it boils.
+        // Soup pot: skins are sold once it exists, and finished wonton dishes wait in order.
         {
             Game pot(root/L"pot.txt");pot.coins=1000;
             require(!pot.ownsSaucepan() && !pot.stapleForSale(wonton) && !pot.buyStaple(wonton),"A wrapper skin is sold without the soup pot");
             require(pot.buySaucepan() && pot.ownsSaucepan() && pot.coins==1000-(*pot.registry)[pot.saucepanHandle()].price,"The soup pot cannot be bought");
             pot.soupRemaining=2.0;
             backkitchen::UI pantry;
-            require(!pot.buyStaple(wonton) && pot.stapleForSale(dumpling),"A busy soup pot must gate only wonton skins in the shop");
-            require(!pantry.activate(pot,{backkitchen::Kind::staple,wonton}) && pantry.note==msg::wontonSoupBusy.wide(),"The shop does not explain the temporary wonton gate");
-            pot.soupRemaining=0;
-            require(pot.stapleForSale(wonton) && pot.buyStaple(wonton) && pot.ownsStaple(wonton),"A wrapper skin stays locked after buying the soup pot");
+            require(pantry.activate(pot,{backkitchen::Kind::staple,wonton}) && pot.ownsStaple(wonton) &&
+                    pot.stapleForSale(dumpling),"A busy soup pot blocks buying wonton skins");
             pot.selectedStaples.items={rice,wonton};
-            pot.soupRemaining=2.0;
-            require(!pot.stapleAdmitted(wonton) && pot.stapleAdmitted(rice),"A busy soup pot still admits wonton skins");
-            require(pot.nextStaples()==Staples(rice),"A busy soup pot lets a wonton skin into the wok");
+            require(pot.stapleAdmitted(wonton) && pot.stapleAdmitted(rice),"A busy soup pot blocks selected wok staples");
             pot.selectedStaples=pot.potStaples=Staples(wonton);
             pot.soupRemaining=0;
-            require(cook(pot) && pot.soupWaiting() && pot.waitingForStaple(),"A wonton-only selection did not wait for soup");
-            const int progress=pot.progress;
-            require(pot.season()==-1 && !pot.advance(Game::Action::toss) && pot.progress==progress,
-                    "The empty wok accepts cooking input before its wonton skins arrive");
-            require(pot.save(),"Could not save the waiting wonton pot");
+            const int slot=taste::dishAt(1,5);
+            const int scallion=fixture::food("scallion");
+            pot.preferredSlot=slot;
+            pot.portions[scallion]=1;
+            const auto startingCoins=pot.coins;
+            require(cook(pot) && pot.soupWaiting() && pot.potStaples==Staples(wonton),
+                    "The second batch of wonton skins did not enter the wok");
+            {
+                Game emptyWokSave=pot;
+                emptyWokSave.file=root/L"old-empty-wok.txt";
+                emptyWokSave.potStaples.items.clear();
+                emptyWokSave.dirty=true;
+                require(emptyWokSave.save(),"Could not write the previous build's empty-wok state");
+                Game recovered(emptyWokSave.file);
+                require(recovered.potStaples==Staples(wonton) && recovered.soupWaiting() &&
+                        recovered.soupPortions[scallion]==1,"The saved empty wok did not resume with wonton skins");
+            }
+            require(!pot.tickSoup(1.0) && pot.season()==scallion && pot.season()==scallion,
+                    "The second wonton batch cannot take toppings");
+            require(cook(pot) && pot.queuedSoups()==1 && pot.soupRemaining==2.0 && pot.soupPortions[scallion]==1,
+                    "Accepting a second order displaced the first boil");
+            require(pot.coins==startingCoins && pot.dishServings[slot]==0,"A pending wonton order paid early");
+            require(pot.save(),"Could not save the queued wonton pot");
             Game resumed(pot.file);
-            require(resumed.waitingForStaple() && !resumed.tickSoup(1.0),"Reload started the next wonton pot too early");
-            require(resumed.tickSoup(2.0) && resumed.potStaples==Staples(wonton),"Wonton skins did not resume after boiling");
-            pot.soupRemaining=0;
-            require(pot.stapleAdmitted(wonton),"An idle soup pot refuses wonton skins");
+            require(resumed.queuedSoups()==1 && !resumed.tickSoup(1.0),"Reload started the next wonton boil too early");
+            require(resumed.tickSoup(1.0) && resumed.queuedSoups()==0 && resumed.soupRemaining==Game::soupSeconds &&
+                    resumed.dishServings[slot]==1 && resumed.lastPortions[scallion]==1 && resumed.soupPortions[scallion]==2 &&
+                    resumed.lastReward.bonus==taste::bonus(slot),"The second wonton order did not start after the first paid");
+            const auto firstPayout=resumed.coins;
+            require(resumed.save(),"Could not save the automatically started second order");
+            Game finished(resumed.file);
+            require(finished.tickSoup(Game::soupSeconds) && !finished.soupWaiting() && finished.lastPortions[scallion]==2 &&
+                    finished.dishServings[slot]==2 && finished.lastReward.bonus==0 &&
+                    finished.coins==firstPayout+finished.lastReward.total(),"The second order did not settle exactly once");
+            require(!finished.tickSoup(Game::soupSeconds) && finished.save(),"The queue paid again after draining");
+            require(Game(finished.file).dishServings[slot]==2,"Reopening a drained queue lost a serving");
         }
         for(int kind:{tofu,beefCube}){
             const auto &main=staple(kind);

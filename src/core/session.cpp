@@ -6,6 +6,7 @@ namespace kitchen {
 Session::Session(std::filesystem::path saveFile) : game(std::move(saveFile)) {
     syncEquipment();
     motion.restorePot(game.portions, game.tosses, game.heavyWorked, game.heavyTarget, game.heavyQualified);
+    if(game.soupWaiting())motion.soupToppings.restore(game.soupPortions);
 }
 
 void Session::startClock(double now) {
@@ -19,7 +20,7 @@ void Session::syncEquipment() {
     const int spatula = game.spatulaTier();
     motion.heavyTier = pan;
     // Skins never accumulate heavy-wok progress, so a wrapper pot stays an ordinary toss pot.
-    motion.heavyAllowed = !game.heavyExempt() && !game.waitingForStaple();
+    motion.heavyAllowed = !game.heavyExempt();
     motion.heavyCapacity = pan < 3 && motion.heavyAllowed ? game.capacity() : 0;
     motion.heavyEfficiency = spatula == 1 ? 1.f : (spatula == 2 ? 1.15f : 1.30f);
     motion.controls(game.controls.usesMouse(), game.controls.usesKeyboard(),
@@ -27,7 +28,7 @@ void Session::syncEquipment() {
 }
 
 void Session::season(double now) {
-    if (game.paused || game.waitingForStaple()) return;
+    if (game.paused) return;
     const int ingredient = game.season();
     if (ingredient < 0 && game.full() && now - motion.lastFull > .65) motion.lastFull = now;
     motion.season(now, ingredient);
@@ -43,7 +44,7 @@ void Session::awardAroma() {
 }
 
 void Session::pressToss(double now) {
-    if (game.paused || game.waitingForStaple()) return;
+    if (game.paused) return;
     syncEquipment();
     motion.now = now;
     if (motion.keyToss()) awardAroma();
@@ -56,17 +57,16 @@ bool Session::step(double now, const FrameInput& input) {
 
     bool served = false;
     if (!game.paused) {
-        const bool wasWaiting = game.waitingForStaple();
+        const auto queued = game.queuedSoups();
         // The pot finishing is what pays for a boiled dish, so it counts as a serving too.
         if (game.tickSoup(elapsed)) {
             motion.boxedToppings = motion.soupToppings;
             motion.lastBox = now;
             served = true;
         }
-        if (wasWaiting) {
-            game.preparePot();
-            if (!game.waitingForStaple())
-                motion.stapleAt = now;
+        if(game.queuedSoups()<queued){
+            motion.soupToppings.restore(game.soupPortions);
+            motion.potLandedAt=now;
         }
         syncEquipment();
         motion.cat.idleSides = 0;
@@ -76,8 +76,7 @@ bool Session::step(double now, const FrameInput& input) {
         if (input.gazeFromEyes) motion.cat.lookAt(input.gazeFromEyes->x, input.gazeFromEyes->y);
         const auto beforeToss = motion.tossSerial;
         motion.animateMeshes(game.inventory.resolved,dt);
-        const bool canCook = !game.waitingForStaple();
-        motion.updateInput(canCook && elapsed < .12 ? input.pointerDelta : Vec{}, dt, canCook && input.tossKeyHeld);
+        motion.updateInput(elapsed < .12 ? input.pointerDelta : Vec{}, dt, input.tossKeyHeld);
         if (motion.tossSerial != beforeToss) awardAroma();
 
         const int steps = std::max(1, int(std::ceil(dt * 240.f)));
@@ -86,6 +85,7 @@ bool Session::step(double now, const FrameInput& input) {
             if (!motion.step(dt / steps)) continue;
             const auto action = motion.completedHeavy ? Game::Action::heavyToss : Game::Action::toss;
             const int duration = int(std::lround(motion.heavyTarget * 1000));
+            const bool soupWasBusy=game.soupRemaining>0;
             const bool servedNow = game.advance(action, duration);
             // A skin that just ate its share swells into a dumpling: that is a shape change,
             // so it springs the way the served box does.
@@ -93,17 +93,16 @@ bool Session::step(double now, const FrameInput& input) {
                 motion.foldedAt[folded++] = now;
             if (servedNow) {
                 if (game.servedBoiled()) {
-                    // Only judged: the pot takes the heap and the serving box stays empty
-                    // until the boil finishes.
-                    motion.soupToppings = motion.toppings;
-                    motion.lastBox = -100;
-                    motion.potLandedAt = now;
+                    if(!soupWasBusy){
+                        motion.soupToppings=motion.toppings;
+                        motion.potLandedAt=now;
+                    }
                 } else {
                     motion.lastBox = now;
                 }
-                motion.finishPot();
+                motion.finishPot(!game.servedBoiled());
                 // The next pot's main ingredient drops into the empty wok and settles.
-                motion.stapleAt = game.waitingForStaple() ? -100 : now;
+                motion.stapleAt = now;
                 syncEquipment();
                 folded = 0;
                 served = true;
@@ -169,6 +168,7 @@ bool Session::reload(const std::vector<plugins::Preference>& changes){
         Game fresh(game.file);
         Motion reset;
         reset.restorePot(fresh.portions,fresh.tosses,fresh.heavyWorked,fresh.heavyTarget,fresh.heavyQualified);
+        if(fresh.soupWaiting())reset.soupToppings.restore(fresh.soupPortions);
         double now=motion.now;
         fresh.obsMode=game.obsMode;
         game=std::move(fresh);motion=std::move(reset);

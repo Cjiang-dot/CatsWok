@@ -24,7 +24,7 @@ int Game::drawIngredient() {
 }
 
 int Game::season() {
-    if (paused || waitingForStaple() || full()) return -1;
+    if (paused || full()) return -1;
     if (hasSauce()) stir(2);
     if (remaining <= 0 || !displayed(batchKind)) {
         batchKind = drawIngredient();
@@ -51,7 +51,7 @@ void Game::setHeavyProgress(int workedMs, int targetMs, bool qualified) {
 }
 
 bool Game::advance(Action action, int completedHeavyMs) {
-    if (paused || waitingForStaple()) return false;
+    if (paused) return false;
     dirty = true;
     const bool caught = action != Action::key;
     if (caught) {
@@ -82,13 +82,17 @@ void Game::serve(Action action, int heavyDurationMs) {
     const bool heavy = action == Action::heavyToss && !heavyExempt();
     const bool soup = soupOpen();
     const int base = taste::potBase(potStaples);
+    const bool canOrderSoup = soup || (ownsSaucepan() && taste::isWontonSkin(base));
     const bool dual = soup && taste::admits(0, base) && taste::admits(1, base);
     const int requiredStall = alternateSoup && dual ? int(!lastDualWasSoup) : -1;
     const bool draw = requiredStall < 0 &&
                       (preferredSlot >= 0 ? taste::stallOf(preferredSlot) == 1
                                           : std::uniform_int_distribution<int>(0, 99)(random) < soupChance);
-    const int slot = taste::choose(portions, potStaples, heavy, focusedStall, dishServings, preferredSlot,
-                                   soup, draw, requiredStall);
+    auto ordered = dishServings;
+    if(soupPending && soupSlot>=0)ordered[soupSlot]=1;
+    for(const auto& order:soupQueue)ordered[order.slot]=1;
+    const int slot = taste::choose(portions, potStaples, heavy, focusedStall, ordered, preferredSlot,
+                                   canOrderSoup, draw, requiredStall);
     const bool boiled = taste::stallOf(slot) == 1;
     if (dual)
         lastDualWasSoup = boiled;
@@ -108,20 +112,12 @@ void Game::serve(Action action, int heavyDurationMs) {
     if (first)
         reward.bonus = taste::bonus(slot);
 
-    // A boiled dish is only judged here. Its coins, cookbook record and serving box wait for
-    // the pot to finish, so the player sees the dish cook before it is paid for. The snapshot
-    // is kept apart from `last*` because a second dish served meanwhile must not overwrite it.
     if (boiled) {
-        soupPending = true;
-        soupSlot = slot;
-        soupPortions = portions;
-        soupStaples = potStaples;
-        soupWrapped = wrapped;
-        soupWrapSize = wrapSize;
-        soupBlend = blend;
-        soupReward = reward;
-        soupDiscovery = first;
-        soupRemaining = soupSeconds;
+        SoupOrder order{slot, wrapped, blend, portions, potStaples, wrapSize, reward};
+        if(soupRemaining>0)
+            soupQueue.push_back(std::move(order));
+        else
+            startSoup(std::move(order));
     } else {
         lastSlot = slot;
         lastPortions = portions;
@@ -145,6 +141,35 @@ void Game::serve(Action action, int heavyDurationMs) {
     wrapSize.fill(0);
     potStaples = nextStaples();
     dirty = true;
+}
+
+void Game::startSoup(SoupOrder&& order) {
+    soupPending = true;
+    soupSlot = order.slot;
+    soupPortions = std::move(order.portions);
+    soupStaples = std::move(order.staples);
+    soupWrapped = order.wrapped;
+    soupWrapSize = order.wrapSize;
+    soupBlend = order.blend;
+    soupReward = order.reward;
+    // An earlier order of the same dish may have been the first discovery.
+    soupDiscovery = dishServings[soupSlot] == 0;
+    soupReward.bonus = soupDiscovery ? taste::bonus(soupSlot) : 0;
+    soupRemaining = soupSeconds;
+}
+
+bool Game::tickSoup(double seconds) {
+    if(soupRemaining<=0)return false;
+    soupRemaining=std::max(0.0,soupRemaining-seconds);
+    if(soupRemaining>0)return false;
+    const bool paid=soupPending;
+    settleSoup();
+    if(!soupQueue.empty()){
+        startSoup(std::move(soupQueue.front()));
+        soupQueue.pop_front();
+    }
+    dirty=true;
+    return paid;
 }
 
 // What the pot owed the player once it finished boiling: the cookbook record, the first-time

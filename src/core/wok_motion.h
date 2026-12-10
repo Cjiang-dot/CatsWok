@@ -276,13 +276,17 @@ struct Motion {
         return project(g);
     }
 
-    void finishPot(){
-        boxedToppings=toppings;toppings.count=landedPieces=mixedPieces=0;
+    void finishPot(bool servedToBox=true){
+        if(servedToBox)boxedToppings=toppings;
+        toppings.count=landedPieces=mixedPieces=0;
         heavyWorked=heavyTarget=0;heavyPile=heavyReady=heavyFinalToss=completedHeavy=false;lastEffort=lastHeavyMove=-100;
         resetRibbon();
         for(auto& p:pieces)p.id=-1;
         visible={};bed.fill(0);
-        for(auto& burst:rain){burst.forBox=true;burst.landed=true;}
+        for(auto& burst:rain){
+            if(servedToBox){burst.forBox=true;burst.landed=true;}
+            else burst=Sprinkle{};
+        }
         for(auto& t:landedAt)t=-100;
         foldedAt.fill(-100);
         shapeRicePile({});
