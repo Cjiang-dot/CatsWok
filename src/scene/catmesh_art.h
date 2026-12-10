@@ -127,6 +127,17 @@ class MeshDrawing {
     catmesh::Frame frame;
     MeshPaths paths;
     std::vector<RectF> boxes;
+    float effortWidth, faceCenter;
+    void paintEffortEye(Graphics& g,int i) const {
+        const auto& box=boxes[i];
+        const float x=box.X+box.Width*.5f,y=box.Y+box.Height*.5f;
+        const float dx=std::clamp(box.Width*.38f,5.f,14.f)*(x<faceCenter?1.f:-1.f);
+        const float dy=std::clamp(box.Height*.27f,4.f,9.f);
+        for(float rise:{-dy,dy}){
+            line(g,0x49342D,effortWidth+1.8f,x-dx,y+rise,x+dx,y);
+            line(g,0xFFE1A5,effortWidth,x-dx,y+rise,x+dx,y);
+        }
+    }
     static bool extendsFromTorso(const catmesh::Part &part) {
         // Classify rest geometry so a turn or tail swing cannot move a part into the mask.
         constexpr catmesh::Pose rest;
@@ -156,9 +167,9 @@ class MeshDrawing {
     // a clip could take back. Everything else keeps the position the mesh stores.
     MeshDrawing(const catmesh::Model &m, catmesh::V angle, const catmesh::Motion &motion = {},
                 bool hideArms = false, const catmesh::Pose &pose = {},
-                const std::vector<int> &gaze = {}, catmesh::V gazeShift = {})
+                const std::vector<int> &gaze = {}, catmesh::V gazeShift = {}, float effort = 0)
         : model(m), frame(catmesh::evaluate(m, angle, motion, hideArms)), paths(m.parts.size()),
-          boxes(m.parts.size()) {
+          boxes(m.parts.size()),effortWidth(effort),faceCenter(float(pose.pivot.x+pose.dx)) {
         catmesh::applyPose(frame, pose);
         auto gazes = [&](int part) {
             for (int p : gaze)
@@ -223,7 +234,10 @@ class MeshDrawing {
             ScopedGraphicsState state(g);
             if (headClip && !p.arm && !extendsFromTorso(p))
                 g.SetClip(headClip, CombineModeIntersect);
-            paint(g, i);
+            if(effortWidth>0 && p.effortEye){
+                if(p.effortMark)paintEffortEye(g,i);
+            }else
+                paint(g, i);
         }
     }
     // Paints one shape outside its usual pass. A hood's face opening can cut its outer layer

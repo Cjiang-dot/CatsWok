@@ -7,9 +7,9 @@ inline constexpr float faceX = 191, eyeY = 121;
 template<class Point>
 struct HeadProjection {
     const kitchen::CatPose& pose;
-    bool straining;
+    bool heavy, straining;
     float yaw, cy, sy, cp, sp, cr, sr, dx, dy;
-    explicit HeadProjection(const Motion& m) : pose(m.cat),straining(m.straining()),yaw(pose.yaw.value*.64f),
+    explicit HeadProjection(const Motion& m) : pose(m.cat),heavy(m.isHeavy()),straining(m.straining()),yaw(pose.yaw.value*.64f),
         cy(std::cos(yaw)), sy(std::sin(yaw)), cp(std::cos(pose.pitch.value*.38f)),
         sp(std::sin(pose.pitch.value*.38f)), cr(std::cos(pose.roll.value*.68f)),
         sr(std::sin(pose.roll.value*.68f)), dx(pose.lean.value+pose.yaw.value*5.f),
@@ -51,8 +51,4 @@ struct HeadProjection {
 
 };
 
-inline float headEyeLine(const Motion& motion) {
-    const HeadProjection<Vec> head(motion);
-    return std::min(head.surface(-36, eyeY).y, head.surface(36, eyeY).y);
-}
 }

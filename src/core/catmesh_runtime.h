@@ -248,6 +248,7 @@ struct Part {
          stroke = false, pupil = false;
     // 1 is the innermost eye layer, 2 the one it sits in, 3 the rim around both.
     int eyeRole = 0;
+    bool effortEye = false, effortMark = false;
     uint32_t ink = 0, outline = 0;
     double width = 0, alpha = 1;
     std::array<Paint, 9> paints{};
@@ -790,7 +791,9 @@ inline Model parse(std::string_view text, Split mode = Split::body) {
     // runtime knows which layer each one is: the innermost slides furthest, the next one
     // follows by the room the rim leaves, and the rim only closes.
     for (size_t g = 0; g < parts.size(); ++g) {
-        if (m.parts[g].role != 5 || idOf(parts[g]).rfind("eye", 0) != 0)
+        const auto& name = m.names[g];
+        const bool animatedEye = name.rfind("eye", 0) == 0;
+        if (m.parts[g].role != 5 || (!animatedEye && name.rfind("effort_eye_", 0) != 0))
             continue;
         std::vector<std::pair<double, int>> drawn;
         for (size_t i = 0; i < parts.size(); ++i) {
@@ -809,9 +812,14 @@ inline Model parse(std::string_view text, Split mode = Split::body) {
                 continue;
             drawn.emplace_back((r - l) * (b - t), int(i));
         }
-        if (drawn.size() < 2)
+        if (drawn.empty())
             continue;
         std::sort(drawn.begin(), drawn.end());
+        for (const auto& part : drawn)
+            m.parts[part.second].effortEye = true;
+        m.parts[drawn.back().second].effortMark = true;
+        if (!animatedEye || drawn.size() < 2)
+            continue;
         m.parts[drawn.front().second].pupil = true;
         for (size_t k = 0; k < drawn.size() && k < 3; ++k)
             m.parts[drawn[k].second].eyeRole = int(k) + 1;

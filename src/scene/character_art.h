@@ -73,7 +73,7 @@ inline void eye(Graphics& g,const HeadSurface& head,int side,bool paused){
     const auto& skin=head.skin;const auto& p=head.pose;const bool left=side<0;
     const auto center=skin.points[left?eyeL:eyeR];const auto at=[&](float x,float y){return head.artSurface(x,y);};
     const float lid=paused?1.f:p.closure,hunt=std::clamp(p.hunt.value,0.f,1.f);
-    if(head.straining && !paused){skinPaint(g,skin.paints[left?effortL:effortR],at);return;}
+    if(head.heavy && !paused){skinPaint(g,skin.paints[left?effortL:effortR],at);return;}
     if(lid>.94f){skinPaint(g,skin.paints[left?closedL:closedR],at);return;}
     static const auto circle=[]{
         std::array<PointF,64> result{};
@@ -402,7 +402,10 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
         hood->silhouette(hoodShape);
     const auto* headClip = coversEars ? &hoodShape : nullptr;
     if (body.mesh) {
-        auto worn = std::make_unique<MeshDrawing>(*body.mesh, angle, bodyMotion, !body.meshArms, pose);
+        const float effort=h.heavy && !paused?(h.straining?4.8f:4.f):0.f;
+        if(effort>0)pose.eyeClose=pose.eyeGrow=pose.eyeAimX=pose.eyeAimY=0;
+        auto worn = std::make_unique<MeshDrawing>(*body.mesh, angle, bodyMotion, !body.meshArms, pose,
+                                                  std::vector<int>{},catmesh::V{},effort);
         worn->draw(g, catmesh::Pass::front, 0, INT_MAX, headClip);
         if (bodyOut)
             *bodyOut = std::move(worn);
