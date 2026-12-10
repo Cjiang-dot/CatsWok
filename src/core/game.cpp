@@ -24,7 +24,7 @@ int Game::drawIngredient() {
 }
 
 int Game::season() {
-    if (paused || full()) return -1;
+    if (paused || waitingForStaple() || full()) return -1;
     if (hasSauce()) stir(2);
     if (remaining <= 0 || !displayed(batchKind)) {
         batchKind = drawIngredient();
@@ -51,7 +51,7 @@ void Game::setHeavyProgress(int workedMs, int targetMs, bool qualified) {
 }
 
 bool Game::advance(Action action, int completedHeavyMs) {
-    if (paused) return false;
+    if (paused || waitingForStaple()) return false;
     dirty = true;
     const bool caught = action != Action::key;
     if (caught) {

@@ -129,11 +129,12 @@ struct Motion {
     double now=0,activity=0,lastBox=-100,lastEffort=-100;
     Vec pan{},panTarget{},food{};
     float z=0,heavyWorked=0,heavyTarget=0;
-    float heavyThresholdScale=1,heavyEfficiency=1;
+    float heavyEfficiency=1;
+    bool heavyAllowed=true;
     int heavyCapacity=0;
     // Which pan tier the capacity belongs to. Judging by the capacity number broke once the
     // starter pan stopped holding 48 portions, so the tier is carried explicitly.
-    int heavyTier=1;
+    int heavyTier=0;
     unsigned tossSerial=0;
     bool mouseTossEnabled=true;
     bool keyTossEnabled=false;
@@ -148,7 +149,7 @@ struct Motion {
     double potLandedAt=-100;
     int aromaFlash=0;
     bool completedHeavy=false;
-    float eyeLine=121;
+    static constexpr float eyeLine=121;
     std::array<Sprinkle,32> rain{};
     std::array<Grain,grainCount> grains{};
     std::array<FoodPiece,ToppingPile::capacity> pieces{};
@@ -222,13 +223,27 @@ struct Motion {
         }
         return top;
     }
-    void setEyeLine(float y){eyeLine=y;updateHeavyPile();}
+    struct HeavyProfile {float thresholdScale,extraSeconds;};
+    HeavyProfile heavyProfile() const {
+        if(heavyTier==1)return {.68f,1.13f};
+        if(heavyTier==2)return {.85f,2.63f};
+        return {heavyTier==3?1.20f:1.f,0.f};
+    }
+    void updateHeavyPile(){
+        if(!heavyAllowed)return;
+        const float scale=heavyProfile().thresholdScale;
+        const float threshold=240-(240-eyeLine)*scale;
+        const bool loaded=heavyCapacity>0 && landedPieces>=heavyCapacity*scale;
+        if(!tossing && !heavyPile && (pileTop()<threshold || loaded)){heavyPile=true;anchorTower();}
+    }
     float heavySeconds() const {
         const float geometric=(1+2*std::clamp((eyeLine-pileTop())/80.f,0.f,1.f))*5.f/3.f;
         if(!heavyCapacity)return geometric;
-        const float start=heavyTier==1?.68f:.85f;
+        const auto profile=heavyProfile();
+        const float start=profile.thresholdScale;
+        if(start>=1.f)return geometric;
         const float fullness=std::clamp((float(landedPieces)/heavyCapacity-start)/(1-start),0.f,1.f);
-        return std::max(geometric,5.f/3.f+fullness*(heavyTier==1?1.13f:2.63f));
+        return std::max(geometric,5.f/3.f+fullness*profile.extraSeconds);
     }
     bool isHeavy() const {return heavyPile;}
     bool heavyQualified() const {return heavyPile;}
@@ -274,6 +289,8 @@ struct Motion {
         for(auto& g:grains){g.phase=GrainPhase::resting;g.opacity=1;g.deposited=false;g.fresh=true;g.flatTower=false;placeAtRest(g);}
     }
     void restorePot(const PortionBag& amounts,int cookedTosses=0,int worked=0,int target=0,bool qualified=false){
+        qualified=qualified && heavyAllowed;
+        if(!heavyAllowed)worked=target=0;
         lastPan=pan;panStep={};
         tossing=heavyReady=heavyFinalToss=completedHeavy=false;lastEffort=lastHeavyMove=-100;resetStroke();
         resetRibbon();
@@ -476,11 +493,6 @@ private:
         const float length=ribbonHeight/(ribbonCount-1);
         for(int i=1;i<ribbonCount;++i)
             ribbonSpine[i]=ribbonSpine[i-1]+Vec{std::sin(ribbon[i].displayAngle)*length,std::cos(ribbon[i].displayAngle)*length};
-    }
-    void updateHeavyPile(){
-        const float threshold=240-(240-eyeLine)*heavyThresholdScale;
-        const bool loaded=heavyCapacity>0 && landedPieces>=heavyCapacity*(heavyTier==1?.68f:.85f);
-        if(!tossing && !heavyPile && (pileTop()<threshold || loaded)){heavyPile=true;anchorTower();}
     }
     void anchorTower(){
         resetRibbon();

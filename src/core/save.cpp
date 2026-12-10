@@ -62,7 +62,7 @@ J bases(const Staples &b) {
             saved.insert(staple(i).id);
     return ids(saved);
 }
-Staples bases(const J &v) {
+Staples bases(const J &v, bool allowEmpty = false) {
     Staples b;
     b.items.clear();
     for (auto &id : ids(v)) {
@@ -73,7 +73,7 @@ Staples bases(const J &v) {
             b.items.push_back(i);
     }
     std::sort(b.items.begin(), b.items.end());
-    if (b.items.empty()) {
+    if (b.items.empty() && (!allowEmpty || !b.missing.empty())) {
         b.fallback = !b.missing.empty();
         b.items.push_back(local("core:staple/rice", Kind::staple));
     }
@@ -187,7 +187,7 @@ Game::Game(fs::path path, bool loadExisting) : registry(bindDirectory(path)), fi
     portions = bag(v.at("pot"));
     lastPortions = bag(v.at("lastPot"));
     selectedStaples = bases(v.at("selected"));
-    potStaples = bases(v.at("bases"));
+    potStaples = bases(v.at("bases"), !legacy);
     lastStaples = bases(v.at("lastBases"));
     stapleCursor = std::max(0, readIndex(v.at("cursor"), Kind::staple, missingCursor));
     // Format 5 could store the removed mixed mode; it now behaves as random.

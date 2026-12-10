@@ -625,7 +625,7 @@ private:
         }
         std::wstring footer=note;
         if(footer.empty()){
-            if(game.kitchenTab==0)footer=msg::currentAndSelectedStaples.format(stapleText(game.potStaples), stapleText(game.selectedStaples));
+            if(game.kitchenTab==0)footer=game.waitingForStaple()?msg::wontonSoupBusy.wide():msg::currentAndSelectedStaples.format(stapleText(game.potStaples), stapleText(game.selectedStaples));
             else if(game.kitchenTab==2 && !foodSearch.empty())footer=msg::searchResultCount.format(itemCount);
             else if(game.kitchenTab==1 || game.kitchenTab==2)footer=msg::trayBatchHelp.wide();
             else if(game.kitchenTab==3 && wardrobe==2)footer=msg::permanentWokStats.format(game.panTier(),capacityText(game),heavyRewardCoins[game.panTier()]);

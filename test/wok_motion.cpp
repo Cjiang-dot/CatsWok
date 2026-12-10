@@ -188,9 +188,9 @@ void checkHeavyHeight(){
     top.pos=low.pan;top.phase=GrainPhase::resting;
     const float kitchenY=218+(low.eyeLine+1-240)/.92f;
     top.z=(256-kitchenY)/low.cameraUp();
-    low.setEyeLine(low.eyeLine);
+    low.updateHeavyPile();
     require(!low.isHeavy(),"Heavy mode starts before the visible pile reaches the eyes");
-    top.z+=2/(.92f*low.cameraUp());low.setEyeLine(low.eyeLine);
+    top.z+=2/(.92f*low.cameraUp());low.updateHeavyPile();
     require(low.isHeavy() && low.heavySeconds()>=5.f/3 && low.heavySeconds()<1.85f,
             "Crossing the eye line does not activate short heavy finishing");
     top.z+=120/low.cameraUp();
@@ -199,8 +199,21 @@ void checkHeavyHeight(){
     low.restorePot(portions);
     auto& airborne=low.pieces[0].grain;
     airborne.flightView=low.currentView();airborne.phase=GrainPhase::airborne;airborne.z=300;
-    low.setEyeLine(low.eyeLine);
+    low.updateHeavyPile();
     require(!low.isHeavy(),"Airborne food above the head triggers heavy mode");
+    Motion wrapper;
+    wrapper.heavyAllowed=false;
+    wrapper.restorePot(portions,0,500,1500,true);
+    wrapper.pieces[0].grain.z=420;
+    wrapper.updateHeavyPile();
+    require(!wrapper.isHeavy() && wrapper.heavyWorked==0 && wrapper.heavyTarget==0,
+            "A wrapper pot can restore or qualify as a heavy wok");
+    Motion unlimited;
+    unlimited.heavyTier=3;
+    unlimited.restorePot(portions);
+    unlimited.pieces[0].grain.z=420;
+    unlimited.updateHeavyPile();
+    require(unlimited.isHeavy(),"The unlimited wok cannot qualify by pile height");
 }
 
 void checkHeavyTowerSway(){
@@ -290,7 +303,7 @@ void checkHeavyStapleContinuity(){
         auto& top=motion.pieces[23].grain;top.z=240;
         std::array<Vec,grainCount> before{};
         for(int i=0;i<grainCount;++i)before[i]=motion.project(motion.grains[i]);
-        motion.setEyeLine(121);
+        motion.updateHeavyPile();
         require(motion.isHeavy(),"Staple continuity fixture does not reach heavy mode");
         for(int i=0;i<grainCount;++i)
             require((motion.project(motion.grains[i])-before[i]).length()<.002f,"Entering heavy mode moves the staple");

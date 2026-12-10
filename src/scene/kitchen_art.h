@@ -869,6 +869,7 @@ inline void riceLayer(Graphics& g,const Motion& m,const Game& game,FoodLayer lay
 // Food that sits in the wok is clipped to the wok's mouth, so a piece whose art reaches past
 // the rim or below the front lip never shows outside the pot. Airborne food keeps no clip.
 inline void rice(Graphics& g,const Motion& m,const Game& game,FoodLayer layer,const NoodleVisuals* noodles=nullptr,const GraphicsPath* mouth=nullptr){
+    if(game.waitingForStaple())return;
     if(!mouth){riceLayer(g,m,game,layer,noodles);return;}
     ScopedGraphicsState clipped(g);
     g.SetClip(mouth,CombineModeIntersect);

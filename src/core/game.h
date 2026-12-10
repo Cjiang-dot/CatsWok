@@ -218,6 +218,7 @@ struct Game {
         if (soupRemaining > 0)
             return false;
         settleSoup();
+        preparePot();
         dirty = true;
         return true;
     }
@@ -266,6 +267,16 @@ struct Game {
     bool stapleAdmitted(int id) const {
         return ownsStaple(id) && selectedStaples.contains(id) && !wontonBlocked(id);
     }
+    bool waitingForStaple() const { return potStaples.items.empty(); }
+    bool preparePot() {
+        if (!waitingForStaple())
+            return false;
+        potStaples = nextStaples();
+        if (waitingForStaple())
+            return false;
+        dirty = true;
+        return true;
+    }
     Staples nextStaples() {
         const bool wantBase = focusedStall >= 0 && stallDone(focusedStall) < taste::stallGoal[focusedStall];
         auto weight = [&](int id) {
@@ -288,7 +299,14 @@ struct Game {
         for (int i = 0; i < stapleCount(); ++i)
             weights[i] = weight(i);
         if (std::accumulate(weights.begin(), weights.end(), 0) == 0) {
-            // Nothing selected can enter right now; fall back to plain rice rather than stall.
+            for (int id : selectedStaples.items) {
+                if (ownsStaple(id) && wontonBlocked(id)) {
+                    Staples waiting;
+                    waiting.items.clear();
+                    return waiting;
+                }
+            }
+            // Keep the recovery base for a broken or unavailable selection.
             const int rice = registry->local[registry->find("core:staple/rice")];
             return Staples(rice >= 0 ? rice : 0);
         }

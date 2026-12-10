@@ -17,6 +17,15 @@ public:
             drawReceipt(age);
         } else if (motion.isHeavy()) {
             drawHeavyProgress();
+        } else if (game.waitingForStaple()) {
+            const auto message=msg::wontonSoupBusy.wide();
+            ui_font::TextFont font(message,11,true);
+            RectF measured;
+            graphics.MeasureString(message,-1,&font.font,PointF(0,0),&measured);
+            const float x=(art::width-measured.Width)*.5f;
+            roundBox(graphics,0x504238,x-8,303,measured.Width+16,27,7);
+            SolidBrush ink(rgb(0xFFF9EB));
+            graphics.DrawString(message,-1,&font.font,PointF(x,309),&ink);
         } else if (game.progress || motion.landedPieces || game.controls.usesKeyboard()) {
             drawCookingProgress();
         }

@@ -89,7 +89,7 @@ int main(){
 
         Game game(root/L"new.txt");game.random.seed(91);game.coins=500;
         require(game.capacity()==108 && game.requiredTosses()==3 && game.spatulaTier()==1,"Fresh equipment tiers or toss count changed");
-        PortionBag mound{};mound[fixture::food("egg")]=108;kitchen::Motion starter;starter.heavyThresholdScale=.68f;starter.heavyTier=1;starter.heavyCapacity=108;starter.restorePot(mound);
+        PortionBag mound{};mound[fixture::food("egg")]=108;kitchen::Motion starter;starter.heavyTier=1;starter.heavyCapacity=108;starter.restorePot(mound);
         require(starter.isHeavy(),"A full starter pan never reaches its lower heavy trigger");
         mound[fixture::food("egg")]=216;kitchen::Motion second;second.heavyTier=2;second.heavyCapacity=216;second.restorePot(mound);
         require(second.isHeavy() && second.heavySeconds()>=3.f && second.heavySeconds()<4.5f,"Tier 2 full pan cannot produce its second heavy tier");
@@ -165,6 +165,16 @@ int main(){
             pot.soupRemaining=2.0;
             require(!pot.stapleAdmitted(wonton) && pot.stapleAdmitted(rice),"A busy soup pot still admits wonton skins");
             require(pot.nextStaples()==Staples(rice),"A busy soup pot lets a wonton skin into the wok");
+            pot.selectedStaples=pot.potStaples=Staples(wonton);
+            pot.soupRemaining=0;
+            require(cook(pot) && pot.soupWaiting() && pot.waitingForStaple(),"A wonton-only selection did not wait for soup");
+            const int progress=pot.progress;
+            require(pot.season()==-1 && !pot.advance(Game::Action::toss) && pot.progress==progress,
+                    "The empty wok accepts cooking input before its wonton skins arrive");
+            require(pot.save(),"Could not save the waiting wonton pot");
+            Game resumed(pot.file);
+            require(resumed.waitingForStaple() && !resumed.tickSoup(1.0),"Reload started the next wonton pot too early");
+            require(resumed.tickSoup(2.0) && resumed.potStaples==Staples(wonton),"Wonton skins did not resume after boiling");
             pot.soupRemaining=0;
             require(pot.stapleAdmitted(wonton),"An idle soup pot refuses wonton skins");
         }
