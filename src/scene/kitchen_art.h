@@ -113,6 +113,9 @@ struct DishHeap {
     }
     PointF point(int index,float fill=1) const {
         const float unit=std::fmod((index+.5f)*.4142135624f,1.f);
+        return point(index,fill,unit);
+    }
+    PointF point(int index,float fill,float unit) const {
         const float r=std::sqrt(unit)*.96f,angle=index*2.399963f+phase;
         return {width*r*std::cos(angle),6+foot*r*std::sin(angle)-height*std::sqrt(1-r*r)*fill};
     }
@@ -222,14 +225,6 @@ inline PlatedFamily platedFamily(const char* id){
     return {nullptr,0};
 }
 
-// Where a plated portion puts its pieces, in the container's own units with the centre of
-// its food area at the origin. The centre column is filled and stacked first; the sides only
-// take what the centre cannot hold, so a full portion reads as one heap instead of a single
-// spread-out row.
-inline constexpr float platedSlotX[]={0,0,0,-37,37,-37,37,0,-37,37};
-inline constexpr float platedSlotY[]={5,-9,-23,1,1,-13,-13,-37,-27,-27};
-inline constexpr int platedCentre=3;
-
 // A folded skin drawn as the dumpling or wonton it became. It takes the same light stain and
 // the same seasoning tint the unfolded skin gets in the wok, so the colour carries through
 // instead of resetting when a skin is folded. The base layer keeps the art's own colour, and
@@ -243,36 +238,41 @@ inline void renderFolded(Graphics& g,const plugins::Image& unit,const PortionBag
     });
 }
 
-// Draws the plated pieces in slots `from` to `to`, each grown to `width` on its own. The
-// slots are the foam box's own, so a wider container passes the centre it wants the heap
-// built around and how far the slots spread there. The sides are painted first so the centre
-// heap stays on top of whatever overflowed to them. `amounts` and `blend` carry the
-// seasoning the pieces were folded with, so a served dumpling keeps the colour it had in
-// the wok. `limitX` is the half width the container can take: a piece is moved inwards until
-// its own width fits, so a narrow container stacks its pieces instead of spilling past its
-// sides.
-inline void platedPieces(Graphics& g,const char* id,float width,int from,int to,
-                         float originX=0.f,float originY=0.f,float spread=1.f,float spreadY=1.f,
-                         const PortionBag* amounts=nullptr,float blend=90.f,float limitX=0.f){
+// The first pieces sit near the top of the dome, and the later pieces fill out its sides.
+// `from` and `to` let the soup bowl draw the submerged pieces separately from those afloat.
+// `limitX` moves each rotated piece inwards far enough for its art to fit the container.
+inline void platedPieces(Graphics& g,const char* id,const PortionBag& p,float blend,
+                         int from,int to,float narrow,float limitX){
     const PlatedFamily family=platedFamily(id);
     if(!family.family)return;
-    const PortionBag none{};
-    const PortionBag& seasoned=amounts?*amounts:none;
-    const float room=limitX>0.f?std::max(0.f,limitX-width/2.f):0.f;
-    for(int pass=0;pass<2;++pass)
-        for(int slot=from;slot<to;++slot){
-            if((slot<platedCentre)!=(pass==1))continue;
-            const auto& unit=sceneProp((std::string(family.family)+std::to_string(slot%family.count+1)).c_str());
-            if(!unit.svg)continue;
-            const float size=unit.box[2]>1.f?width/unit.box[2]:1.f;
-            ScopedGraphicsState piece(g);
-            const float x=originX+platedSlotX[slot]*spread;
-            g.TranslateTransform(limitX>0.f?std::clamp(x,originX-room,originX+room):x,originY+platedSlotY[slot]*spreadY);
-            g.RotateTransform(float((slot*37)%19)-9.f);
-            g.ScaleTransform(size,size);
-            g.TranslateTransform(-unit.box[0]-unit.box[2]/2,-unit.box[1]-unit.box[3]/2);
-            renderFolded(g,unit,seasoned,blend,slot);
+    const DishHeap heap(Game::wrapperCount,narrow);
+    struct Piece {PointF at;int slot;};
+    std::array<Piece,Game::wrapperCount> placed{};
+    const int count=to-from;
+    for(int i=0;i<count;++i){
+        const int slot=from+i;
+        placed[i]={heap.point(slot,1.f,(slot+.5f)/Game::wrapperCount),slot};
+    }
+    std::stable_sort(placed.begin(),placed.begin()+count,[](const Piece& a,const Piece& b){return a.at.Y<b.at.Y;});
+    for(int i=0;i<count;++i){
+        const auto [at,slot]=placed[i];
+        const auto& unit=sceneProp((std::string(family.family)+std::to_string(slot%family.count+1)).c_str());
+        if(!unit.svg)continue;
+        const float size=unit.box[2]>1.f?dumplingWidth/unit.box[2]:1.f;
+        const float tilt=float((slot*37)%19)-9.f,radians=tilt*.0174532925f;
+        float x=at.X;
+        if(limitX>0.f){
+            const float half=size*.5f*(unit.box[2]*std::cos(radians)+unit.box[3]*std::abs(std::sin(radians)));
+            const float room=std::max(0.f,limitX-half);
+            x=std::clamp(x,-room,room);
         }
+        ScopedGraphicsState piece(g);
+        g.TranslateTransform(x,at.Y);
+        g.RotateTransform(tilt);
+        g.ScaleTransform(size,size);
+        g.TranslateTransform(-unit.box[0]-unit.box[2]/2,-unit.box[1]-unit.box[3]/2);
+        renderFolded(g,unit,p,blend,slot);
+    }
 }
 
 // One piece of a portion, before it is given a place. `heapIndex` and `fill` place it on a
@@ -421,9 +421,9 @@ inline void boxedFood(Graphics& g,const PortionBag& p,const ToppingPile* live,co
     const int base=taste::potBase(staples);
     if(taste::isWrapper(base)){
         const char* id=platedSkin(base,soup,wrapped>=Game::wrapperCount,eggPortions(p));
-        const PlatedFamily family=platedFamily(id);
-        platedPieces(g,id,dumplingWidth,0,family.family?std::min(family.count,int(std::size(platedSlotX))):0,
-                     0.f,0.f,narrow,1.f/narrow,&p,blend,limitX);
+        // The foam box's opening tapers towards its back rim, where the wide pieces overlap it.
+        const float wrapperLimit=soup?limitX:std::min(limitX,49.f);
+        platedPieces(g,id,p,blend,0,Game::wrapperCount,narrow,wrapperLimit);
         dishFood(g,p,live,staples,albumToppings,false,1.f,narrow,limitX);
     }else{
         dishFood(g,p,live,staples,albumToppings,true,1.f,narrow,limitX);
@@ -478,17 +478,21 @@ inline void servedDish(Graphics& g,const PortionBag* amounts,const ToppingPile* 
             ui_font::TextFont font(msg::unknownDishIcon.wide(),60,true);
             SolidBrush brush(rgb(0x777C70));g.DrawString(msg::unknownDishIcon.wide(),1,&font.font,PointF(150,60),&brush);
         }else{
-            const char* id=skin?platedSkin(base,true,complete,amounts?eggPortions(*amounts):0):nullptr;
-            const PlatedFamily family=id?platedFamily(id):PlatedFamily{nullptr,0};
-            const int plated=family.family?std::min(family.count,int(std::size(platedSlotX))):0;
-            const int held=std::min(plated,soupStapleSlots);
+            const char* id=skin?platedSkin(base,true,complete,eggPortions(*amounts)):nullptr;
+            const int held=std::min(Game::wrapperCount,soupStapleSlots);
+            auto bowlPieces=[&](int from,int to,float y,float narrow,float halfWidth){
+                ScopedGraphicsState pieces(g);
+                g.TranslateTransform(soupCenterX,y);
+                g.ScaleTransform(1.f/soupScale,1.f/soupScale);
+                platedPieces(g,id,*amounts,blend,from,to,narrow,halfWidth*soupScale);
+            };
             // What the broth still holds sits below its own surface and is washed by the
             // soup again, so the main ingredients read as being in the soup rather than on it.
             {
                 ScopedGraphicsState sunk(g);
                 GraphicsPath body;soupBody(body);
                 g.SetClip(&body,CombineModeIntersect);
-                if(skin)platedPieces(g,id,dumplingWidth/soupScale,0,held,soupCenterX,182.f,1.2f,1.2f,amounts,blend);
+                if(skin)bowlPieces(0,held,222.f,.7f,104.f);
                 soupFood(g,*amounts,live,staples,albumToppings,!skin,true,1.f/soupScale);
             }
             if(broth.svg)svg_asset::render(g,*broth.svg,88);
@@ -497,7 +501,7 @@ inline void servedDish(Graphics& g,const PortionBag* amounts,const ToppingPile* 
                 ScopedGraphicsState afloat(g);
                 GraphicsPath wall;soupFrontWall(wall);
                 g.SetClip(&wall,CombineModeIntersect);
-                if(skin)platedPieces(g,id,dumplingWidth/soupScale,held,plated,soupCenterX,104.f,1.5f,1.5f,amounts,blend);
+                if(skin)bowlPieces(held,Game::wrapperCount,122.f,1.f,158.f);
                 soupFood(g,*amounts,live,staples,albumToppings,!skin,false,1.f/soupScale);
             }
         }
