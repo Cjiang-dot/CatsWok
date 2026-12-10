@@ -9,12 +9,13 @@ inline float kitchenPieceScale(int id){
     const float local=needsSpoon(id)?7.6f/6.6f:trayPieceScale(id);
     return trayScale(id)*local;
 }
-// Skins and side mains share the 24-unit tile of the older staples, but their art fills only
-// 13.5 to 19.2 of it, so a raw skin reads half the size of a folded dumpling (39 to 55 units
-// in the wok). Bring them up to the dumpling size the wok already draws, at 80% of the size
-// they were first drawn at.
-inline float staplePieceScale(int kind){
-    return staple(kind).stapleKind!=0?2.4f:1.f;
+inline constexpr std::string_view beefCubeId="core:staple/beef-cube";
+inline constexpr float foamBoxBackHalfWidth=49.f;
+
+// Enlarge skins and side mains to suit the wok, with a smaller scale for beef cubes.
+inline float staplePieceScale(const plugins::Entry& entry){
+    if(entry.id==beefCubeId)return 2.4f*.8f;
+    return entry.stapleKind!=0?2.4f:1.f;
 }
 
 inline void morsel(Graphics& g,int kind,float x,float y,float size,float angle=0,BYTE alpha=255){
@@ -309,17 +310,23 @@ inline int dishItems(std::array<DishItem,ricePieces+ToppingPile::capacity>& item
     return int(count);
 }
 
-// How long a served skewer reaches either side of its own centre, in the container's units.
-// The stick is drawn a little longer than the row of cubes it carries, so both ends show.
-inline constexpr float skewerReach=30.f;
-// How far apart the cubes ride the stick. Three cooked cubes fill it without touching.
-inline constexpr float skewerGap=17.f;
+struct SkewerSize {float cubeScale,gap,reach,stickOverhang=0.f;};
+inline SkewerSize skewerSize(const plugins::Entry& entry){
+    if(entry.id==beefCubeId){
+        // The raw and cooked sprites share a silhouette. Leave room for three cubes at
+        // the wok scale, with some bamboo showing at both ends.
+        const float cube=staplePieceScale(entry);
+        return {cube,13.5f*cube,22.f*cube};
+    }
+    return {17.f/18.f*1.12f,17.f,30.f,5.4f};
+}
 
 // One skewer of cooked meat, drawn around its own centre. The stick's art runs corner to
 // corner of its own box, so it is turned flat first and the cubes are then laid along it.
 // `angle` is the whole skewer's own slant; the cubes keep the stick's line.
 inline void skewerPiece(Graphics& g,const plugins::Entry& entry,PointF at,float angle,const PortionBag& p,float piece){
     if(!entry.skewerArt.svg||!entry.servedArt.svg)return;
+    const auto size=skewerSize(entry);
     ScopedGraphicsState state(g);
     g.TranslateTransform(at.X,at.Y);
     g.RotateTransform(angle);
@@ -327,14 +334,14 @@ inline void skewerPiece(Graphics& g,const plugins::Entry& entry,PointF at,float 
         // The stick spans about 23.8 units of its 24-unit box, at roughly -34 degrees.
         ScopedGraphicsState stick(g);
         g.RotateTransform(34.36f);
-        const float size=skewerReach*2.f*1.18f/23.8f*piece;
-        g.ScaleTransform(size,size);
+        const float scale=(size.reach+size.stickOverhang)*2.f/23.8f*piece;
+        g.ScaleTransform(scale,scale);
         svg_asset::render(g,*entry.skewerArt.svg,255);
     }
-    const float cube=skewerGap/18.f*1.12f*piece;
+    const float cube=size.cubeScale*piece;
     for(int i=-1;i<=1;++i){
         ScopedGraphicsState meat(g);
-        g.TranslateTransform(i*skewerGap*piece,0);
+        g.TranslateTransform(i*size.gap*piece,0);
         g.ScaleTransform(cube,cube);
         svg_asset::renderPaint(g,*entry.servedArt.svg,255,[&](std::size_t,unsigned color){
             return foodTint(color,p,90);
@@ -354,11 +361,12 @@ inline void dishPiece(Graphics& g,const DishItem& item,PointF at,const PortionBa
         // pieces, so the box shows a few skewers rather than the wok's loose cubes.
         if(entry.skewered){
             if(part.ordinal%(entry.stride*4))return;
-            skewerPiece(g,entry,at,float((item.index*37)%160)-80,p,piece);
+            const float tilt=float((item.index*37)%160)-80.f;
+            skewerPiece(g,entry,at,entry.id==beefCubeId?tilt*.3f:tilt,p,piece);
             return;
         }
         if(!stapleVisible(part))return;
-        stapleMorsel(g,part.kind,at.X,at.Y,staplePieceScale(part.kind)*piece,float((item.index*37)%160)-80,p,90,255,item.index);
+        stapleMorsel(g,part.kind,at.X,at.Y,staplePieceScale(entry)*piece,float((item.index*37)%160)-80,p,90,255,item.index);
     }
 }
 
@@ -390,15 +398,16 @@ inline void dishFood(Graphics& g,const PortionBag& p,const ToppingPile* live,con
         if(limitX>0.f){
             // How far the piece reaches either side of its own centre, so it is moved inwards
             // until its own art fits inside the container instead of hanging over the side.
-            float half;
+            float half,available=limitX;
             if(items[i].kind>=0)
                 half=ingredient(items[i].kind).art.box[2]*kitchenPieceScale(items[i].kind)*1.12f*piece*.5f;
             else{
                 const auto& base=staple(staplePart(staples,items[i].index).kind);
-                half=base.skewered?skewerReach*piece:
-                     base.art.box[2]*staplePieceScale(staplePart(staples,items[i].index).kind)*piece*.5f;
+                half=base.skewered?skewerSize(base).reach*piece:
+                     base.art.box[2]*staplePieceScale(base)*piece*.5f;
+                if(base.id==beefCubeId)available=std::min(available,foamBoxBackHalfWidth);
             }
-            const float room=std::max(0.f,limitX-half);
+            const float room=std::max(0.f,available-half);
             at.X=std::clamp(at.X,-room,room);
         }
         placed[i]={at,i};
@@ -422,7 +431,7 @@ inline void boxedFood(Graphics& g,const PortionBag& p,const ToppingPile* live,co
     if(taste::isWrapper(base)){
         const char* id=platedSkin(base,soup,wrapped>=Game::wrapperCount,eggPortions(p));
         // The foam box's opening tapers towards its back rim, where the wide pieces overlap it.
-        const float wrapperLimit=soup?limitX:std::min(limitX,49.f);
+        const float wrapperLimit=soup?limitX:std::min(limitX,foamBoxBackHalfWidth);
         platedPieces(g,id,p,blend,0,Game::wrapperCount,narrow,wrapperLimit);
         dishFood(g,p,live,staples,albumToppings,false,1.f,narrow,limitX);
     }else{
@@ -709,11 +718,12 @@ inline void riceLayer(Graphics& g,const Motion& m,const Game& game,FoodLayer lay
     const bool landing=landed.x!=1.f||landed.y!=1.f;
     auto drawGrainPiece=[&](int i,PointF p,const kitchen::Grain& grain,float opacity){
         const auto part=staplePart(game.potStaples,i);
-        if(!staple(part.kind).grain||!staple(part.kind).art.svg){
+        const auto& entry=staple(part.kind);
+        if(!entry.grain||!entry.art.svg){
             const auto flex=noodles?noodles->local(i,grain.angle):NoodleFlex{};
-            stapleMorsel(g,part.kind,p.X,p.Y,staplePieceScale(part.kind),grain.angle*57.3f,m.visible,game.blend,BYTE(255*opacity),i,flex);return;
+            stapleMorsel(g,part.kind,p.X,p.Y,staplePieceScale(entry),grain.angle*57.3f,m.visible,game.blend,BYTE(255*opacity),i,flex);return;
         }
-        auto sprite=staple(part.kind).art.svg.get();
+        auto sprite=entry.art.svg.get();
         const float dx=std::cos(grain.angle)*(1.7f+grain.variation),dy=std::sin(grain.angle)*1.65f;
         const float stain=lightStain(m.visible)>0?std::max(blend*.88f,(1-blend)*std::max(0.f,1-(grain.home-kitchen::Vec{5,0}).length()/18.f)):0;
         svg_asset::renderPaint(g,*sprite,BYTE(255*opacity),[&](std::size_t layer,unsigned color){
