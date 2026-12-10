@@ -170,7 +170,7 @@ inline void soupBody(GraphicsPath& path){
 // How many pieces the broth holds below its own surface. Grain staples are small enough to
 // settle all the way down; a big piece only has room for so many before the rest has to
 // come up and float.
-inline constexpr int soupStapleSlots=3,soupWrapperSlots=7,soupToppingSlots=10;
+inline constexpr int soupStapleSlots=3,soupWrapperSlots=7;
 
 // A piece the broth still holds sits in its body; one the soup can no longer hold comes up
 // to the surface. `surface` picks which of the two areas the position is taken from.
@@ -375,7 +375,8 @@ inline void dishPiece(Graphics& g,const DishItem& item,PointF at,const PortionBa
 // scale so a piece keeps the size it had in the wok. `limitX` is the half width the container
 // can take; a piece is moved inwards until it fits, so nothing spills past the sides.
 inline void dishFood(Graphics& g,const PortionBag& p,const ToppingPile* live,const Staples& staples,
-                     int albumToppings,bool mound,float piece=1.f,float narrow=1.f,float limitX=0.f){
+                     int albumToppings,bool mound,float piece=1.f,float narrow=1.f,float limitX=0.f,
+                     bool mainInFront=false){
     bool seasoned=false;for(int i=0;i<ingredientCount();++i)seasoned|=p[i]>0&&ingredient(i).strength>0&&ingredient(i).wet!=plugins::Wet::oil;
     const auto first=live?bottomRow(live->count,ToppingPile::rows)*ToppingPile::perRow:0;
     const int liveCount=live?int(live->count-first):0;
@@ -412,8 +413,12 @@ inline void dishFood(Graphics& g,const PortionBag& p,const ToppingPile* live,con
         }
         placed[i]={at,i};
     }
-    // A simple 2D drawing order keeps the lower pieces at the front.
+    // Side mains in takeaway boxes keep their shape when toppings fill the box.
     std::stable_sort(placed.begin(),placed.begin()+count,[&](const Item& a,const Item& b){
+        if(mainInFront){
+            const bool aTopping=items[a.at].kind>=0,bTopping=items[b.at].kind>=0;
+            if(aTopping!=bTopping)return aTopping;
+        }
         return a.point.Y<b.point.Y;
     });
     for(int i=0;i<count;++i)
@@ -432,10 +437,11 @@ inline void boxedFood(Graphics& g,const PortionBag& p,const ToppingPile* live,co
         const char* id=platedSkin(base,soup,wrapped>=Game::wrapperCount,eggPortions(p));
         // The foam box's opening tapers towards its back rim, where the wide pieces overlap it.
         const float wrapperLimit=soup?limitX:std::min(limitX,foamBoxBackHalfWidth);
-        platedPieces(g,id,p,blend,0,Game::wrapperCount,narrow,wrapperLimit);
+        if(soup)platedPieces(g,id,p,blend,0,Game::wrapperCount,narrow,wrapperLimit);
         dishFood(g,p,live,staples,albumToppings,false,1.f,narrow,limitX);
+        if(!soup)platedPieces(g,id,p,blend,0,Game::wrapperCount,narrow,wrapperLimit);
     }else{
-        dishFood(g,p,live,staples,albumToppings,true,1.f,narrow,limitX);
+        dishFood(g,p,live,staples,albumToppings,true,1.f,narrow,limitX,!soup && taste::isSide(base));
     }
 }
 
@@ -452,11 +458,10 @@ inline void soupFood(Graphics& g,const PortionBag& p,const ToppingPile* live,con
     for(int i=0;i<count;++i){
         const auto& item=items[i];
         const auto part=staplePart(staples,item.index);
-        // Grains settle all the way down; a big piece only has the room the broth gives it.
+        // Toppings and grains stay in the broth. Only large main pieces can float.
         const bool grain=item.kind<0&&staple(part.kind).grain;
         const int slot=item.kind<0?staplesSeen++:toppingsSeen++;
-        const int room=grain?count:(item.kind<0?soupStapleSlots:soupToppingSlots);
-        const bool below=slot<room;
+        const bool below=item.kind>=0||grain||slot<soupStapleSlots;
         if(below!=sunk)continue;
         placed[n++]={soupSpot(slot,!below),i};
     }
@@ -501,8 +506,8 @@ inline void servedDish(Graphics& g,const PortionBag* amounts,const ToppingPile* 
                 ScopedGraphicsState sunk(g);
                 GraphicsPath body;soupBody(body);
                 g.SetClip(&body,CombineModeIntersect);
-                if(skin)bowlPieces(0,held,246.f,.7f,104.f);
                 soupFood(g,*amounts,live,staples,albumToppings,!skin,true,1.f/soupScale);
+                if(skin)bowlPieces(0,held,246.f,.7f,104.f);
             }
             if(broth.svg)svg_asset::render(g,*broth.svg,88);
             // Only what the soup could not hold comes up to float on the surface.
