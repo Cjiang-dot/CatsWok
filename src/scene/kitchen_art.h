@@ -126,18 +126,23 @@ inline void brickTray(Graphics& g,const TrayPosition& position,int id,bool biase
             const auto u=interior[1]-interior[0],v=interior[3]-interior[0];
             static constexpr kitchen::Vec samples[]={{.22f,.22f},{.53f,.2f},{.79f,.27f},{.34f,.52f},
                                                      {.72f,.61f},{.17f,.75f},{.54f,.78f}};
-            for(int i=0;i<(food.sparse?4:7);++i){
-                const auto p=samples[i];
+            const float size=wet?1.12f:kitchenPieceScale(id);
+            const int count=food.sparse?4:wet?7:6;
+            for(int i=0;i<count;++i){
+                const auto p=wet?samples[i]:kitchen::Vec{.5f,.5f}+(samples[i]-kitchen::Vec{.5f,.5f})*.76f;
                 const auto at=interior[0]+u*p.x+v*p.y;
                 const float lift=wet?0.f:4.f-(p.x+p.y)*1.5f;
-                morsel(g,id,at.x+nudge*.4f,at.y-lift,1.12f,float((id*19+i*47)%95)-45.f);
+                morsel(g,id,at.x+nudge*.4f,at.y-lift,size,float((id*19+i*47)%95)-45.f);
             }
         }
     }
     if(needsSpoon(id)&&spoonInside)spoon(g,center.x,center.y-1,position.flipped?8.f:-20.f,true,.54f,food.color,id);
     if(biased){
-        const auto at=faces[0][2];
-        oval(g,biasColor(chance),at.x-2.7f,at.y-6.f,5.4f,5.4f);
+        const auto& side=faces[position.flipped?2:1];
+        const auto at=(side[0]+side[2])*.5f;
+        oval(g,0xF6EFDF,at.x-5,at.y-5,10,10);
+        oval(g,biasColor(chance),at.x-4,at.y-4,8,8);
+        oval(g,0xFFF9EF,at.x-2.5f,at.y-2.7f,2.4f,1.7f);
     }
 }
 
