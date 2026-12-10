@@ -13,7 +13,7 @@ inline constexpr int width = 384, height = 422;
 struct TrayPlacement { kitchen::Vec center; float scale=1.f; bool mirrored=false; };
 inline float trayScale(int id){return ingredient(id).trayScale;}
 
-inline constexpr float trayStepX=17.f,trayStepY=8.5f,trayDepth=10.2f;
+inline constexpr float trayStepX=20.4f,trayStepY=10.2f,trayDepth=12.24f;
 inline constexpr kitchen::Vec trayOrigin{18.f,106.f};
 using TrayFace=std::array<kitchen::Vec,4>;
 using TrayFaces=std::array<TrayFace,3>;

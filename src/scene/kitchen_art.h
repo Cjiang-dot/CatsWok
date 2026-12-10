@@ -116,20 +116,25 @@ inline void brickTray(Graphics& g,const TrayPosition& position,int id,bool biase
     TrayFace interior=faces[0];
     for(auto& point:interior)point=center+(point-center)*.83f;
     GraphicsPath lip;path(lip,interior);
-    SolidBrush contents(rgb(isWet(id)?ingredient(id).color:0xD7D0B6));g.FillPath(&contents,&lip);
+    const auto& food=ingredient(id);
+    const bool wet=isWet(id);
+    SolidBrush contents(rgb(wet?food.color:0xD7D0B6));g.FillPath(&contents,&lip);
     {
-        ScopedGraphicsState clip(g);g.SetClip(&lip,CombineModeIntersect);
-        const auto u=interior[1]-interior[0],v=interior[3]-interior[0];
-        if(!isWet(id)||ingredient(id).wet!=plugins::Wet::liquid){
+        ScopedGraphicsState clip(g);
+        if(wet)g.SetClip(&lip,CombineModeIntersect);
+        if(!wet || food.wet!=plugins::Wet::liquid){
+            const auto u=interior[1]-interior[0],v=interior[3]-interior[0];
             static constexpr kitchen::Vec samples[]={{.22f,.22f},{.53f,.2f},{.79f,.27f},{.34f,.52f},
                                                      {.72f,.61f},{.17f,.75f},{.54f,.78f}};
-            for(int i=0;i<(ingredient(id).sparse?4:7);++i){
-                const auto at=interior[0]+u*samples[i].x+v*samples[i].y;
-                morsel(g,id,at.x+nudge*.4f,at.y,1.12f,float((id*19+i*47)%95)-45.f);
+            for(int i=0;i<(food.sparse?4:7);++i){
+                const auto p=samples[i];
+                const auto at=interior[0]+u*p.x+v*p.y;
+                const float lift=wet?0.f:4.f-(p.x+p.y)*1.5f;
+                morsel(g,id,at.x+nudge*.4f,at.y-lift,1.12f,float((id*19+i*47)%95)-45.f);
             }
         }
     }
-    if(needsSpoon(id)&&spoonInside)spoon(g,center.x,center.y-1,position.flipped?8.f:-20.f,true,.54f,ingredient(id).color,id);
+    if(needsSpoon(id)&&spoonInside)spoon(g,center.x,center.y-1,position.flipped?8.f:-20.f,true,.54f,food.color,id);
     if(biased){
         const auto at=faces[0][2];
         oval(g,biasColor(chance),at.x-2.7f,at.y-6.f,5.4f,5.4f);
