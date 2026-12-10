@@ -73,8 +73,9 @@ struct UI {
                    (game.kitchenTab!=2 || query.empty() || foldSearch(ingredient(i).name).find(query)!=std::wstring::npos))
                     out.push_back({Kind::item,i});
         }else if(game.kitchenTab==3){
-            out.push_back({Kind::base,wardrobe});
-            for(auto h:game.registry->of(shelfFor(wardrobe)))if(h!=game.registry->defaults[wardrobe])out.push_back({Kind::item,int(h)});
+            if(shelfFor(wardrobe)==plugins::Kind::hat)out.push_back({Kind::base,wardrobe});
+            for(auto h:game.registry->of(shelfFor(wardrobe)))
+                if((*game.registry)[h].mesh)out.push_back({Kind::item,int(h)});
         }
         return out;
     }
@@ -109,9 +110,6 @@ struct UI {
     }
     static std::wstring capacityText(const Game& game) {
         return game.capacity()==INT_MAX ? msg::unlimitedCapacity.wide() : msg::capacityPortions.format(game.capacity());
-    }
-    static std::wstring baseName(int group){
-        constexpr i18n::Message labels[]={msg::blackCat,msg::noHat,msg::ironWok,msg::ironSpatula};return labels[group].wide();
     }
     static bool baseOn(const Game& game,int group){
         return game.inventory.slot(shelfFor(group))==game.registry->defaults[group];
@@ -576,14 +574,13 @@ private:
             }else if(e.kind==Kind::pot){
                 owned=game.ownsSaucepan();on=owned;name=msg::saucepan.wide();description=msg::saucepanDescription.wide();
             }else if(e.kind==Kind::base){
-                on=baseOn(game,e.id);name=e.id==1?baseName(1):(*game.registry)[handle(game,e)].name;description=msg::defaultAppearanceDescription.wide();
+                on=baseOn(game,e.id);name=msg::noHat.wide();description=msg::defaultAppearanceDescription.wide();
             }else{
-                auto h=handle(game,e);const auto& d=(*game.registry)[h];on=game.inventory.wearing(h);owned=game.inventory.owned[h];name=d.name;description=d.description;
+                auto h=handle(game,e);const auto& d=(*game.registry)[h];on=game.inventory.wearing(h);
+                owned=on || game.inventory.owned[game.purchaseFor(h)];name=d.name;description=d.description;
                 if(d.kind==plugins::Kind::wok)description=msg::wokTierDetails.format(d.tier+1,game.panTier(),capacityText(game));
                 if(d.kind==plugins::Kind::spatula)description=msg::spatulaTierDetails.format(d.tier+1,game.spatulaTier(),game.spatulaTier()==3?35:(game.spatulaTier()==2?20:0),game.spatulaTier()==3?5:(game.spatulaTier()==2?3:0),(game.spatulaTier()-1)*15);
             }
-            if(e.kind==Kind::base && e.id==2)description=msg::baseEquipmentTier.format(game.panTier());
-            if(e.kind==Kind::base && e.id==3)description=msg::baseEquipmentTier.format(game.spatulaTier());
             const bool bulkSelected=trayBatch && e.kind==Kind::item &&
                                     traySelection.count(ingredient(e.id).id)!=0;
             art::roundBox(g,bulkSelected?0xE5D1A8:gated?0xEFECE4:(on?0xE7EACF:0xFFFCF2),r.X,r.Y,r.Width,r.Height,11);
@@ -605,7 +602,7 @@ private:
                 if(owned)text(g,game.soupRemaining>0?msg::saucepanBoiling.format(int(std::ceil(game.soupRemaining))):msg::owned.wide(),r.X+123,r.Y+r.Height-30,170,12,game.soupRemaining>0?0xB0763A:0x728154,true,22);
                 else button(g,{r.X+r.Width-122,r.Y+r.Height-34,110,27},msg::unlockPrice.format((*game.registry)[game.saucepanHandle()].price),false,game.coins>=(*game.registry)[game.saucepanHandle()].price);
             }else if(e.kind==Kind::item){
-                const auto& d=(*game.registry)[handle(game,e)];
+                const auto& d=(*game.registry)[game.purchaseFor(handle(game,e))];
                 if(!owned && d.giftRegion>=0){const int source=d.giftRegion;text(g,msg::regionUnlockCondition.format(taste::shortNames[source]),r.X+123,r.Y+r.Height-32,r.Width-137,11,0xA39785);}
                 else if(!owned)button(g,{r.X+r.Width-122,r.Y+r.Height-34,110,27},msg::buyPrice.format(d.price),false,game.coins>=d.price);
                 else text(g,on?(d.kind==plugins::Kind::ingredient?msg::onTheCounter.wide():msg::equipped.wide()):msg::owned.wide(),r.X+123,r.Y+r.Height-30,160,12,on?0x728154:0xA2957F);
@@ -671,8 +668,9 @@ public:
             if(!game.prefer(e.id)){note=msg::placeTrayBeforeFavoring.wide();return false;}
             return true;
         }
-        auto h=handle(game,e);const int source=(*game.registry)[h].giftRegion;
-        if(source>=0&&!game.inventory.owned[h]){setTab(game,4);game.stallPage=source;note=msg::regionalGiftHint.format(taste::stallGoal[source]);return true;}
+        const auto h=handle(game,e),purchase=game.purchaseFor(h);
+        const int source=(*game.registry)[purchase].giftRegion;
+        if(source>=0 && !game.inventory.owned[purchase] && !game.inventory.wearing(h)){setTab(game,4);game.stallPage=source;note=msg::regionalGiftHint.format(taste::stallGoal[source]);return true;}
         if(!game.select(h)){note=msg::insufficientCoinsForItem.wide();return false;}
         return true;
     }
@@ -748,8 +746,11 @@ public:
             focus=i;const auto e=items[i];
             const auto buyBox=RectF{r.X+r.Width-122,r.Y+r.Height-34,110,27};
             if(e.kind==Kind::staple && !game.ownsStaple(e.id) && !inside(buyBox,x,y))return false;
-            if(e.kind==Kind::item && (*game.registry)[handle(game,e)].giftRegion<0 && !game.inventory.owned[handle(game,e)] &&
-               !inside(buyBox,x,y))return false;
+            if(e.kind==Kind::item){
+                const auto h=handle(game,e),purchase=game.purchaseFor(h);
+                if((*game.registry)[purchase].giftRegion<0 && !game.inventory.owned[purchase] &&
+                   !game.inventory.wearing(h) && !inside(buyBox,x,y))return false;
+            }
             if(e.kind==Kind::pot && !game.ownsSaucepan() && !inside(buyBox,x,y))return false;
             return activate(game,e,e.kind==Kind::item && game.kitchenTab!=3 && x>r.X+r.Width-44 && y<r.Y+38);
         }

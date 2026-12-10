@@ -76,7 +76,43 @@ int main(){
         const auto orange=fixture::handle("p:9567d56f144e/orange-white-cat:character/orange-white-cat");
         auto cat=std::find_if(cats.begin(),cats.end(),[&](auto e){return e.kind==backkitchen::Kind::item && e.id==int(orange);});
         require(cat!=cats.end() && ui.activate(shop,*cat) && shop.inventory.wearing(orange),"Equip orange cat");
-        ui.activate(shop,cats.front());require(!shop.inventory.wearing(orange) && shop.inventory.owned[orange],"Restore default cat");
+        const auto blackMesh=fixture::handle("core:character/black-cat-mesh");
+        auto black=std::find_if(cats.begin(),cats.end(),[&](auto e){return e.kind==backkitchen::Kind::item && e.id==int(blackMesh);});
+        require(black!=cats.end() && ui.activate(shop,*black) && shop.inventory.wearing(blackMesh),"Equip the mesh black cat");
+        for(int group=0;group<4;++group){
+            ui.wardrobe=group;
+            const auto items=ui.entries(shop);
+            require(!items.empty(),"An equipment shelf is empty");
+            for(auto entry:items){
+                if(entry.kind==backkitchen::Kind::base)
+                    require(group==int(plugins::Kind::hat),"A legacy default is visible in a mesh shelf");
+                else
+                    require(bool((*shop.registry)[backkitchen::UI::handle(shop,entry)].mesh),"A legacy SVG is visible in the wardrobe");
+            }
+            if(group==int(plugins::Kind::hat))
+                require(items.front().kind==backkitchen::Kind::base,"The no-hat choice is absent");
+        }
+        ui.wardrobe=int(plugins::Kind::wok);
+        const auto legacyIron=fixture::handle("core:wok/iron");
+        require(shop.inventory.wearing(legacyIron),"Browsing changed the equipped legacy wok");
+        const auto creamMesh=fixture::handle("core:wok/cream-mesh"),cream=fixture::handle("core:wok/cream");
+        const auto woks=ui.entries(shop);
+        auto creamCard=std::find_if(woks.begin(),woks.end(),[&](auto e){return e.id==int(creamMesh);});
+        require(creamCard!=woks.end(),"The purchasable mesh wok is absent");
+        const auto offer=ui.card(shop,int(creamCard-woks.begin()),820);
+        const auto beforeWok=shop.coins;
+        require(!ui.click(shop,offer.X+20,offer.Y+20,820,650) && shop.coins==beforeWok,"Clicking a locked card bought a wok");
+        require(ui.click(shop,offer.X+offer.Width-60,offer.Y+offer.Height-20,820,650) &&
+                shop.inventory.wearing(creamMesh) && shop.inventory.owned[cream] && shop.panTier()==2 &&
+                shop.coins==beforeWok-(*shop.registry)[cream].price,"The mesh card did not buy and equip the tier-two wok");
+        const auto agedMesh=fixture::handle("core:wok/aged-mesh");
+        const backkitchen::Entry agedCard{backkitchen::Kind::item,int(agedMesh)};
+        require(ui.activate(shop,agedCard) && shop.kitchenTab==4 && shop.stallPage==2 &&
+                !shop.inventory.wearing(agedMesh),"The mesh card bypassed the tier-three wok gift");
+        fixture::grant(shop,"core:wok/aged");
+        ui.setTab(shop,3);ui.wardrobe=int(plugins::Kind::wok);
+        require(ui.activate(shop,agedCard) && shop.inventory.wearing(agedMesh) && shop.panTier()==3 &&
+                shop.coins==beforeWok-(*shop.registry)[cream].price,"The earned wok mesh was not equipped for free");
         fixture::showAll(shop);
         {
             ui.setTab(shop,1);

@@ -366,17 +366,28 @@ struct Game {
         }
         dirty = true;
     }
+    plugins::Handle purchaseFor(plugins::Handle h) const {
+        const auto& item = (*registry)[h];
+        if (item.free && !item.cosmeticSkinFor.empty()) {
+            const auto equipment = registry->resolve(item.cosmeticSkinFor);
+            if (equipment != plugins::invalid && (*registry)[equipment].kind == item.kind)
+                return equipment;
+        }
+        return h;
+    }
     bool select(plugins::Handle h) {
         h = registry->slot(h);
         if (h == plugins::invalid)
             return false;
         const auto &item = (*registry)[h];
         const bool remove = inventory.wearing(h);
-        if (!inventory.owned[h]) {
-            if (item.giftRegion >= 0 || coins < item.price)
+        const auto purchase = purchaseFor(h);
+        if (!remove && !inventory.owned[purchase]) {
+            const auto& offer = (*registry)[purchase];
+            if (offer.giftRegion >= 0 || coins < offer.price)
                 return false;
-            coins -= item.price;
-            inventory.ownedIds.insert(item.id);
+            coins -= offer.price;
+            inventory.ownedIds.insert(offer.id);
         }
         if (item.kind == plugins::Kind::ingredient) {
             if (remove)
