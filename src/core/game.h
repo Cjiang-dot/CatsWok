@@ -227,8 +227,9 @@ struct Game {
     }
     // Wrapper skins are only sold once the soup pot exists, so a skin never sits in a pot
     // with no stall able to take it.
+    bool wontonBlocked(int id) const { return soupRemaining > 0 && taste::isWontonSkin(id); }
     bool stapleForSale(int id) const { return id >= 0 && id < stapleCount() && !ownsStaple(id) &&
-                                              (!taste::isWrapper(id) || ownsSaucepan()); }
+                                              (!taste::isWrapper(id) || ownsSaucepan()) && !wontonBlocked(id); }
     bool buyStaple(int id) {
         if (!stapleForSale(id) || coins < staple(id).price)
             return false;
@@ -263,8 +264,7 @@ struct Game {
     // A pot can enter the wok right now. Wonton skins are the only main gated at entry: they
     // have no pan-fried fallback, so they wait for the soup pot instead of a queue.
     bool stapleAdmitted(int id) const {
-        return ownsStaple(id) && selectedStaples.contains(id) &&
-               !(taste::isWontonSkin(id) && soupRemaining > 0);
+        return ownsStaple(id) && selectedStaples.contains(id) && !wontonBlocked(id);
     }
     Staples nextStaples() {
         const bool wantBase = focusedStall >= 0 && stallDone(focusedStall) < taste::stallGoal[focusedStall];

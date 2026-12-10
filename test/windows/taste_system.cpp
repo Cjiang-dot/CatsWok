@@ -155,6 +155,11 @@ int main(){
             Game pot(root/L"pot.txt");pot.coins=1000;
             require(!pot.ownsSaucepan() && !pot.stapleForSale(wonton) && !pot.buyStaple(wonton),"A wrapper skin is sold without the soup pot");
             require(pot.buySaucepan() && pot.ownsSaucepan() && pot.coins==1000-(*pot.registry)[pot.saucepanHandle()].price,"The soup pot cannot be bought");
+            pot.soupRemaining=2.0;
+            backkitchen::UI pantry;
+            require(!pot.buyStaple(wonton) && pot.stapleForSale(dumpling),"A busy soup pot must gate only wonton skins in the shop");
+            require(!pantry.activate(pot,{backkitchen::Kind::staple,wonton}) && pantry.note==msg::wontonSoupBusy.wide(),"The shop does not explain the temporary wonton gate");
+            pot.soupRemaining=0;
             require(pot.stapleForSale(wonton) && pot.buyStaple(wonton) && pot.ownsStaple(wonton),"A wrapper skin stays locked after buying the soup pot");
             pot.selectedStaples.items={rice,wonton};
             pot.soupRemaining=2.0;

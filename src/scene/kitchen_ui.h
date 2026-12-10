@@ -398,9 +398,10 @@ private:
         for(int i=0;i<int(items.size());++i){
             auto r=card(game,i,width);if(r.Y+r.Height<top(game) || r.Y>height-48)continue;
             const auto e=items[i];bool on=false,owned=true,gated=false;std::wstring name,description;
+            const bool wontonBlocked=e.kind==Kind::staple && game.wontonBlocked(e.id);
             if(e.kind==Kind::staple){
                 on=game.selectedStaples.contains(e.id);owned=game.ownsStaple(e.id);
-                gated=!owned && !game.stapleForSale(e.id);
+                gated=wontonBlocked || (!owned && !game.stapleForSale(e.id));
                 name=staple(e.id).name;description=staple(e.id).description;
             }else if(e.kind==Kind::pot){
                 owned=game.ownsSaucepan();on=owned;name=msg::saucepan.wide();description=msg::saucepanDescription.wide();
@@ -413,7 +414,7 @@ private:
             }
             if(e.kind==Kind::base && e.id==2)description=msg::baseEquipmentTier.format(game.panTier());
             if(e.kind==Kind::base && e.id==3)description=msg::baseEquipmentTier.format(game.spatulaTier());
-            art::roundBox(g,on?0xE7EACF:(gated?0xEFECE4:0xFFFCF2),r.X,r.Y,r.Width,r.Height,11);
+            art::roundBox(g,gated?0xEFECE4:(on?0xE7EACF:0xFFFCF2),r.X,r.Y,r.Width,r.Height,11);
             if(i==focus){Pen border(art::rgb(0xC9BB9B),1);g.DrawRectangle(&border,r.X+1,r.Y+1,r.Width-2,r.Height-2);}
             {
                 art::roundBox(g,on?0x75815D:0xEAE5D8,r.X+12,r.Y+14,20,20,4);
@@ -422,7 +423,9 @@ private:
             icon(g,game,layout,e,{r.X+29,r.Y+24,88,r.Height-28});
             text(g,name,r.X+123,r.Y+12,r.Width-143,16,0x483E32,true,25);
             text(g,description,r.X+123,r.Y+41,r.Width-140,11.5f,0x8B7A63,false,34);
-            if(e.kind==Kind::staple && !owned){
+            if(wontonBlocked){
+                text(g,msg::wontonSoupBusy.wide(),r.X+123,r.Y+r.Height-30,r.Width-140,11,0xA39785,true,22);
+            }else if(e.kind==Kind::staple && !owned){
                 if(gated)text(g,msg::saucepanRequired.wide(),r.X+r.Width-122,r.Y+r.Height-30,120,12,0xA39785,true,22);
                 else button(g,{r.X+r.Width-122,r.Y+r.Height-34,110,27},msg::unlockPrice.format(staple(e.id).price),false,game.coins>=staple(e.id).price);
             }else if(e.kind==Kind::pot){
@@ -464,7 +467,7 @@ public:
         }
         if(e.kind==Kind::staple){
             if(!game.ownsStaple(e.id)){
-                if(!game.stapleForSale(e.id)){note=msg::saucepanRequired.wide();return false;}
+                if(!game.stapleForSale(e.id)){note=(game.wontonBlocked(e.id)?msg::wontonSoupBusy:msg::saucepanRequired).wide();return false;}
                 if(!game.buyStaple(e.id)){note=msg::insufficientCoinsForBase.wide();return false;}
                 note=msg::baseUnlocked.wide();return true;
             }
