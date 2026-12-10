@@ -114,6 +114,7 @@ struct UI {
     static PointF settingsPoint(float x,float y,int width,int height){const float fit=regionFit(height);return {(x-width*(1-fit)/2)/fit,(y-122*(1-fit))/fit};}
     static RectF gestureChoice(int index,int width){const float w=(width-94.f)/2;return {40+index*(w+14),505,w,36};}
     static RectF soupChanceChoice(int index,int width){const float w=(width-80.f)/4;return {40+index*w,612,w-10,30};}
+    static RectF alternateSoupToggle(int width){return {width-300.f,550,260,30};}
     void paintBiasSettings(Graphics& g,const Game& game,int width){
         text(g,msg::nextBatchPreferenceTitle.wide(),38,183,width-76.f,19,0x51443A,true,31);
         text(g,msg::preferenceOddsExplanation.wide(),40,226,width-80.f,12,0x8C7A64,false,30);
@@ -129,11 +130,12 @@ struct UI {
         button(g,{40,433,225,34},msg::clearFavorite.wide());
         text(g,msg::preferenceTargetsHint.wide(),40,490,width-80.f,12,0x8C7A64,false,26);
         text(g,msg::preferenceCycleHint.wide(),40,523,width-80.f,11.5f,0x8C7A64,false,36);
-        text(g,msg::soupChanceTitle.wide(),40,556,width-80.f,12.5f,0x51443A,true,24);
-        text(g,msg::soupChanceExplanation.wide(),40,576,width-80.f,10.5f,0x8C7A64,false,30);
+        text(g,msg::soupChanceTitle.wide(),40,556,width-350.f,12.5f,0x51443A,true,24);
+        button(g,alternateSoupToggle(width),(game.alternateSoup?msg::alternateSoupOn:msg::alternateSoupOff).wide(),game.alternateSoup);
+        text(g,(game.alternateSoup?msg::alternateSoupExplanation:msg::soupChanceExplanation).wide(),40,583,width-80.f,10.5f,0x8C7A64,false,26);
         for(int n=0;n<4;++n){
             const int chance=soupRates[n];const auto box=soupChanceChoice(n,width);
-            button(g,box,msg::soupChanceValue.format(chance),game.soupChance==chance);
+            button(g,box,msg::soupChanceValue.format(chance),!game.alternateSoup && game.soupChance==chance,!game.alternateSoup);
         }
     }
 static std::vector<std::wstring> details(const plugins::PackInfo& p,int width){
@@ -497,7 +499,9 @@ public:
                 const float w=(width-80.f)/4;
                 for(int n=0;n<4;++n)if(inside({40+n*w,270,w-10,87},x,y)){game.setBiasChance(biasRates[n]);note=msg::preferenceRateSet.format(game.biasChance);return true;}
                 if(inside({40,433,225,34},x,y)){game.clearBias();note=msg::favoriteCleared.wide();return true;}
-                for(int n=0;n<4;++n)if(inside(soupChanceChoice(n,width),x,y)){game.soupChance=soupRates[n];game.dirty=true;note=msg::soupChanceValue.format(game.soupChance);return true;}
+                if(inside(alternateSoupToggle(width),x,y)){game.alternateSoup=!game.alternateSoup;game.dirty=true;return true;}
+                if(!game.alternateSoup)
+                    for(int n=0;n<4;++n)if(inside(soupChanceChoice(n,width),x,y)){game.soupChance=soupRates[n];game.dirty=true;note=msg::soupChanceValue.format(game.soupChance);return true;}
                 return false;
             }
             if(inside({40,215,190,33},x,y)){game.controls.toss=TossControl::mouse;capturingKey=false;game.dirty=true;note=msg::mouseTossingIsOn.wide();return true;}

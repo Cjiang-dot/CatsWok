@@ -123,6 +123,33 @@ int main(){
         std::fill(p.begin(),p.end(),100);require(addOnFee(p).total()==30,"Addon fee exceeds cap");p={};p[fixture::food("scallion")]=1;p[fixture::food("salt")]=1;require(addOnFee(p).quality==0,"Free scallion counted as a paid 10-75 ingredient");
         for(int s=0;s<taste::stallCount;++s)require(!Game(root/L"locked").select(game.registry->gifts[s]),"Locked stall costume can be bought for zero coins");
 
+        {
+            Game alternating(root/L"alternating-save");
+            alternating.coins=1000;
+            require(alternating.buySaucepan() && !alternating.alternateSoup,"Soup alternation must start disabled");
+            backkitchen::UI ui;
+            alternating.kitchenTab=5;ui.settingsPage=1;
+            require(ui.click(alternating,600,565,803,650) && alternating.alternateSoup,"Soup toggle is missing from settings");
+            const int chance=alternating.soupChance;
+            require(!ui.click(alternating,268,628,803,650) && alternating.soupChance==chance,"Alternation still accepts a probability change");
+            alternating.preferDish(taste::dishAt(0,0));
+            alternating.potStaples=Staples(rice);
+            require(cook(alternating) && alternating.soupWaiting() && alternating.lastDualWasSoup,"Alternation must win over a cross-stall preference");
+            alternating.potStaples=Staples(dumpling);
+            require(cook(alternating) && !alternating.servedBoiled() && alternating.lastDualWasSoup,"A busy soup pot changed the alternating turn");
+            require(alternating.tickSoup(10),"The first soup did not settle");
+            alternating.potStaples=Staples(rice);
+            require(cook(alternating) && !alternating.servedBoiled() && !alternating.lastDualWasSoup,"A free dual-candidate pot did not alternate to stir-fry");
+            alternating.potStaples=Staples(tofu);
+            require(cook(alternating) && taste::stallOf(alternating.lastSlot)==2 && !alternating.lastDualWasSoup,"A griddle dish consumed an alternating turn");
+            alternating.potStaples=Staples(wonton);
+            require(cook(alternating) && alternating.servedBoiled() && !alternating.lastDualWasSoup,"A soup-only dish consumed an alternating turn");
+            require(alternating.tickSoup(10) && alternating.save(),"Alternation fixture could not be saved");
+            Game restored(alternating.file);
+            restored.potStaples=Staples(dumpling);
+            require(restored.alternateSoup && cook(restored) && restored.servedBoiled(),"Reload lost the alternating setting or next turn");
+        }
+
         // Soup pot: skins are only sold once it exists, and wonton skins wait while it boils.
         {
             Game pot(root/L"pot.txt");pot.coins=1000;

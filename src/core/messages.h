@@ -86,6 +86,9 @@ inline constexpr auto stallLockedHint = CATSWOK_MESSAGE("2b76af57-cc54-44fd-9ba4
 inline constexpr auto soupChanceTitle = CATSWOK_MESSAGE("a07b5041-4ad3-4248-83d0-f29372581e96");
 inline constexpr auto soupChanceExplanation = CATSWOK_MESSAGE("9c00377a-dd5f-44d2-8922-b844559fcc57");
 inline constexpr auto soupChanceValue = CATSWOK_MESSAGE("950acf45-c00e-465b-be0e-c7558790c46c");
+inline constexpr auto alternateSoupOn = CATSWOK_MESSAGE("f6a447b7-c63c-4696-b596-34bf25386730");
+inline constexpr auto alternateSoupOff = CATSWOK_MESSAGE("f5138a3f-67bf-4fb6-b099-8d0a839caef0");
+inline constexpr auto alternateSoupExplanation = CATSWOK_MESSAGE("22101325-8f60-40eb-ae61-2d83f7905f43");
 inline constexpr auto stallGoalProgress = CATSWOK_MESSAGE("9aaca1a5-03eb-4380-a084-13d546ddff31");
 
 // src/core/save.cpp

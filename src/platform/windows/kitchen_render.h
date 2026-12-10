@@ -83,7 +83,7 @@ struct PageCache {
         for(int i:game.selectedStaples.items)mix(i);
         mix(int(game.stapleMode));for(int i:game.potStaples.items)mix(i);
         mix(game.stallPage);mix(game.focusedStall+1);mix(game.claimedStallRewards);
-        mix(game.soupChance);mix(game.ownsSaucepan());mix(int(std::lround(game.soupRemaining*10)));
+        mix(game.soupChance);mix(game.alternateSoup);mix(game.ownsSaucepan());mix(int(std::lround(game.soupRemaining*10)));
         mix(game.preferredSlot+1);mix(game.biasChance);mix(ui.settingsPage);
         mix(int(game.controls.toss));mix(game.controls.key.vk);mix(game.controls.key.scan);mix(game.controls.key.flags);
         mix(game.controls.mouseAdd);mix(int(game.controls.gesture));mix(ui.capturingKey);

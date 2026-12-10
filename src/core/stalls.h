@@ -209,11 +209,13 @@ inline int pickSlot(int stall, unsigned bits, const std::array<int, count> &reco
 // the pot; the caller rolls it against the soup-pot chance setting.
 inline int choose(const PortionBag &p, const Staples &staples, bool heavy, int focused,
                   const std::array<int, count> &records, int preferred = -1, bool soupOpen = false,
-                  bool soupDraw = false) {
+                  bool soupDraw = false, int requiredStall = -1) {
     const int base = potBase(staples);
     if (isWrapper(base))
         heavy = false;
-    auto bitsFor = [&](int stall) { return matches(stall, p, staples, heavy, soupOpen); };
+    auto bitsFor = [&](int stall) {
+        return requiredStall < 0 || stall == requiredStall ? matches(stall, p, staples, heavy, soupOpen) : 0u;
+    };
     if (preferred >= 0 && preferred < count) {
         const int stall = stallOf(preferred);
         if ((bitsFor(stall) & (1u << slotOf(preferred))))

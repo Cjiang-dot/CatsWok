@@ -372,6 +372,7 @@ struct Game {
     PortionBag portions{}, lastPortions{};
     InputSettings controls;
     int preferredSlot = -1, biasChance = 80, soupChance = 35;
+    bool alternateSoup = false, lastDualWasSoup = false;
     int focusedStall = -1, stallPage = 0, lastSlot = -1, aromaBank = 0;
     unsigned claimedStallRewards = 0;
     std::array<int, taste::count> dishServings{};

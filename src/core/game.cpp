@@ -78,13 +78,17 @@ void Game::serve(Action action, int heavyDurationMs) {
     // Skins never enter the heavy-wok state, so a wrapper pot settles without its subsidy.
     const bool heavy = action == Action::heavyToss && !heavyExempt();
     const bool soup = soupOpen();
-    // A dish preference names the cooking method; without one the soup-pot chance decides.
-    const bool draw = preferredSlot >= 0
-                          ? taste::stallOf(preferredSlot) == 1
-                          : std::uniform_int_distribution<int>(0, 99)(random) < soupChance;
+    const int base = taste::potBase(potStaples);
+    const bool dual = soup && taste::admits(0, base) && taste::admits(1, base);
+    const int requiredStall = alternateSoup && dual ? int(!lastDualWasSoup) : -1;
+    const bool draw = requiredStall < 0 &&
+                      (preferredSlot >= 0 ? taste::stallOf(preferredSlot) == 1
+                                          : std::uniform_int_distribution<int>(0, 99)(random) < soupChance);
     const int slot = taste::choose(portions, potStaples, heavy, focusedStall, dishServings, preferredSlot,
-                                   soup, draw);
+                                   soup, draw, requiredStall);
     const bool boiled = taste::stallOf(slot) == 1;
+    if (dual)
+        lastDualWasSoup = boiled;
     const bool first = dishServings[slot] == 0;
     lastServeBoiled = boiled;
 

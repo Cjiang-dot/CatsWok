@@ -195,6 +195,8 @@ Game::Game(fs::path path, bool loadExisting) : registry(bindDirectory(path)), fi
         preferredSlot = number("preferred", -1, taste::count - 1);
         claimedStallRewards = unsigned(number("claimed", 0, 15));
         soupChance = number("soupChance", 0, 100);
+        alternateSoup = v.boolean("alternateSoup");
+        lastDualWasSoup = v.boolean("lastDualWasSoup");
         soupRemaining = v.has("soupLeft") ? double(v.at("soupLeft").integer(0, 60000)) / 1000.0 : 0.0;
         wrapped = number("wrapped", 0, wrapperCount);
         wrapSpent = v.has("wrapSpent") ? v.at("wrapSpent").integer(0, INT_MAX) : 0;
@@ -286,6 +288,8 @@ bool Game::save() {
     v["preferred"] = preferredSlot;
     v["bias"] = biasChance;
     v["soupChance"] = soupChance;
+    v["alternateSoup"] = alternateSoup;
+    v["lastDualWasSoup"] = lastDualWasSoup;
     v["soupLeft"] = std::int64_t(std::lround(soupRemaining * 1000));
     v["wrapped"] = wrapped;
     v["wrapSpent"] = wrapSpent;
