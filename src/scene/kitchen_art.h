@@ -169,7 +169,7 @@ inline void soupBody(GraphicsPath& path){
 // How many pieces the broth holds below its own surface. Grain staples are small enough to
 // settle all the way down; a big piece only has room for so many before the rest has to
 // come up and float.
-inline constexpr int soupStapleSlots=3,soupToppingSlots=10;
+inline constexpr int soupStapleSlots=3,soupWrapperSlots=7,soupToppingSlots=10;
 
 // A piece the broth still holds sits in its body; one the soup can no longer hold comes up
 // to the surface. `surface` picks which of the two areas the position is taken from.
@@ -479,7 +479,7 @@ inline void servedDish(Graphics& g,const PortionBag* amounts,const ToppingPile* 
             SolidBrush brush(rgb(0x777C70));g.DrawString(msg::unknownDishIcon.wide(),1,&font.font,PointF(150,60),&brush);
         }else{
             const char* id=skin?platedSkin(base,true,complete,eggPortions(*amounts)):nullptr;
-            const int held=std::min(Game::wrapperCount,soupStapleSlots);
+            const int held=std::min(Game::wrapperCount,soupWrapperSlots);
             auto bowlPieces=[&](int from,int to,float y,float narrow,float halfWidth){
                 ScopedGraphicsState pieces(g);
                 g.TranslateTransform(soupCenterX,y);
@@ -492,7 +492,7 @@ inline void servedDish(Graphics& g,const PortionBag* amounts,const ToppingPile* 
                 ScopedGraphicsState sunk(g);
                 GraphicsPath body;soupBody(body);
                 g.SetClip(&body,CombineModeIntersect);
-                if(skin)bowlPieces(0,held,222.f,.7f,104.f);
+                if(skin)bowlPieces(0,held,246.f,.7f,104.f);
                 soupFood(g,*amounts,live,staples,albumToppings,!skin,true,1.f/soupScale);
             }
             if(broth.svg)svg_asset::render(g,*broth.svg,88);
