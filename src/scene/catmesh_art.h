@@ -127,6 +127,18 @@ class MeshDrawing {
     catmesh::Frame frame;
     MeshPaths paths;
     std::vector<RectF> boxes;
+    static bool extendsFromTorso(const catmesh::Part &part) {
+        // Classify rest geometry so a turn or tail swing cannot move a part into the mask.
+        constexpr catmesh::Pose rest;
+        bool reachesTorso = false;
+        for (const auto &path : part.paths)
+            for (auto point : path.points) {
+                if (point.y < rest.pivot.y)
+                    return false;
+                reachesTorso |= point.y >= rest.headBottom;
+            }
+        return reachesTorso;
+    }
     void paint(Graphics &g, int i) const {
         auto &p = model.parts[i];
         int c = frame.shapes[i].clip;
@@ -186,13 +198,8 @@ class MeshDrawing {
             boxes[i] = {l, t, r - l, b - t};
         }
     }
-    // Top edge of one shape, already posed and in art coordinates. A hood hands the face
-    // opening's top down so the wearer's head can stop there and its ears stay hidden.
-    bool partTop(int part, float &top) const {
-        if (part < 0 || part >= int(boxes.size()) || !paths[part])
-            return false;
-        top = boxes[part].Y;
-        return true;
+    bool hasPart(int part) const {
+        return part >= 0 && part < int(paths.size()) && paths[part];
     }
     // The hat's own painted area in the same coordinates. A hood hands it down so the wearer
     // can be kept inside it: an ear that reaches past the hat's outline must not show.
@@ -207,12 +214,15 @@ class MeshDrawing {
         }
         path.SetFillMode(FillModeWinding);
     }
-    void draw(Graphics &g, catmesh::Pass pass = catmesh::Pass::front, int begin = 0, int end = INT_MAX) const {
+    void draw(Graphics &g, catmesh::Pass pass = catmesh::Pass::front, int begin = 0, int end = INT_MAX,
+              const GraphicsPath *headClip = nullptr) const {
         for (int i : frame.order) {
             auto &p = model.parts[i];
             if (p.pass != pass || i < begin || i >= end)
                 continue;
             ScopedGraphicsState state(g);
+            if (headClip && !p.arm && !extendsFromTorso(p))
+                g.SetClip(headClip, CombineModeIntersect);
             paint(g, i);
         }
     }
@@ -221,7 +231,7 @@ class MeshDrawing {
     // drawn there it ends up under the wearer, so the opening would show skin instead of the
     // inside of the hat. The front pass repeats it just before the layer it belongs to.
     void drawPart(Graphics &g, int part) const {
-        if (part < 0 || part >= int(paths.size()) || !paths[part])
+        if (!hasPart(part))
             return;
         ScopedGraphicsState state(g);
         paint(g, part);

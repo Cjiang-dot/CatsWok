@@ -104,7 +104,8 @@ inline PointF tailPoint(const character::Skin& skin,const kitchen::CatPose& p,fl
 inline void seatedBody(GraphicsPath& path,const kitchen::CatPose& p,const character::Skin& skin=character::active()){
     svg_asset::appendPath(path,skin.paints[character::body]->layers[0],[&](float x,float y){return tailPoint(skin,p,x,y,false);});
 }
-inline void cat(Graphics& g,bool orange,bool paused,const HeadSurface& head,GraphicsPath& facePath){
+inline void cat(Graphics& g,bool orange,bool paused,const HeadSurface& head,GraphicsPath& facePath,
+                const GraphicsPath* headClip){
     const auto& skin=head.skin;const auto& bodyLayer=skin.paints[character::body]->layers[0];
     const auto& headLayer=skin.paints[character::head]->layers[0];
     GraphicsPath bodyPath;seatedBody(bodyPath,head.pose,skin);
@@ -113,6 +114,8 @@ inline void cat(Graphics& g,bool orange,bool paused,const HeadSurface& head,Grap
     skinPaint(g,skin.paints[character::tailDetail],[&](float x,float y){return tailPoint(skin,head.pose,x,y,true);},orange);
     skinPaint(g,skin.paints[character::bodyDetail],svg_asset::LocalPoint{},orange);
     if(orange)skinPaint(g,skin.paints[character::bib],svg_asset::LocalPoint{},true);
+    ScopedGraphicsState hood(g);
+    if(headClip)g.SetClip(headClip,CombineModeIntersect);
     coat(facePath,headLayer);
     {
         ScopedGraphicsState silhouette(g);
@@ -391,34 +394,20 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
         }
     };
     accessory(false);
-    {
-        // A hood that covers the ears keeps the wearer's head inside its own outline: the
-        // face shows through the opening, and below the hem the body carries on as usual.
-        // An ear that reaches past the hat's side would otherwise still show, because the
-        // hat only covers the head it actually overlaps. The outline moves with the hat, so
-        // the cut follows every turn and nod.
-        float earLine = 0;
-        const bool hatched = hat && hood && hood->partTop(hat->earMask, earLine);
-        ScopedGraphicsState ears(g);
-        if (hatched) {
-            GraphicsPath hoodShape;
-            hood->silhouette(hoodShape);
-            RectF hoodBounds;
-            hoodShape.GetBounds(&hoodBounds);
-            GraphicsPath keep;
-            keep.AddRectangle(RectF(-2000.f, hoodBounds.GetBottom(), 6000.f, 4000.f));
-            keep.AddPath(&hoodShape, FALSE);
-            keep.SetFillMode(FillModeWinding);
-            g.SetClip(&keep, CombineModeIntersect);
-        }
-        if (body.mesh) {
-            auto worn = std::make_unique<MeshDrawing>(*body.mesh, angle, bodyMotion, !body.meshArms, pose);
-            worn->draw(g);
-            if (bodyOut)
-                *bodyOut = std::move(worn);
-        } else
-            cat(g, body.alternate, paused, h, face);
-    }
+    // The hood follows the wearer's head. Keep the ears inside its outline while the
+    // shoulders, forelegs and tail can extend freely past the hem.
+    GraphicsPath hoodShape;
+    const bool coversEars = hood && hood->hasPart(hat->earMask);
+    if (coversEars)
+        hood->silhouette(hoodShape);
+    const auto* headClip = coversEars ? &hoodShape : nullptr;
+    if (body.mesh) {
+        auto worn = std::make_unique<MeshDrawing>(*body.mesh, angle, bodyMotion, !body.meshArms, pose);
+        worn->draw(g, catmesh::Pass::front, 0, INT_MAX, headClip);
+        if (bodyOut)
+            *bodyOut = std::move(worn);
+    } else
+        cat(g, body.alternate, paused, h, face, headClip);
     // A mesh hood's near layer can wait: the scene paints the forelegs whole and then lays
     // this layer over them, so the hem keeps a clean edge instead of clipping the arms into
     // stair steps. Everything else keeps the usual order.
