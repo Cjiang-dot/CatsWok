@@ -2,7 +2,8 @@
   <path d="M 99 75 C 102 73 107 74 109 78 C 114 79 116 83 114 87 C 116 91 113 96 109 97 C 107 102 101 103 98 100 C 93 101 89 98 89 94 C 85 91 86 86 89 83 C 90 78 94 76 99 75 Z" fill="#F9F3E9" stroke="#181719" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M 82 19 C 94 27 96 42 100 53 C 103 62 111 70 108 78 C 107 83 103 85 99 83 C 94 81 92 75 86 71 C 82 68 77 66 73 66 C 70 66 69 69 68 73 C 67 79 62 81 55 81 L 38 78 C 30 66 30 50 39 36 C 49 20 63 14 82 19 Z" fill="#C84950"/>
   <path d="M 82 19 C 94 27 96 42 100 53 C 103 62 111 70 108 78 C 107 83 103 85 99 83 C 94 81 92 75 86 71 C 82 68 77 66 73 66 C 70 66 69 69 68 73" fill="none" stroke="#181719" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M 8 59 C 14 44 24 31 39 22 C 53 12 70 10 82 19 C 69 23 55 28 53 42 C 51 55 58 65 66 71 C 70 75 72 79 70 83 L 14 77 Z" fill="#C84950"/>
-  <path d="M 8 59 C 14 44 24 31 39 22 C 53 12 70 10 82 19" fill="none" stroke="#181719" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M 6 51 C 12 48 18 51 21 56 C 27 53 34 55 39 61 C 45 58 52 61 56 66 C 62 63 69 66 73 71 C 80 73 83 79 82 85 C 82 91 76 95 69 93 C 64 99 55 99 50 95 C 44 99 35 98 31 93 C 23 95 17 92 13 86 C 7 86 2 81 1 76 C -4 72 -4 64 0 59 C 0 55 2 52 6 51 Z" fill="#F9F3E9" stroke="#181719" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 59 53 C 67 54 76 60 83 69 C 82 69 81 68 79 67 C 73 61 66 56 59 53 Z" fill="#181719"/>
+  <path d="M 4 59 C 12 43 24 30 39 22 C 53 12 70 10 82 19 C 69 23 55 28 53 42 C 51 55 58 65 66 71 C 70 75 72 79 70 83 L 14 77 Z" fill="#C84950"/>
+  <path d="M 4 59 C 12 43 24 30 39 22 C 53 12 70 10 82 19" fill="none" stroke="#181719" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 2 50 C 8 47 16 49 19 55 C 26 52 33 55 38 60 C 44 58 51 59 56 65 C 62 62 70 65 74 71 C 81 72 85 78 84 84 C 84 90 78 94 71 93 C 66 98 57 99 51 95 C 44 100 34 99 29 94 C 21 96 14 92 9 87 C 2 87 -3 82 -4 77 C -9 72 -9 63 -5 58 C -5 54 -2 51 2 50 Z" fill="#F9F3E9" stroke="#181719" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
