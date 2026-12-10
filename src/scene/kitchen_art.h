@@ -480,10 +480,11 @@ inline void dishFood(Graphics& g,const PortionBag& p,const ToppingPile* live,con
 // container that is not as wide as the box; the heap then stands taller rather than spreading.
 // `limitX` is the half width the container can take, so no piece is left hanging past its sides.
 inline void boxedFood(Graphics& g,const PortionBag& p,const ToppingPile* live,const Staples& staples,
-                      int albumToppings,int wrapped,bool soup,float narrow=1.f,float blend=90.f,float limitX=0.f){
+                      int albumToppings,int wrapped,bool soup,float narrow=1.f,float blend=90.f,float limitX=0.f,
+                      const PortionBag* recipeAmounts=nullptr){
     const int base=taste::potBase(staples);
     if(taste::isWrapper(base)){
-        const char* id=platedSkin(base,soup,wrapped>=Game::wrapperCount,eggPortions(p));
+        const char* id=platedSkin(base,soup,wrapped>=Game::wrapperCount,eggPortions(recipeAmounts?*recipeAmounts:p));
         // The foam box's opening tapers towards its back rim, where the wide pieces overlap it.
         const float wrapperLimit=soup?limitX:std::min(limitX,foamBoxBackHalfWidth);
         if(soup)platedPieces(g,id,p,blend,0,Game::wrapperCount,narrow,wrapperLimit);
@@ -521,7 +522,9 @@ inline void soupFood(Graphics& g,const PortionBag& p,const ToppingPile* live,con
         dishPiece(g,items[placed[i].at],placed[i].point,p,staples,piece);
 }
 
-inline void servedDish(Graphics& g,const PortionBag* amounts,const ToppingPile* live=nullptr,const Staples& staples=Staples{},int albumToppings=11,int wrapped=10,bool soup=false,float blend=90.f){
+inline void servedDish(Graphics& g,const PortionBag* amounts,const ToppingPile* live=nullptr,const Staples& staples=Staples{},
+                       int albumToppings=11,int wrapped=10,bool soup=false,float blend=90.f,
+                       const PortionBag* recipeAmounts=nullptr){
     const int base=taste::potBase(staples);
     const bool skin=taste::isWrapper(base);
     const bool complete=wrapped>=Game::wrapperCount;
@@ -541,7 +544,7 @@ inline void servedDish(Graphics& g,const PortionBag* amounts,const ToppingPile* 
             ui_font::TextFont font(msg::unknownDishIcon.wide(),60,true);
             SolidBrush brush(rgb(0x777C70));g.DrawString(msg::unknownDishIcon.wide(),1,&font.font,PointF(150,60),&brush);
         }else{
-            const char* id=skin?platedSkin(base,true,complete,eggPortions(*amounts)):nullptr;
+            const char* id=skin?platedSkin(base,true,complete,eggPortions(recipeAmounts?*recipeAmounts:*amounts)):nullptr;
             const int held=std::min(Game::wrapperCount,soupWrapperSlots);
             auto bowlPieces=[&](int from,int to,float y,float narrow,float halfWidth){
                 ScopedGraphicsState pieces(g);
@@ -609,7 +612,7 @@ inline void servedDish(Graphics& g,const PortionBag* amounts,const ToppingPile* 
         mouth.AddRectangle(RectF(-66,-400,132,385));
         g.SetClip(&mouth,CombineModeIntersect);
         // The box is 132 units wide, so no piece is left hanging past its sides.
-        boxedFood(g,*amounts,live,staples,albumToppings,wrapped,false,1.f,blend,66.f);
+        boxedFood(g,*amounts,live,staples,albumToppings,wrapped,false,1.f,blend,66.f,recipeAmounts);
     }
     // The low front pieces sit behind the foam rim and its thick front wall.
     ScopedGraphicsState front(g);

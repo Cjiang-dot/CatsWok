@@ -457,7 +457,7 @@ static std::vector<std::wstring> details(const plugins::PackInfo& p,int width){
                 g.ScaleTransform(.62f,.62f);
                 if(unlocked){
                     const auto visual=taste::iconAmounts(id,game.dishFirst[id]);
-                    art::servedDish(g,&visual,nullptr,game.dishStaples[id],36,10,taste::stallOf(id)==1);
+                    art::servedDish(g,&visual,nullptr,game.dishStaples[id],36,10,taste::stallOf(id)==1,90.f,&game.dishFirst[id]);
                 }else{
                     art::image(g,game.registry->prop(plugins::Prop::locked),255,100);
                 }
