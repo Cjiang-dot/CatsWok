@@ -23,6 +23,7 @@ constexpr UINT trayMessage = WM_APP + 1;
 constexpr UINT shopId = 201, pauseId = 202, passthroughId = 203, resetId = 204, quitId = 205;
 constexpr UINT licenseId = 206, newGameId = 207, launchAtLoginId = 208, scaleId = 400;
 constexpr UINT obsModeId = 410, obsCopyId = 413;
+constexpr UINT trayLayoutId = 414;
 constexpr UINT toolsRestartId = kitchen::debugTools ? 501 : 504;
 constexpr UINT toolsCoinsId = 502, toolsDescriptionId = 503;
 constexpr UINT_PTR kitchenScrollTimer=2;
@@ -230,7 +231,7 @@ struct App {
         return desktop::Focus::menu;
     }
     bool mouseMotionBlocked(POINT point) const {
-        if(menuOpen || dragging || controls.kitchen.capturingKey)return true;
+        if(menuOpen || dragging || controls.kitchen.capturingKey || controls.kitchen.trayMode(session.game))return true;
         if(kitchenHasInput() && GetForegroundWindow()!=shop)return true;
         HWND over=WindowFromPoint(point),root=over?GetAncestor(over,GA_ROOT):nullptr;
         return (shop && (over==shop || root==shop)) || (toolsWindow && (over==toolsWindow || root==toolsWindow));
@@ -354,9 +355,11 @@ struct App {
     }
 
     void prefer(int id){
+        if(controls.kitchen.trayMode(session.game))return;
         if(session.preferIngredient(id)){updateShop();render();}
     }
     void tick(double now) {
+        if(shop && controls.kitchen.tickTrayHold(session.game,now))updateShop();
         if (dragging) {
             if (GetAsyncKeyState(VK_LBUTTON) & 0x8000) moveDrag();
             else finishDrag();
@@ -572,6 +575,7 @@ struct App {
             AppendMenuW(sizes, MF_STRING | (session.game.scale == windowScales[i] ? MF_CHECKED : 0), scaleId + i, caption.c_str());
         }
         AppendMenuW(root, MF_STRING, shopId, msg::kitchenTitle.wide());
+        AppendMenuW(root, MF_STRING, trayLayoutId, msg::trayLayoutTitle.wide());
         AppendMenuW(root, MF_STRING | (!rawReady ? MF_GRAYED : 0), pauseId,
             session.game.paused ? msg::resumeCooking.wide() : msg::pauseCooking.wide());
         AppendMenuW(root, MF_STRING | (passThrough ? MF_CHECKED : 0) | (!trayReady ? MF_GRAYED : 0),
@@ -594,6 +598,7 @@ struct App {
         DestroyMenu(root);
         PostMessageW(pet, WM_NULL, 0, 0);
         if(command==shopId)openShop();
+        else if(command==trayLayoutId){controls.kitchen.openTrayEditor(session.game);openShop();}
         else if (command == pauseId) {
             controls.togglePause(seconds());
             havePointer = false;
@@ -732,7 +737,15 @@ LRESULT CALLBACK shopProc(HWND window,UINT msg,WPARAM param,LPARAM data){
         break;
     case WM_CTLCOLOREDIT:
         if(reinterpret_cast<HWND>(data)==app->ingredientSearch){SetTextColor(reinterpret_cast<HDC>(param),RGB(81,68,58));SetBkColor(reinterpret_cast<HDC>(param),RGB(255,252,242));return reinterpret_cast<LRESULT>(app->searchBrush);}break;
-    case WM_LBUTTONDOWN:app->stopKitchenScroll();SetFocus(window);return 0;
+    case WM_LBUTTONDOWN:{
+        app->stopKitchenScroll();SetFocus(window);
+        const auto client=app->kitchenClient();
+        if(app->controls.kitchen.pointerDown(app->session.game,short(LOWORD(data))/app->kitchenScale,
+                                            short(HIWORD(data))/app->kitchenScale,client.cx,client.cy,seconds())){
+            SetCapture(window);app->updateShop();
+        }
+        return 0;
+    }
     case WM_LBUTTONDBLCLK:
         app->stopKitchenScroll();
         if(backkitchen::onToolsTitle(short(LOWORD(data))/app->kitchenScale,short(HIWORD(data))/app->kitchenScale))
@@ -744,14 +757,24 @@ LRESULT CALLBACK shopProc(HWND window,UINT msg,WPARAM param,LPARAM data){
         float y=short(HIWORD(data))/app->kitchenScale;
         if(y>=app->controls.kitchen.top(app->session.game) && y<client.cy-48)
             y+=float(app->kitchenScroll.position-app->controls.kitchen.scroll);
-        const bool changed=app->controls.click(short(LOWORD(data))/app->kitchenScale,y,client.cx,client.cy);
+        const bool changed=app->controls.pointerUp(short(LOWORD(data))/app->kitchenScale,y,client.cx,client.cy,seconds());
+        if(GetCapture()==window)ReleaseCapture();
         app->kitchenChanged(changed);return 0;
     }
+    case WM_MOUSEMOVE:{
+        const auto client=app->kitchenClient();
+        if(app->controls.kitchen.pointerMove(app->session.game,short(LOWORD(data))/app->kitchenScale,
+                                             short(HIWORD(data))/app->kitchenScale,client.cx,client.cy))app->updateShop();
+        return 0;
+    }
+    case WM_CAPTURECHANGED:app->controls.kitchen.cancelPointer();app->updateShop();return 0;
     case WM_MOUSEWHEEL:{
+        app->controls.kitchen.suppressTrayPress();
         if(app->controls.flipAlbumPage(-short(HIWORD(param)))){app->kitchenChanged(true);return 0;}
         app->queueKitchenScroll(-double(short(HIWORD(param)))*54/WHEEL_DELTA);return 0;
     }
     case WM_VSCROLL:{
+        app->controls.kitchen.suppressTrayPress();
         const auto client=app->kitchenClient();int change=0;bool direct=false;
         int target=app->controls.kitchen.scroll;
         switch(LOWORD(param)){
@@ -772,7 +795,11 @@ LRESULT CALLBACK shopProc(HWND window,UINT msg,WPARAM param,LPARAM data){
             app->updateShop();return 0;
         }
         if(app->controls.captured || (app->controls.isTossKey(key) && app->controls.acceptsToss(desktop::Focus::kitchen)))return 0;
-        if(param==VK_ESCAPE){DestroyWindow(window);return 0;}
+        if(param==VK_ESCAPE){
+            if(app->controls.kitchen.exitTrayMode(app->session.game))app->updateShop();
+            else DestroyWindow(window);
+            return 0;
+        }
         const auto client=app->kitchenClient();
         if(param==VK_PRIOR || param==VK_NEXT){app->queueKitchenScroll(param==VK_NEXT?int(client.cy-210):-int(client.cy-210));return 0;}
         app->stopKitchenScroll();
@@ -787,7 +814,7 @@ LRESULT CALLBACK shopProc(HWND window,UINT msg,WPARAM param,LPARAM data){
     case WM_TIMER:
         if(param==kitchenScrollTimer){app->advanceKitchenScroll(seconds());return 0;}
         break;
-    case WM_DESTROY:app->releaseIngredientSearch();app->controls.cancelInput();app->stopKitchenScroll();app->kitchenCache.clear();app->shop=nullptr;return 0;
+    case WM_DESTROY:app->releaseIngredientSearch();app->controls.cancelInput();app->controls.kitchen.exitTrayMode(app->session.game);app->stopKitchenScroll();app->kitchenCache.clear();app->shop=nullptr;return 0;
     }
     return DefWindowProcW(window,msg,param,data);
 }

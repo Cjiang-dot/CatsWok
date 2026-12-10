@@ -90,6 +90,18 @@ inline constexpr auto alternateSoupOn = CATSWOK_MESSAGE("f6a447b7-c63c-4696-b596
 inline constexpr auto alternateSoupOff = CATSWOK_MESSAGE("f5138a3f-67bf-4fb6-b099-8d0a839caef0");
 inline constexpr auto alternateSoupExplanation = CATSWOK_MESSAGE("22101325-8f60-40eb-ae61-2d83f7905f43");
 inline constexpr auto wontonSoupBusy = CATSWOK_MESSAGE("45362d2c-e24d-464c-bec0-011179123978");
+inline constexpr auto trayLayoutTitle = CATSWOK_MESSAGE("8db6891e-f1e3-4102-8403-f50e20f53cc8");
+inline constexpr auto trayLayoutHelp = CATSWOK_MESSAGE("ecb2a9b7-65b8-4983-aec3-8afafc6f2b27");
+inline constexpr auto restoreTrayLayout = CATSWOK_MESSAGE("075a8338-13d4-4075-ace3-5a0cf5805378");
+inline constexpr auto raiseTray = CATSWOK_MESSAGE("61b9efd9-7d62-42b8-8fa3-3fd9b80ae051");
+inline constexpr auto lowerTray = CATSWOK_MESSAGE("89e08265-8b57-4938-9082-7d95499bdf4c");
+inline constexpr auto flipTray = CATSWOK_MESSAGE("e561b7bb-7987-4308-934a-218ac46e405d");
+inline constexpr auto trayPlacementBlocked = CATSWOK_MESSAGE("a676f164-ae20-46ce-8c09-52c3b29a6ae4");
+inline constexpr auto trayBatchCount = CATSWOK_MESSAGE("e20bd2ea-7362-4a62-84c3-f8384b0c39de");
+inline constexpr auto showTrayBatch = CATSWOK_MESSAGE("e1222cb1-5412-4dbe-bbf2-fa58d2a467a8");
+inline constexpr auto hideTrayBatch = CATSWOK_MESSAGE("f8b5c46a-e66d-4677-9f9f-7f21466f0cc5");
+inline constexpr auto cancelTrayBatch = CATSWOK_MESSAGE("a9655009-f723-466a-9b6c-28313fab50b3");
+inline constexpr auto trayBatchHelp = CATSWOK_MESSAGE("f5fd4852-03cb-4f42-b2ad-584f3bffb987");
 inline constexpr auto stallGoalProgress = CATSWOK_MESSAGE("9aaca1a5-03eb-4380-a084-13d546ddff31");
 
 // src/core/save.cpp

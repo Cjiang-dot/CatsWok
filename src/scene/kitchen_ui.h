@@ -26,6 +26,13 @@ struct UI {
     bool capturingKey=false;
     int settingsPage=0;
     std::wstring note,foodSearch;
+    bool trayBatch=false;
+    std::set<plugins::ContentId> traySelection;
+    int selectedTray=-1,dragTray=-1,heldTray=-1;
+    double heldSince=0;
+    PointF pointerStart;
+    TrayPosition dragPosition{};
+    bool dragMoved=false,dragValid=false,holdConsumed=false;
     static constexpr i18n::Message tabs[]={msg::bases,msg::seasonings,msg::ingredients,msg::wardrobe,msg::recipes,msg::settings};
     static plugins::Kind shelfFor(int group){return plugins::Kind(std::clamp(group,0,3));}
     static plugins::Handle handle(const Game& game,Entry e){
@@ -88,8 +95,13 @@ struct UI {
         return std::max(0,int(rows*rowHeight(game)-(height-48-top(game))));
     }
     void constrain(const Game& game,int height){scroll=std::clamp(scroll,0,maximum(game,height));}
-    void moveScroll(const Game& game,int amount,int height){scroll+=amount;constrain(game,height);}
-    void setTab(Game& game,int tab){game.kitchenTab=std::clamp(tab,0,5);game.dirty=true;scroll=0;focus=0;capturingKey=false;note.clear();}
+    void moveScroll(const Game& game,int amount,int height){suppressTrayPress();scroll+=amount;constrain(game,height);}
+    void setTab(Game& game,int tab){
+        game.kitchenTab=std::clamp(tab,0,5);
+        if(tab!=1 && tab!=2){trayBatch=false;traySelection.clear();}
+        if(tab!=5 && settingsPage==3)settingsPage=0;
+        cancelPointer();game.dirty=true;scroll=0;focus=0;capturingKey=false;note.clear();
+    }
     RectF card(const Game& game,int index,int width) const{
         const float w=(width-52.f)/2;
         return {20+(index%2)*(w+12),top(game)+(index/2)*rowHeight(game)-scroll,w,rowHeight(game)-12};
@@ -115,6 +127,132 @@ struct UI {
     static RectF gestureChoice(int index,int width){const float w=(width-94.f)/2;return {40+index*(w+14),505,w,36};}
     static RectF soupChanceChoice(int index,int width){const float w=(width-80.f)/4;return {40+index*w,612,w-10,30};}
     static RectF alternateSoupToggle(int width){return {width-300.f,550,260,30};}
+    bool trayEditor(const Game& game) const{return game.kitchenTab==5 && settingsPage==3;}
+    bool trayMode(const Game& game) const{return trayBatch || trayEditor(game);}
+    void cancelPointer(){heldTray=dragTray=-1;holdConsumed=dragMoved=dragValid=false;}
+    void suppressTrayPress(){if(heldTray>=0 || dragTray>=0){cancelPointer();holdConsumed=true;}}
+    void openTrayEditor(Game& game){setTab(game,5);settingsPage=3;selectedTray=-1;}
+    bool exitTrayMode(const Game& game){
+        if(!trayMode(game))return false;
+        if(trayEditor(game))settingsPage=0;
+        trayBatch=false;traySelection.clear();selectedTray=-1;cancelPointer();note.clear();return true;
+    }
+    static RectF trayEditorTab(){return {466,130,150,30};}
+    static RectF trayTools(int index,int width){const float w=(width-72.f)/5;return {36+index*w,606,w-7,32};}
+    static RectF trayBatchButton(int index,int width,int height){return {width-340.f+index*108.f,height-39.f,102,32};}
+    struct TrayBoard {
+        RectF rect;
+        float x,y,scale;
+        kitchen::Vec point(PointF p) const{return {(p.X-x)/scale,(p.Y-y)/scale};}
+    };
+    static TrayBoard trayBoard(const art::TrayLayout& layout,int width){
+        const RectF rect{30,209,width-60.f,356};
+        float left=-125,right=625,top=52,bottom=294;
+        for(int id:layout.order)for(const auto& face:art::trayFaces(layout.positions[id]))for(auto p:face){
+            left=std::min(left,p.x-14);right=std::max(right,p.x+14);
+            top=std::min(top,p.y-12);bottom=std::max(bottom,p.y+12);
+        }
+        const float scale=std::min(rect.Width/(right-left),rect.Height/(bottom-top));
+        return {rect,rect.X+(rect.Width-(right+left)*scale)/2,rect.Y+(rect.Height-(bottom+top)*scale)/2,scale};
+    }
+    void paintTrayEditor(Graphics& g,const Game& game,int width){
+        art::TrayLayout layout(game);
+        const auto board=trayBoard(layout,width);
+        text(g,msg::trayLayoutHelp.wide(),32,178,width-64.f,12,0x67563F,false,24);
+        art::roundBox(g,0xEDE4CF,board.rect.X,board.rect.Y,board.rect.Width,board.rect.Height,12);
+        {
+            art::ScopedGraphicsState canvas(g);g.SetClip(board.rect,CombineModeIntersect);
+            g.TranslateTransform(board.x,board.y);g.ScaleTransform(board.scale,board.scale);
+            if(dragTray>=0 && dragMoved && dragValid){layout.positions[dragTray]=dragPosition;layout.sort();}
+            for(int id:layout.order)
+                art::brickTray(g,layout.positions[id],id,false,game.biasChance,true,0,id==selectedTray);
+            if(dragTray>=0 && dragMoved && !dragValid)
+                art::brickTray(g,dragPosition,dragTray,false,game.biasChance,true,0,true,true);
+        }
+        const bool selected=selectedTray>=0 && selectedTray<int(layout.visible.size()) && layout.visible[selectedTray];
+        std::wstring info=note;
+        if(info.empty() && selected)info=ingredient(selectedTray).name;
+        text(g,info,38,575,width-76.f,13,0x67563F,true,25);
+        button(g,trayTools(0,width),msg::lowerTray.wide(),false,selected && layout.positions[selectedTray].layer>0);
+        button(g,trayTools(1,width),msg::raiseTray.wide(),false,selected && layout.positions[selectedTray].layer<TrayPosition::topLayer);
+        button(g,trayTools(2,width),msg::flipTray.wide(),false,selected);
+        button(g,trayTools(3,width),msg::restoreTrayLayout.wide(),false,!game.inventory.trayPositions.empty());
+        if(layout.pages>1)button(g,trayTools(4,width),msg::trayPage.format(layout.page+1,layout.pages));
+    }
+    bool clickTrayEditor(Game& game,float x,float y,int width){
+        const art::TrayLayout layout(game);
+        if(inside(trayTools(3,width),x,y) && !game.inventory.trayPositions.empty()){
+            game.inventory.trayPositions.clear();game.dirty=true;note.clear();return true;
+        }
+        if(layout.pages>1 && inside(trayTools(4,width),x,y)){
+            game.trayPage=(layout.page+1)%layout.pages;selectedTray=-1;game.dirty=true;return true;
+        }
+        if(selectedTray<0 || selectedTray>=int(layout.visible.size()) || !layout.visible[selectedTray])return false;
+        auto p=layout.positions[selectedTray];
+        if(inside(trayTools(0,width),x,y))p.layer=std::max(0,p.layer-1);
+        else if(inside(trayTools(1,width),x,y))p.layer=std::min(TrayPosition::topLayer,p.layer+1);
+        else if(inside(trayTools(2,width),x,y))p.flipped=!p.flipped;
+        else return false;
+        if(p==layout.positions[selectedTray])return false;
+        if(!layout.canMove(selectedTray,p)){note=msg::trayPlacementBlocked.wide();return false;}
+        layout.saveMove(game,selectedTray,p);note.clear();return true;
+    }
+    bool pointerDown(const Game& game,float x,float y,int width,int height,double now){
+        cancelPointer();pointerStart={x,y};
+        if(trayEditor(game)){
+            const art::TrayLayout layout(game);
+            const auto point=settingsPoint(x,y,width,height);
+            const auto board=trayBoard(layout,width);
+            if(!inside(board.rect,point.X,point.Y))return false;
+            selectedTray=dragTray=layout.hit(board.point(point));
+            note.clear();holdConsumed=true;
+            if(dragTray>=0)dragPosition=layout.positions[dragTray];
+            return true;
+        }
+        if(trayBatch || (game.kitchenTab!=1 && game.kitchenTab!=2)||y<top(game)||y>=height-48)return false;
+        const auto items=entries(game);
+        for(int n=0;n<int(items.size());++n)
+            if(inside(card(game,n,width),x,y) && game.inventory.owned[game.foodHandle(items[n].id)]){
+                heldTray=items[n].id;heldSince=now;return true;
+            }
+        return false;
+    }
+    bool tickTrayHold(const Game& game,double now){
+        if(heldTray<0 || now-heldSince<.5)return false;
+        if((game.kitchenTab==1 || game.kitchenTab==2) && heldTray<ingredientCount() &&
+           game.inventory.owned[game.foodHandle(heldTray)]){
+            trayBatch=true;traySelection.insert(ingredient(heldTray).id);
+            heldTray=-1;holdConsumed=true;note.clear();return true;
+        }
+        cancelPointer();return false;
+    }
+    bool pointerMove(const Game& game,float x,float y,int width,int height){
+        if(heldTray>=0 && std::hypot(x-pointerStart.X,y-pointerStart.Y)>8.f){heldTray=-1;holdConsumed=true;}
+        if(dragTray<0 || !trayEditor(game))return false;
+        const art::TrayLayout layout(game);
+        if(!layout.visible[dragTray]){cancelPointer();return true;}
+        const auto board=trayBoard(layout,width);
+        const auto point=settingsPoint(x,y,width,height);
+        const auto start=settingsPoint(pointerStart.X,pointerStart.Y,width,height);
+        const auto delta=board.point(point)-board.point(start);
+        auto p=layout.positions[dragTray];
+        p.gx+=int(std::lround(delta.x/(2*art::trayStepX)+delta.y/(2*art::trayStepY)));
+        p.gy+=int(std::lround(delta.y/(2*art::trayStepY)-delta.x/(2*art::trayStepX)));
+        const bool within=inside(board.rect,point.X,point.Y);
+        if(p==dragPosition && dragMoved && within && dragValid)return false;
+        dragMoved=!(p==layout.positions[dragTray]);
+        dragValid=within && (!dragMoved || layout.canMove(dragTray,p));
+        dragPosition=p;return true;
+    }
+    bool pointerUp(Game& game,float x,float y,int width,int height,double now){
+        pointerMove(game,x,y,width,height);tickTrayHold(game,now);
+        if(dragTray>=0 && dragMoved){
+            if(dragValid)art::TrayLayout(game).saveMove(game,dragTray,dragPosition);
+            else note=msg::trayPlacementBlocked.wide();
+        }
+        const bool consumed=holdConsumed;
+        cancelPointer();return consumed;
+    }
     void paintBiasSettings(Graphics& g,const Game& game,int width){
         text(g,msg::nextBatchPreferenceTitle.wide(),38,183,width-76.f,19,0x51443A,true,31);
         text(g,msg::preferenceOddsExplanation.wide(),40,226,width-80.f,12,0x8C7A64,false,30);
@@ -205,6 +343,8 @@ static std::vector<std::wstring> details(const plugins::PackInfo& p,int width){
         button(g,{25,130,135,30},msg::controls.wide(),settingsPage==0);
         button(g,{172,130,135,30},msg::favoriteOdds.wide(),settingsPage==1);
         button(g,{319,130,135,30},msg::pluginsTab.wide(),settingsPage==2);
+        button(g,trayEditorTab(),msg::trayLayoutTitle.wide(),settingsPage==3);
+        if(settingsPage==3){paintTrayEditor(g,game,width);return;}
         if(settingsPage==2){paintPlugins(g,game,width);return;}
         if(settingsPage==1){paintBiasSettings(g,game,width);return;}
         art::roundBox(g,0xFFFCF2,22,170,width-44.f,143,11);
@@ -414,11 +554,14 @@ private:
             }
             if(e.kind==Kind::base && e.id==2)description=msg::baseEquipmentTier.format(game.panTier());
             if(e.kind==Kind::base && e.id==3)description=msg::baseEquipmentTier.format(game.spatulaTier());
-            art::roundBox(g,gated?0xEFECE4:(on?0xE7EACF:0xFFFCF2),r.X,r.Y,r.Width,r.Height,11);
+            const bool bulkSelected=trayBatch && e.kind==Kind::item &&
+                                    traySelection.count(ingredient(e.id).id)!=0;
+            art::roundBox(g,bulkSelected?0xE5D1A8:gated?0xEFECE4:(on?0xE7EACF:0xFFFCF2),r.X,r.Y,r.Width,r.Height,11);
             if(i==focus){Pen border(art::rgb(0xC9BB9B),1);g.DrawRectangle(&border,r.X+1,r.Y+1,r.Width-2,r.Height-2);}
             {
-                art::roundBox(g,on?0x75815D:0xEAE5D8,r.X+12,r.Y+14,20,20,4);
-                if(on){art::line(g,0xFFFEF5,2.1f,r.X+17,r.Y+24,r.X+21,r.Y+28);art::line(g,0xFFFEF5,2.1f,r.X+21,r.Y+28,r.X+28,r.Y+19);}
+                const bool checked=trayBatch?bulkSelected:on;
+                art::roundBox(g,checked?0x75815D:0xEAE5D8,r.X+12,r.Y+14,20,20,4);
+                if(checked){art::line(g,0xFFFEF5,2.1f,r.X+17,r.Y+24,r.X+21,r.Y+28);art::line(g,0xFFFEF5,2.1f,r.X+21,r.Y+28,r.X+28,r.Y+19);}
             }
             icon(g,game,layout,e,{r.X+29,r.Y+24,88,r.Height-28});
             text(g,name,r.X+123,r.Y+12,r.Width-143,16,0x483E32,true,25);
@@ -445,21 +588,37 @@ private:
     }
     void paintFooter(Graphics& g, const Game& game, int width, int height, std::size_t itemCount) const {
         art::roundBox(g,0xEEE6D4,16,height-39.f,width-32.f,32,8);
+        const art::TrayLayout layout(game);
+        if(trayBatch){
+            text(g,msg::trayBatchCount.format(traySelection.size()),26,height-31.f,width-548.f,12,0x67563F,true,24);
+            button(g,trayBatchButton(0,width,height),msg::showTrayBatch.wide(),false,!traySelection.empty());
+            button(g,trayBatchButton(1,width,height),msg::hideTrayBatch.wide(),false,!traySelection.empty());
+            button(g,trayBatchButton(2,width,height),msg::cancelTrayBatch.wide());
+            if(layout.pages>1)button(g,{width-526.f,height-39.f,170,32},msg::trayPage.format(layout.page+1,layout.pages));
+            return;
+        }
         std::wstring footer=note;
         if(footer.empty()){
             if(game.kitchenTab==0)footer=msg::currentAndSelectedStaples.format(stapleText(game.potStaples), stapleText(game.selectedStaples));
-            else if(game.kitchenTab==2)footer=msg::searchResultCount.format(itemCount);
+            else if(game.kitchenTab==2 && !foodSearch.empty())footer=msg::searchResultCount.format(itemCount);
+            else if(game.kitchenTab==1 || game.kitchenTab==2)footer=msg::trayBatchHelp.wide();
             else if(game.kitchenTab==3 && wardrobe==2)footer=msg::permanentWokStats.format(game.panTier(),capacityText(game),heavyRewardCoins[game.panTier()]);
             else if(game.kitchenTab==3 && wardrobe==3)footer=msg::permanentSpatulaStats.format(game.spatulaTier(), game.spatulaTier()==3?35:(game.spatulaTier()==2?20:0), (game.spatulaTier()-1)*15);
             else footer=msg::purchaseAndPlacementHint.wide();
         }
-        art::TrayLayout layout(game);bool pages=layout.pages>1&&(game.kitchenTab==1||game.kitchenTab==2);
+        bool pages=layout.pages>1&&(game.kitchenTab==1||game.kitchenTab==2);
         text(g,footer,26,height-32.f,width-(pages?230.f:52.f),11.5f,0x7F705A,false,24);
         if(pages)button(g,{width-200.f,height-39.f,181,32},msg::trayPage.format(layout.page+1,layout.pages));
     }
 public:
     bool activate(Game& game,Entry e,bool star=false){
         note.clear();
+        if(trayBatch){
+            if(e.kind!=Kind::item || !game.inventory.owned[game.foodHandle(e.id)])return false;
+            const auto& id=ingredient(e.id).id;
+            if(!traySelection.erase(id))traySelection.insert(id);
+            return false;
+        }
         if(e.kind==Kind::pot){
             if(game.ownsSaucepan()){note=msg::owned.wide();return false;}
             if(!game.buySaucepan()){note=msg::insufficientCoinsForBase.wide();return false;}
@@ -490,13 +649,22 @@ public:
     bool click(Game& game,float x,float y,int width,int height){
         const float tabWidth=(width-40.f)/6;
         if(y>=80 && y<116 && x>=20 && x<width-20){setTab(game,int((x-20)/tabWidth));return true;}
-        if((game.kitchenTab==1||game.kitchenTab==2)&&inside({width-200.f,height-39.f,181,32},x,y)){
+        if(trayBatch){
+            for(int n=0;n<3;++n)if(inside(trayBatchButton(n,width,height),x,y)){
+                if(n<2 && traySelection.empty())return false;
+                const bool changed=n<2 && game.setTraysShown(traySelection,n==0);
+                exitTrayMode(game);return changed;
+            }
+        }
+        if((game.kitchenTab==1||game.kitchenTab==2)&&inside({width-(trayBatch?526.f:200.f),height-39.f,181,32},x,y)){
             art::TrayLayout layout(game);if(layout.pages>1){game.trayPage=(layout.page+1)%layout.pages;game.dirty=true;return true;}
         }
         if(game.kitchenTab==5){
             const auto p=settingsPoint(x,y,width,height);x=p.X;y=p.Y;
             if(inside({25,130,135,30},x,y) || inside({172,130,135,30},x,y)){settingsPage=x<170?0:1;capturingKey=false;note.clear();return false;}
             if(inside({319,130,135,30},x,y)){settingsPage=2;capturingKey=false;note.clear();return false;}
+            if(inside(trayEditorTab(),x,y)){openTrayEditor(game);return false;}
+            if(settingsPage==3)return clickTrayEditor(game,x,y,width);
             if(settingsPage==2)return clickPlugins(game,x,y,width);
             if(settingsPage==1){
                 const float w=(width-80.f)/4;
@@ -558,6 +726,7 @@ public:
         return false;
     }
     bool key(Game& game,unsigned key,int height){
+        if(key==keycode::escape)return exitTrayMode(game);
         if(game.kitchenTab==4 && (key==keycode::left || key==keycode::right)){flipStall(game,key==keycode::right?1:-1);return true;}
         if(key==keycode::left || key==keycode::right){setTab(game,(game.kitchenTab+(key==keycode::right?1:5))%6);return true;}
         auto items=entries(game);if(items.empty())return false;

@@ -43,6 +43,7 @@ struct Controls {
         held.clear();
         captured.reset();
         kitchen.capturingKey = false;
+        kitchen.cancelPointer();
     }
     void changed() {
         if (!session.game.controls.usesKeyboard() || kitchen.capturingKey) held.clear();
@@ -74,7 +75,7 @@ struct Controls {
         return true;
     }
     bool acceptsToss(Focus focus) const {
-        return !kitchen.capturingKey && !captured &&
+        return !kitchen.capturingKey && !captured && !kitchen.trayMode(session.game) &&
             (focus == Focus::play || (focus == Focus::kitchen && session.game.kitchenTab == 5));
     }
     bool isTossKey(TossKey key) const {
@@ -86,7 +87,7 @@ struct Controls {
     // A host with separate raw and window event streams can dispatch the two
     // halves independently. Hosts with a single stream use press().
     bool playKey(TossKey key, std::uintptr_t device, Focus focus, double now) {
-        if (kitchen.capturingKey || captured || (focus != Focus::play && focus != Focus::kitchen)) return false;
+        if (kitchen.capturingKey || captured || kitchen.trayMode(session.game) || (focus != Focus::play && focus != Focus::kitchen)) return false;
         if (isTossKey(key) && acceptsToss(focus)) {
             if (!session.game.paused && held.insert(identity(key, device)).second) session.pressToss(now);
             return true;
@@ -99,7 +100,8 @@ struct Controls {
         if (capture(key) || captured || (isTossKey(key) && acceptsToss(Focus::kitchen))) return true;
         const unsigned code = key.vk;
         if (code != keycode::left && code != keycode::up && code != keycode::right &&
-            code != keycode::down && code != keycode::space && code != keycode::enter) return false;
+            code != keycode::down && code != keycode::space && code != keycode::enter && code != keycode::escape) return false;
+        if(code==keycode::escape)return kitchen.exitTrayMode(session.game);
         kitchen.key(session.game, code, height);
         changed();
         return true;
@@ -110,7 +112,7 @@ struct Controls {
         return focus == Focus::kitchen && navigate(key, height);
     }
     void mouseButton(unsigned bit, Focus focus, double now) {
-        if (focus == Focus::play && !kitchen.capturingKey && (session.game.controls.mouseAdd & bit))
+        if (focus == Focus::play && !kitchen.capturingKey && !kitchen.trayMode(session.game) && (session.game.controls.mouseAdd & bit))
             session.season(now);
     }
     bool click(float x, float y, int width, int height) {
@@ -125,6 +127,10 @@ struct Controls {
         kitchen.constrain(session.game, height);
         changed();
         return updated;
+    }
+    bool pointerUp(float x,float y,int width,int height,double now) {
+        if(!kitchen.pointerUp(session.game,x,y,width,height,now))return click(x,y,width,height);
+        changed();return true;
     }
     bool flipAlbumPage(int amount) {
         if (!amount || session.game.kitchenTab != 4) return false;

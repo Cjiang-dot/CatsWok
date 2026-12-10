@@ -168,10 +168,11 @@ struct App {
         }
         if(sampled || inCanvas)
             frame.gazeFromEyes=viewport().gaze(localX,localY);
-        if(!menuOpen && !modalOpen && !overShop && !dragging && !focused(toolsWindow) && !controls.kitchen.capturingKey) frame.pointerDelta=delta;
+        if(!menuOpen && !modalOpen && !overShop && !dragging && !focused(toolsWindow) && !controls.kitchen.capturingKey && !controls.kitchen.trayMode(game)) frame.pointerDelta=delta;
         frame.tossKeyHeld=controls.holdingToss(keyFocus());
         delta={};
         const double t=seconds();
+        if(shopVisible() && controls.kitchen.tickTrayHold(game,t))refresh();
         if(session.step(t,frame) && shopVisible()) refresh();
         auto next=windowLayout.update(session.game,session.motion);
         if((scene.offsetX!=next.offsetX || scene.offsetY!=next.offsetY) && game.x!=INT_MIN){
@@ -218,7 +219,9 @@ struct App {
             return false;
         }
         if(!pressed.insert(id).second) return true;
-        if(inShop && code==keycode::escape && !controls.kitchen.capturingKey) {gtk_widget_hide(shop);controls.cancelInput();return true;}
+        if(inShop && code==keycode::escape && !controls.kitchen.capturingKey) {
+            if(controls.kitchen.exitTrayMode(session.game))refresh();else {gtk_widget_hide(shop);controls.cancelInput();}return true;
+        }
         const bool used=controls.press(code,inShop?desktop::Focus::kitchen:desktop::Focus::play,seconds(),height());
         if(inShop)refresh();
         return used;
@@ -243,7 +246,7 @@ struct App {
         gtk_widget_set_halign(search,GTK_ALIGN_START);gtk_widget_set_valign(search,GTK_ALIGN_START);
         gtk_overlay_add_overlay(GTK_OVERLAY(overlay),search);
         gtk_widget_show_all(overlay);
-        gtk_widget_add_events(page,GDK_BUTTON_PRESS_MASK|GDK_SCROLL_MASK|GDK_SMOOTH_SCROLL_MASK);
+        gtk_widget_add_events(page,GDK_BUTTON_PRESS_MASK|GDK_BUTTON_RELEASE_MASK|GDK_POINTER_MOTION_MASK|GDK_SCROLL_MASK|GDK_SMOOTH_SCROLL_MASK);
         g_signal_connect(page,"draw",reinterpret_cast<GCallback>(+[](GtkWidget*,cairo_t* cr,App* a)->gboolean{
             cairodraw::Graphics g(cr);a->controls.kitchen.paint(g,a->session.game,a->width(),a->height());return TRUE;
         }),this);
@@ -252,7 +255,16 @@ struct App {
             if(e->button!=1)return FALSE;
             if(e->type==GDK_2BUTTON_PRESS && backkitchen::onToolsTitle(e->x,e->y)){a->openTools();return TRUE;}
             if(e->type!=GDK_BUTTON_PRESS)return FALSE;
-            gtk_widget_grab_focus(a->page);a->controls.click(e->x,e->y,a->width(),a->height());a->refresh();return TRUE;
+            gtk_widget_grab_focus(a->page);
+            a->controls.kitchen.pointerDown(a->session.game,e->x,e->y,a->width(),a->height(),seconds());a->refresh();return TRUE;
+        }),this);
+        g_signal_connect(page,"motion-notify-event",reinterpret_cast<GCallback>(+[](GtkWidget*,GdkEventMotion* e,App* a)->gboolean{
+            if(a->controls.kitchen.pointerMove(a->session.game,e->x,e->y,a->width(),a->height()))a->refresh();return TRUE;
+        }),this);
+        g_signal_connect(page,"button-release-event",reinterpret_cast<GCallback>(+[](GtkWidget*,GdkEventButton* e,App* a)->gboolean{
+            if(e->button!=1)return FALSE;
+            if(backkitchen::onToolsTitle(e->x,e->y) && a->focused(a->toolsWindow))return TRUE;
+            a->controls.pointerUp(e->x,e->y,a->width(),a->height(),seconds());a->refresh();return TRUE;
         }),this);
         g_signal_connect(page,"scroll-event",reinterpret_cast<GCallback>(+[](GtkWidget*,GdkEventScroll* e,App* a)->gboolean{
             int amount=e->direction==GDK_SCROLL_SMOOTH?int(std::lround(e->delta_y*40)):(e->direction==GDK_SCROLL_DOWN?54:-54);
@@ -269,6 +281,7 @@ struct App {
         g_signal_connect(shop,"hide",reinterpret_cast<GCallback>(+[](GtkWidget*,App* a){
             if(a->toolsWindow)gtk_widget_hide(a->toolsWindow);
             a->controls.cancelInput();
+            a->controls.kitchen.exitTrayMode(a->session.game);
         }),this);
         attachKeys(shop);
     }
@@ -469,6 +482,7 @@ struct App {
         if(menu)gtk_widget_destroy(menu);
         menu=gtk_menu_new();
         addItem(msg::kitchenTitle.utf8(),+[](GtkMenuItem*,App* a){a->openShop();});
+        addItem(msg::trayLayoutTitle.utf8(),+[](GtkMenuItem*,App* a){a->controls.kitchen.openTrayEditor(a->session.game);a->openShop();});
         addItem(session.game.paused?msg::resumeCooking.utf8():msg::pauseCooking.utf8(),+[](GtkMenuItem*,App* a){
             a->controls.togglePause(seconds());a->havePointer=false;
         });
@@ -547,7 +561,7 @@ struct App {
             if(e->button==3){a->popup(e);return TRUE;}
             gtk_widget_grab_focus(a->canvas);
             const int id=a->viewport().ingredientAt(a->session.game,e->x,e->y);
-            if(e->button==1 && id>=0){a->session.preferIngredient(id);a->refresh();}
+            if(e->button==1 && id>=0){if(!a->controls.kitchen.trayMode(a->session.game))a->session.preferIngredient(id);a->refresh();}
             else if(e->button==1 && (e->state&GDK_SHIFT_MASK)){
                 a->dragging=true;gtk_window_begin_move_drag(GTK_WINDOW(a->pet),e->button,e->x_root,e->y_root,e->time);
             } else a->controls.mouseButton(mouseBit(e->button),desktop::Focus::play,seconds());

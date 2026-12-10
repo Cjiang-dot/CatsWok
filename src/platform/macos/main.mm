@@ -130,6 +130,7 @@ static unsigned binding(CGKeyCode key) {
 - (void)connectTap;
 - (void)refreshShop;
 - (void)openShop:(id)sender;
+- (void)openTrayLayout:(id)sender;
 - (void)openTools:(id)sender;
 - (void)performTool:(kitchen::ToolAction)action;
 - (void)setObsMode:(kitchen::ObsMode)mode;
@@ -164,7 +165,7 @@ static unsigned binding(CGKeyCode key) {
     auto& game=h->session->game;
     const auto point=[self convertPoint:event.locationInWindow fromView:nil];
     const int tray=[self viewport].ingredientAt(game,point.x,point.y);
-    if (tray>=0) { h->session->preferIngredient(tray); [h refreshShop]; return; }
+    if (tray>=0) { if(!h->controls->kitchen.trayMode(game))h->session->preferIngredient(tray); [h refreshShop]; return; }
     [self.window makeKeyWindow];
     [self.window makeFirstResponder:self];
     h->dragging=true;
@@ -209,7 +210,19 @@ static unsigned binding(CGKeyCode key) {
     [self.window makeFirstResponder:self];
     const auto p=[self convertPoint:event.locationInWindow fromView:nil];
     if(event.clickCount==2 && backkitchen::onToolsTitle(p.x,p.y)){[self.host openTools:nil];return;}
-    self.host->controls->click(p.x,p.y,int(self.bounds.size.width),int(self.bounds.size.height));
+    auto* host=self.host;
+    host->controls->kitchen.pointerDown(host->session->game,p.x,p.y,int(self.bounds.size.width),int(self.bounds.size.height),now());
+    self.needsDisplay=YES;
+}
+- (void)mouseDragged:(NSEvent*)event {
+    const auto p=[self convertPoint:event.locationInWindow fromView:nil];
+    auto* host=self.host;
+    if(host->controls->kitchen.pointerMove(host->session->game,p.x,p.y,int(self.bounds.size.width),int(self.bounds.size.height)))self.needsDisplay=YES;
+}
+- (void)mouseUp:(NSEvent*)event {
+    const auto p=[self convertPoint:event.locationInWindow fromView:nil];
+    if(event.clickCount==2 && backkitchen::onToolsTitle(p.x,p.y))return;
+    self.host->controls->pointerUp(p.x,p.y,int(self.bounds.size.width),int(self.bounds.size.height),now());
     [self.host refreshShop];
 }
 - (void)scrollWheel:(NSEvent*)event {
@@ -293,7 +306,9 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
         if(inShop && h->page.search.currentEditor) return event;
         if(event.window!=h->panel && !inShop) return event;
         if(event.type==NSEventTypeKeyDown && event.isARepeat) return nil;
-        if(inShop && key==keycode::escape && !h->controls->kitchen.capturingKey){[h->shop close];return nil;}
+        if(inShop && key==keycode::escape && !h->controls->kitchen.capturingKey){
+            if(h->controls->kitchen.exitTrayMode(h->session->game))[h refreshShop];else [h->shop close];return nil;
+        }
         if(h->controls->press(key,inShop?desktop::Focus::kitchen:desktop::Focus::play,now(),int(h->page.bounds.size.height))){
             if(inShop)[h refreshShop]; return nil;
         }
@@ -313,13 +328,14 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
 - (void)tick:(NSTimer*)sender {
     auto& game=session->game;
     const double t=now();
+    if(shop.visible && controls->kitchen.tickTrayHold(game,t))[self refreshShop];
     const NSPoint p=NSEvent.mouseLocation, local=[pet convertPoint:[panel convertPointFromScreen:p] fromView:nil];
     const float scale=game.scale/100.f;
     kitchen::FrameInput input;
     input.gazeFromEyes=[pet viewport].gaze(local.x,local.y);
     const bool overShop=(shop.visible && NSPointInRect(p,shop.frame)) ||
         (toolsPanel.visible && NSPointInRect(p,toolsPanel.frame));
-    if(sampled && !trackingMenu && !dragging && !overShop && !toolsPanel.isKeyWindow && !controls->kitchen.capturingKey && !NSApp.modalWindow) input.pointerDelta={float(p.x-previous.x),float(previous.y-p.y)};
+    if(sampled && !trackingMenu && !dragging && !overShop && !toolsPanel.isKeyWindow && !controls->kitchen.capturingKey && !controls->kitchen.trayMode(game) && !NSApp.modalWindow) input.pointerDelta={float(p.x-previous.x),float(previous.y-p.y)};
     auto focus=desktop::Focus::play;
     if(trackingMenu || NSApp.modalWindow || toolsPanel.isKeyWindow || dragging)focus=desktop::Focus::menu;
     else if(shop.isKeyWindow)focus=page.search.currentEditor?desktop::Focus::textField:desktop::Focus::kitchen;
@@ -354,6 +370,9 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
     controls->openPanel(now()); [NSApp activateIgnoringOtherApps:YES]; [shop makeKeyAndOrderFront:nil];
     [shop makeFirstResponder:page]; [self refreshShop];
 }
+- (void)openTrayLayout:(id)sender {
+    controls->kitchen.openTrayEditor(session->game);[self openShop:sender];
+}
 - (void)openTools:(id)sender {
     controls->openPanel(now());
     if(!toolsPanel) {
@@ -379,6 +398,7 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
     [toolsPanel makeKeyAndOrderFront:nil];[self refreshShop];
 }
 - (void)windowWillClose:(NSNotification*)note {
+    if(note.object==shop)controls->kitchen.exitTrayMode(session->game);
     if(note.object==shop && toolsPanel.visible)[toolsPanel close];
     if(note.object==toolsPanel && toolsPanel.parentWindow)[shop removeChildWindow:toolsPanel];
     if(note.object==shop || note.object==toolsPanel)controls->cancelInput();
@@ -395,6 +415,7 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
     [menu removeAllItems];
     auto item=[&](NSString* title,SEL action){NSMenuItem* it=[menu addItemWithTitle:title action:action keyEquivalent:@""];it.target=self;return it;};
     item(localized(msg::kitchenTitle),@selector(openShop:));
+    item(localized(msg::trayLayoutTitle),@selector(openTrayLayout:));
     item(session->game.paused?localized(msg::resumeCooking):localized(msg::pauseCooking),@selector(pause:));
     item(localized(msg::letClicksPassThrough),@selector(pass:)).state=passThrough?NSControlStateValueOn:NSControlStateValueOff;
     NSMenu* sizes=[[NSMenu alloc] initWithTitle:localized(msg::scale)];

@@ -78,13 +78,61 @@ int main(){
         require(cat!=cats.end() && ui.activate(shop,*cat) && shop.inventory.wearing(orange),"Equip orange cat");
         ui.activate(shop,cats.front());require(!shop.inventory.wearing(orange) && shop.inventory.owned[orange],"Restore default cat");
         fixture::showAll(shop);
+        {
+            ui.setTab(shop,1);
+            const auto seasoning=ui.entries(shop).front();
+            const auto first=ui.card(shop,0,820);
+            require(ui.pointerDown(shop,first.X+18,first.Y+20,820,650,1.0),"Owned tray cannot start a hold");
+            require(!ui.tickTrayHold(shop,1.40) && !ui.trayBatch,"A short press starts batch mode");
+            require(ui.tickTrayHold(shop,1.51) && ui.trayBatch,"A held tray cannot start batch mode");
+            require(ui.pointerUp(shop,first.X+18,first.Y+20,820,650,1.53) && shop.displayed(seasoning.id),"Release switches the held tray instead of selecting it");
+            ui.setTab(shop,2);
+            const auto food=ui.entries(shop).front();
+            const auto second=ui.card(shop,0,820);
+            ui.click(shop,second.X+20,second.Y+20,820,650);
+            require(ui.traySelection.size()==2,"Selection does not span seasoning and ingredient tabs");
+            const auto money=shop.coins;
+            const auto hide=backkitchen::UI::trayBatchButton(1,820,650);
+            require(ui.click(shop,hide.X+10,hide.Y+10,820,650) && !ui.trayBatch && !shop.displayed(seasoning.id) &&
+                    !shop.displayed(food.id) && shop.coins==money,"Batch hide does not atomically update both shelves");
+            require(ui.pointerDown(shop,second.X+18,second.Y+20,820,650,2.0) && ui.tickTrayHold(shop,2.6),
+                    "A put-away tray cannot begin a batch selection");
+            ui.pointerUp(shop,second.X+18,second.Y+20,820,650,2.7);
+            ui.setTab(shop,1);
+            ui.click(shop,first.X+19,first.Y+20,820,650);
+            const auto show=backkitchen::UI::trayBatchButton(0,820,650);
+            require(ui.click(shop,show.X+10,show.Y+10,820,650) && shop.displayed(food.id) && shop.displayed(seasoning.id) &&
+                    shop.coins==money,"Batch show failed to restore both trays for free");
+            ui.openTrayEditor(shop);
+            const art::TrayLayout original(shop);
+            const int id=original.order.back();
+            const auto board=backkitchen::UI::trayBoard(original,820);
+            const auto center=original.trays[id].center;
+            const float x=board.x+center.x*board.scale,y=board.y+center.y*board.scale;
+            require(ui.pointerDown(shop,x,y,820,650,2.0) && ui.selectedTray==id,"Editor misses the frontmost tray");
+            bool moved=false;
+            for(int dx:{-4,4,-2,2}){
+                auto target=original.positions[id];target.gx+=dx;target.gy-=dx;
+                const float end=x+dx*2*art::trayStepX*board.scale;
+                if(!backkitchen::inside(board.rect,end,y)||!original.canMove(id,target))continue;
+                require(ui.pointerMove(shop,end,y,820,650) && ui.dragValid,"Valid drag is rejected");
+                require(ui.pointerUp(shop,end,y,820,650,2.2) && art::TrayLayout(shop).positions[id]==target,"Drag does not retain its final position");
+                moved=true;break;
+            }
+            require(moved,"Could not find an open drop position");
+            const auto reset=backkitchen::UI::trayTools(3,820);
+            require(ui.click(shop,reset.X+7,reset.Y+7,820,650) && shop.inventory.trayPositions.empty(),"Restore defaults leaves custom tray positions");
+            require(ui.exitTrayMode(shop),"Layout editor cannot exit independently of the shop");
+        }
         const auto scene=art::sceneLayout(shop);
         const art::TrayLayout layout(shop);
         require(scene.width>384 && scene.width<1600,"Expanded trays shrink the scene or exceed the intended desktop footprint");
         for(int id=0;id<ingredientCount();++id){
             const auto& p=layout.trays[id];
-            const float x=scene.offsetX+art::faceX+(p.center.x-art::faceX)*.92f;
-            require(x-28*p.scale*.92f>=0 && x+28*p.scale*.92f<=scene.width,"Displayed tray is clipped by the pet canvas");
+            for(const auto& face:art::trayFaces(layout.positions[id]))for(const auto& corner:face){
+                const float x=scene.offsetX+art::faceX+(corner.x-art::faceX)*.92f;
+                require(x>=0 && x<=scene.width,"Displayed tray is clipped by the pet canvas");
+            }
             require(isSeasoning(id)?p.center.x<190:p.center.x>190,"Seasoning and food trays are on the wrong side");
         }
         for(int tab=0;tab<5;++tab){

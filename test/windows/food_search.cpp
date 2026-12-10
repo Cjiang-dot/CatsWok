@@ -58,6 +58,24 @@ int main(){
             app.controls.kitchen.search(L" sHrImP ");
             const auto english=app.controls.kitchen.entries(app.session.game);
             require(english.size()==1 && english.front().id==fixture::food("shrimp"),"Mixed-case English ingredient search");
+            i18n::selectLanguages({"zh-CN"});
+            app.controls.kitchen.search(L"");
+            app.controls.kitchen.setTab(app.session.game,1);
+            fixture::showAll(app.session.game);
+            app.kitchenChanged(false);
+            const int seasoning=app.controls.kitchen.entries(app.session.game).front().id;
+            const auto heldCard=app.controls.kitchen.card(app.session.game,0,820);
+            const LPARAM spot=MAKELPARAM(int(heldCard.X+20),int(heldCard.Y+23));
+            SendMessageW(shop,WM_LBUTTONDOWN,MK_LBUTTON,spot);
+            require(app.controls.kitchen.heldTray==seasoning,"Native mouse-down ignored the batch gesture");
+            require(app.controls.kitchen.tickTrayHold(app.session.game,seconds()+.6),"Native long press did not enter batch mode");
+            SendMessageW(shop,WM_LBUTTONUP,0,spot);
+            require(app.controls.kitchen.traySelection.size()==1 && app.session.game.displayed(seasoning),"Releasing a long press also toggles the tray");
+            SendMessageW(shop,WM_KEYDOWN,VK_ESCAPE,0);
+            require(app.shop==shop && !app.controls.kitchen.trayBatch,"Escape closes the shop instead of canceling batch mode");
+            SendMessageW(shop,WM_LBUTTONDOWN,MK_LBUTTON,spot);
+            SendMessageW(shop,WM_LBUTTONUP,0,spot);
+            require(!app.session.game.displayed(seasoning),"Native short press does not toggle the tray");
             DestroyWindow(shop);testForeground=nullptr;require(!app.ingredientSearch && !app.searchFont,"Closing kitchen leaks search control/font");
         }
         UnregisterClassW(shopClass,instance);for(const auto& file:std::filesystem::directory_iterator(root))std::filesystem::remove(file.path());std::filesystem::remove(root);
