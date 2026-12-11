@@ -272,7 +272,9 @@ export function layerActions(s) {
         mirror:() => s.edit(() => {
             const column = gridIndex(s.angle)%3;
             if (column !== 0 && column !== 2) return;
-            for (const p of s.project.parts) if (!locked(s.project,p)) mirrorColumn(p,column);
+            // Only the meshes picked in the layer list are mirrored, so one ear can be fixed
+            // without dragging every other layer on that column with it.
+            for (const p of s.layerTargets()) mirrorColumn(p,column);
         }),
         copyPose:() => {
             const source = select(views.map((key,i) => [i,t[key]]),4,() => {});

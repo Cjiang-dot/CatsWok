@@ -125,7 +125,8 @@ function refresh(previews = true) {
     control("play").replaceChildren(icon(s.playing ? "pause" : "play"),s.playing ? t.pause : t.turn);
     control("undo").disabled = !s.past.length;
     control("redo").disabled = !s.future.length;
-    control("mirror").disabled = ![0,2].includes(gridIndex(s.angle)%3);
+    // The mirror works on the picked layers only, so it needs a side view and a selection.
+    control("mirror").disabled = ![0,2].includes(gridIndex(s.angle)%3) || !s.layerTargets().length;
     for (const key of ["delete","up","down","group","duplicate","resetPose","removePoint","ungroup"])
         control(key).disabled = !s.editable;
     control("duplicate").disabled ||= s.part.role === GROUP;
