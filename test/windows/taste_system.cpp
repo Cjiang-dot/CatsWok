@@ -284,6 +284,27 @@ int main(){
                 std::string_view(art::platedSkin(dumpling,false))=="core:prop/pan-fried-dumplings" &&
                 std::string_view(art::platedSkin(dumpling,false,10))=="core:prop/egg-dumpling-pan-fried",
                 "A wrapper dish picks the wrong art family");
+        {
+            const art::WrapperPlane flat(0.f,.55f), banked(0.f,.55f,.5f);
+            const auto front=flat(0.f,10.f), side=banked(10.f,0.f);
+            require(front.X==0.f && std::abs(front.Y-5.5f)<.001f &&
+                    std::abs(std::hypot(side.X,side.Y)-10.f)<.001f && side.Y>4.f,
+                    "A wrapper does not follow the depth and bank of its supporting plane");
+            Game frying(root/L"wrapper-fry.txt",false);
+            frying.coins=1000;
+            fixture::grant(frying,"core:staple/dumpling-wrapper");
+            frying.potStaples=Staples(dumpling);
+            auto fry=art::wrapperFryProgress(frying);
+            require(fry==0.f,"A fresh wrapper starts out browned");
+            frying.tosses=1;
+            fry=art::wrapperFryProgress(frying);
+            require(fry>0.f && fry<1.f,"An early toss skips gradual browning");
+            frying.tosses=Game::minimumTosses;
+            require(art::wrapperFryProgress(frying)==1.f && frying.buySaucepan(),
+                    "A finished fried wrapper did not brown or could not start a soup fixture");
+            frying.preferredSlot=taste::dishAt(1,6);
+            require(art::wrapperFryProgress(frying)==0.f,"A wrapper destined for soup browns in the wok");
+        }
         require(art::wrapperSoupSurfaceCount(0)==0 && art::wrapperSoupSurfaceCount(1)==1 &&
                 art::wrapperSoupSurfaceCount(4)==3 && art::wrapperSoupSurfaceCount(108)==87 &&
                 art::wrapperSoupSurfaceCount(216)==173,"Wrapper soup does not build a surface pile from the added toppings");

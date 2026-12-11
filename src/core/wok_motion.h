@@ -177,6 +177,9 @@ struct Motion {
 
     Vec tilt() const {return pan*.022f;}
     float rimHeight() const {return 40.f-pan.y*.65f;}
+    static float tossLaunchSpeed(const Grain& grain){
+        return 820.f+120.f*grain.variation-std::min(800.f,grain.layer*4.2f);
+    }
     float cameraDepth() const {return rimHeight()/81.f;}
     float cameraUp() const {return std::sqrt(1-cameraDepth()*cameraDepth());}
     FlightView currentView() const {return {pan,-tilt().x*.61086524f,cameraDepth(),cameraUp()};}
@@ -724,7 +727,7 @@ private:
                 g.flightView=currentView();
                 g.phase=GrainPhase::airborne;
                 g.velocity=g.releaseDrift;
-                g.vz=820+120*g.variation-std::min(800.f,g.layer*4.2f);
+                g.vz=tossLaunchSpeed(g);
             }
             return;
         }
