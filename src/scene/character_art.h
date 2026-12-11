@@ -54,10 +54,15 @@ struct HeadSurface : kitchen::HeadProjection<PointF> {
     }
 };
 template<class Map>
-inline void skinPaint(Graphics& g,const svg_asset::Asset* art,Map map,bool alternate=false,float opacity=1){
+inline void skinPaint(Graphics& g,const svg_asset::Asset* art,Map map,bool alternate=false,float opacity=1,
+                      unsigned ink=svg_asset::none){
     if(!art)return;
     for(std::size_t i=0;i<art->count;++i){
         auto layer=art->layers[i];layer.fill=layer.fillFor(alternate);layer.stroke=layer.strokeFor(alternate);
+        if(ink!=svg_asset::none){
+            if(layer.fill!=svg_asset::none)layer.fill=ink;
+            if(layer.stroke!=svg_asset::none)layer.stroke=ink;
+        }
         layer.fillOpacity*=opacity;layer.strokeOpacity*=opacity;
         if(layer.ellipse[2]>0){
             const auto& e=layer.ellipse;std::array<PointF,64> pts{};
@@ -68,13 +73,13 @@ inline void skinPaint(Graphics& g,const svg_asset::Asset* art,Map map,bool alter
         }
     }
 }
-inline void eye(Graphics& g,const HeadSurface& head,int side,bool paused){
+inline void eye(Graphics& g,const HeadSurface& head,int side,bool paused,unsigned ink){
     using namespace character;
     const auto& skin=head.skin;const auto& p=head.pose;const bool left=side<0;
     const auto center=skin.points[left?eyeL:eyeR];const auto at=[&](float x,float y){return head.artSurface(x,y);};
     const float lid=paused?1.f:p.closure,hunt=std::clamp(p.hunt.value,0.f,1.f);
-    if(head.heavy && !paused){skinPaint(g,skin.paints[left?effortL:effortR],at);return;}
-    if(lid>.94f){skinPaint(g,skin.paints[left?closedL:closedR],at);return;}
+    if(head.heavy && !paused){skinPaint(g,skin.paints[left?effortL:effortR],at,false,1.f,ink);return;}
+    if(lid>.94f){skinPaint(g,skin.paints[left?closedL:closedR],at,false,1.f,ink);return;}
     static const auto circle=[]{
         std::array<PointF,64> result{};
         for(std::size_t i=0;i<result.size();++i){const float a=float(i)*6.2831853f/result.size();result[i]={std::cos(a),std::sin(a)};}
@@ -105,7 +110,7 @@ inline void seatedBody(GraphicsPath& path,const kitchen::CatPose& p,const charac
     svg_asset::appendPath(path,skin.paints[character::body]->layers[0],[&](float x,float y){return tailPoint(skin,p,x,y,false);});
 }
 inline void cat(Graphics& g,bool orange,bool paused,const HeadSurface& head,GraphicsPath& facePath,
-                const GraphicsPath* headClip){
+                const GraphicsPath* headClip,unsigned expressionInk){
     const auto& skin=head.skin;const auto& bodyLayer=skin.paints[character::body]->layers[0];
     const auto& headLayer=skin.paints[character::head]->layers[0];
     GraphicsPath bodyPath;seatedBody(bodyPath,head.pose,skin);
@@ -132,8 +137,10 @@ inline void cat(Graphics& g,bool orange,bool paused,const HeadSurface& head,Grap
         return head.earRim(head.restX(attachment.x+x),head.restY(attachment.y+y),leftEar);
     },orange,(145.f/255)*std::abs(head.sy));
     for(int side:{-1,1}){
-        eye(g,head,side,paused);
-        skinPaint(g,skin.paints[side<0?character::whiskersL:character::whiskersR],[&](float x,float y){return head.artSurface(x,y);},orange);
+        eye(g,head,side,paused,expressionInk);
+        const auto ink=head.heavy&&!paused?expressionInk:svg_asset::none;
+        skinPaint(g,skin.paints[side<0?character::whiskersL:character::whiskersR],
+                  [&](float x,float y){return head.artSurface(x,y);},orange,1.f,ink);
     }
 }
 
@@ -403,14 +410,15 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
     const auto* headClip = coversEars ? &hoodShape : nullptr;
     if (body.mesh) {
         const float effort=h.heavy && !paused?(h.straining?4.8f:4.f):0.f;
-        if(effort>0)pose.eyeClose=pose.eyeGrow=pose.eyeAimX=pose.eyeAimY=0;
+        const CatExpression expression{body.expressionInk,effort,effort==0.f&&pose.eyeClose>.94,&body.whiskerParts};
+        if(effort>0||expression.closed)pose.eyeClose=pose.eyeGrow=pose.eyeAimX=pose.eyeAimY=0;
         auto worn = std::make_unique<MeshDrawing>(*body.mesh, angle, bodyMotion, !body.meshArms, pose,
-                                                  std::vector<int>{},catmesh::V{},effort);
+                                                  std::vector<int>{},catmesh::V{},expression);
         worn->draw(g, catmesh::Pass::front, 0, INT_MAX, headClip);
         if (bodyOut)
             *bodyOut = std::move(worn);
     } else
-        cat(g, body.alternate, paused, h, face, headClip);
+        cat(g,body.alternate,paused,h,face,headClip,body.expressionInk);
     // A mesh hood's near layer can wait: the scene paints the forelegs whole and then lays
     // this layer over them, so the hem keeps a clean edge instead of clipping the arms into
     // stair steps. Everything else keeps the usual order.

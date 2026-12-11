@@ -17,6 +17,8 @@
       "asset": "assets/character/alien-cat/character.catmesh",
       "mode": "catmesh",
       "armMode": "builtin-ik",
+      "expressionInk": "#008449",
+      "whiskerParts": ["shape_8", "shape_9", "shape_10", "shape_12", "shape_13", "shape_14"],
       "armPalette": {
         "fill": "#AEF432",
         "stroke": "#70BC28",

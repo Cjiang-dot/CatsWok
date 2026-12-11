@@ -412,6 +412,17 @@ struct Assets {
                 e.rig = get(rigs, path);
             }
             e.alternate = j.boolean("alternate");
+            if (j.has("expressionInk"))
+                e.expressionInk = rgbValue(j.at("expressionInk"));
+            if (j.has("whiskerParts")) {
+                require(bool(e.mesh), "whiskerParts needs a catmesh character");
+                for (const auto &part : j.at("whiskerParts").list()) {
+                    const auto name = part.str();
+                    const auto found = std::find(e.mesh->names.begin(), e.mesh->names.end(), name);
+                    require(found != e.mesh->names.end(), "unknown whiskerParts " + name);
+                    e.whiskerParts.push_back(int(found - e.mesh->names.begin()));
+                }
+            }
             e.meshArms =
                 choice<bool>(j.text("armMode", "builtin-ik"), {{"builtin-ik", false}, {"mesh-arms", true}});
             if (j.has("armPalette")) {

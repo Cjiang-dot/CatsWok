@@ -17,6 +17,7 @@
       "asset": "assets/character/blue-cream-cat/character.catmesh",
       "mode": "catmesh",
       "armMode": "builtin-ik",
+      "expressionInk": "#2A2320",
       "armPalette": {
         "fill": "#FFEAB7",
         "stroke": "#201E29",

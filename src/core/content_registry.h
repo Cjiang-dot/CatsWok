@@ -48,6 +48,8 @@ struct Entry {
     std::wstring name, description;
     int price = 0, tier = 0, giftRegion = -1;
     bool free = true, alternate = false, meshArms = false;
+    unsigned expressionInk = 0x2A2320;
+    std::vector<int> whiskerParts;
     std::shared_ptr<const character::Skin> rig;
     std::shared_ptr<const catmesh::Model> mesh;
     std::shared_ptr<const NoodleProfile> noodles;

@@ -17,6 +17,8 @@
       "asset": "assets/character/orange-white-cat/character.catmesh",
       "mode": "catmesh",
       "armMode": "builtin-ik",
+      "expressionInk": "#2A2320",
+      "whiskerParts": ["shape_21", "shape_22", "shape_23", "shape_27", "shape_28", "shape_29"],
       "armPalette": {
         "fill": "#F3E7D6",
         "stroke": "#050405",

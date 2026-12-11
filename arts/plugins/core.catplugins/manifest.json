@@ -1008,6 +1008,7 @@
       "id": "black-cat",
       "name": "character.black-cat",
       "mode": "svg-rig",
+      "expressionInk": "#FFE1A5",
       "asset": "assets/character/black-cat/character.svg",
       "description": "character.black-cat.description"
     },
@@ -1017,6 +1018,8 @@
       "asset": "assets/character/black-cat/character.catmesh",
       "mode": "catmesh",
       "armMode": "builtin-ik",
+      "expressionInk": "#FFE1A5",
+      "whiskerParts": ["shape_9", "shape_10", "shape_11", "shape_15", "shape_16", "shape_17"],
       "armPalette": {
         "fill": "#1C181E",
         "stroke": "#050405",

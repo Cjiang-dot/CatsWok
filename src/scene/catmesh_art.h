@@ -74,13 +74,17 @@ inline Color tinted(uint32_t source, uint32_t base, uint32_t tint, double alpha)
     return Color(BYTE(std::round((source >> 24) * alpha)), channel(16), channel(8), channel(0));
 }
 inline void paintMesh(Graphics &g, GraphicsPath &path, const catmesh::Part &p, const catmesh::Cell &cell,
-                      RectF box) {
+                      RectF box,unsigned monochrome=svg_asset::none) {
     auto sample = p.captured ? cell.sample(p.paints, catmesh::blend) : catmesh::Paint{};
     auto base = p.captured ? p.paints[4].stops.front().color : 0xff000000u;
     auto first = p.captured ? sample.stops.front().color : base;
+    auto ink=[&](uint32_t source,uint32_t declared){
+        return monochrome==svg_asset::none?tinted(source,base,declared,p.alpha)
+            :rgb(monochrome,BYTE(std::round((source>>24)*p.alpha)));
+    };
     if (p.fill) {
         if (!sample.kind || sample.stops.size() < 2) {
-            SolidBrush b(tinted(first, base, p.ink, p.alpha));
+            SolidBrush b(ink(first,p.ink));
             g.FillPath(&b, &path);
         } else {
             ScopedGraphicsState state(g);
@@ -88,7 +92,7 @@ inline void paintMesh(Graphics &g, GraphicsPath &path, const catmesh::Part &p, c
             RadialGradientBrush brush;
             for (auto &s : sample.stops) {
                 brush.stops.push_back(float(s.at));
-                brush.colors.push_back(tinted(s.color, base, p.ink, p.alpha));
+                brush.colors.push_back(ink(s.color,p.ink));
             }
             bool radial = sample.kind == 2;
             if (radial) {
@@ -115,28 +119,48 @@ inline void paintMesh(Graphics &g, GraphicsPath &path, const catmesh::Part &p, c
     if (p.captured && p.paints[4].width > 0)
         width *= sample.width / p.paints[4].width;
     if (p.stroke && width > 0) {
-        Pen pen(tinted(first, base, p.outline, p.alpha), float(width));
+        Pen pen(ink(first,p.outline),float(width));
         pen.SetStartCap(LineCapRound);
         pen.SetEndCap(LineCapRound);
         pen.SetLineJoin(LineJoinRound);
         g.DrawPath(&pen, &path);
     }
 }
+struct CatExpression {
+    unsigned ink=0x2A2320;
+    float effortWidth=0.f;
+    bool closed=false;
+    const std::vector<int>* whiskers=nullptr;
+};
+
 class MeshDrawing {
     const catmesh::Model &model;
     catmesh::Frame frame;
     MeshPaths paths;
     std::vector<RectF> boxes;
-    float effortWidth, faceCenter;
-    void paintEffortEye(Graphics& g,int i) const {
+    CatExpression expression;
+    float faceCenter;
+    void paintExpressionEye(Graphics& g,int i) const {
         const auto& box=boxes[i];
         const float x=box.X+box.Width*.5f,y=box.Y+box.Height*.5f;
-        const float dx=std::clamp(box.Width*.38f,5.f,14.f)*(x<faceCenter?1.f:-1.f);
-        const float dy=std::clamp(box.Height*.27f,4.f,9.f);
-        for(float rise:{-dy,dy}){
-            line(g,0x49342D,effortWidth+1.8f,x-dx,y+rise,x+dx,y);
-            line(g,0xFFE1A5,effortWidth,x-dx,y+rise,x+dx,y);
+        const float width=std::min(expression.closed?2.2f:expression.effortWidth,
+                                   .35f*std::min(box.Width,box.Height));
+        if(width<=0.f)return;
+        Pen pen(rgb(expression.ink),width);
+        pen.SetStartCap(LineCapRound);
+        pen.SetEndCap(LineCapRound);
+        pen.SetLineJoin(LineJoinRound);
+        GraphicsPath mark;
+        const float dx=std::min(box.Width*.36f,expression.closed?17.f:14.f);
+        const float dy=std::min(box.Height*.25f,expression.closed?5.f:9.f);
+        if(expression.closed){
+            mark.AddBezier(x-dx,y,x-dx*.47f,y+dy,x+dx*.47f,y+dy,x+dx,y);
+        }else{
+            const float inward=x<faceCenter?dx:-dx;
+            const PointF points[]={{x-inward,y-dy},{x+inward,y},{x-inward,y+dy}};
+            mark.AddLines(points,3);
         }
+        g.DrawPath(&pen,&mark);
     }
     static bool extendsFromTorso(const catmesh::Part &part) {
         // Classify rest geometry so a turn or tail swing cannot move a part into the mask.
@@ -150,10 +174,10 @@ class MeshDrawing {
             }
         return reachesTorso;
     }
-    void paint(Graphics &g, int i) const {
+    void paint(Graphics &g, int i,unsigned monochrome=svg_asset::none) const {
         auto &p = model.parts[i];
         int c = frame.shapes[i].clip;
-        auto draw = [&] { paintMesh(g, *paths[i], p, frame.cell, boxes[i]); };
+        auto draw = [&] { paintMesh(g,*paths[i],p,frame.cell,boxes[i],monochrome); };
         if (c < 0 || model.clips[c].simple) {
             if (simpleClip(g, model, paths, c))
                 draw();
@@ -167,9 +191,9 @@ class MeshDrawing {
     // a clip could take back. Everything else keeps the position the mesh stores.
     MeshDrawing(const catmesh::Model &m, catmesh::V angle, const catmesh::Motion &motion = {},
                 bool hideArms = false, const catmesh::Pose &pose = {},
-                const std::vector<int> &gaze = {}, catmesh::V gazeShift = {}, float effort = 0)
+                const std::vector<int> &gaze = {}, catmesh::V gazeShift = {}, CatExpression expression = {})
         : model(m), frame(catmesh::evaluate(m, angle, motion, hideArms)), paths(m.parts.size()),
-          boxes(m.parts.size()),effortWidth(effort),faceCenter(float(pose.pivot.x+pose.dx)) {
+          boxes(m.parts.size()),expression(expression),faceCenter(float(pose.pivot.x+pose.dx)) {
         catmesh::applyPose(frame, pose);
         auto gazes = [&](int part) {
             for (int p : gaze)
@@ -234,10 +258,14 @@ class MeshDrawing {
             ScopedGraphicsState state(g);
             if (headClip && !p.arm && !extendsFromTorso(p))
                 g.SetClip(headClip, CombineModeIntersect);
-            if(effortWidth>0 && p.effortEye){
-                if(p.effortMark)paintEffortEye(g,i);
-            }else
-                paint(g, i);
+            if((expression.closed||expression.effortWidth>0.f)&&p.effortEye){
+                if(p.effortMark)paintExpressionEye(g,i);
+            }else{
+                const auto* whiskers=expression.whiskers;
+                const bool tint=expression.effortWidth>0.f&&whiskers&&
+                    std::find(whiskers->begin(),whiskers->end(),i)!=whiskers->end();
+                paint(g,i,tint?expression.ink:svg_asset::none);
+            }
         }
     }
     // Paints one shape outside its usual pass. A hood's face opening can cut its outer layer
