@@ -26,6 +26,12 @@ foreach ($name in $candidates) {
     }
 }
 if (!$driver) { throw 'Install a Windows x64 LLVM-MinGW or MinGW-w64 C++17 compiler on PATH, or supply -Compiler.' }
+$resourceCompiler = @(
+    (Join-Path (Split-Path $driver) 'x86_64-w64-mingw32-windres'),
+    (Join-Path (Split-Path $driver) 'windres'),
+    'x86_64-w64-mingw32-windres', 'windres'
+) | ForEach-Object { Get-Command $_ -CommandType Application -ErrorAction SilentlyContinue } | Select-Object -First 1
+if (!$resourceCompiler) { throw 'Install the Windows resource compiler (windres) for the selected toolchain.' }
 $testRunner = $null
 if ($Test -and [Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
     $wine = Get-Command wine64, wine -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -78,12 +84,15 @@ try {
     $fontObject = Join-Path $work 'embedded_fonts.o'
     Compile ($flags + @('-c', (Join-Path $generated 'catswok_fonts.cpp'), '-o', $fontObject))
     $objects = @($objects) + $fontObject
+    $iconObject = Join-Path $work 'app_icon.o'
+    & $resourceCompiler.Source -O coff -I (Join-Path $root 'arts') (Join-Path $root 'src/platform/windows/app_icon.rc') $iconObject
+    if ($LASTEXITCODE -ne 0) { throw 'Could not embed the application icon.' }
     if ($Share) { $Edition = 'Share' }
     $editions = if ($Edition -eq 'Both') { 'Share', 'Debug' } else { @($Edition) }
     $products = foreach ($mode in $editions) {
         $debugTools = [int]($mode -eq 'Debug')
         $file = if ($debugTools) { 'CatsWok-DEBUG.exe' } else { 'CatsWok.exe' }
-        Compile ($flags + @('-municode', '-mwindows', "-DCATSWOK_DEBUG_TOOLS=$debugTools", (Join-Path $root 'src/platform/windows/main.cpp')) + $objects + $libs + @('-o', (Join-Path $work $file)))
+        Compile ($flags + @('-municode', '-mwindows', "-DCATSWOK_DEBUG_TOOLS=$debugTools", (Join-Path $root 'src/platform/windows/main.cpp')) + $objects + $iconObject + $libs + @('-o', (Join-Path $work $file)))
         $file
     }
     if ($Test) {

@@ -365,7 +365,15 @@ struct App {
     G_GNUC_BEGIN_IGNORE_DEPRECATIONS
     bool trayEmbedded() const { return tray && gtk_status_icon_is_embedded(tray); }
     void createTray() {
-        tray=gtk_status_icon_new_from_icon_name("applications-games");
+        const auto iconPath=plugins::builtinDirectory()/"catswok-icon.ico";
+        auto* icon=gdk_pixbuf_new_from_file(iconPath.c_str(),nullptr);
+        if(icon){
+            gtk_window_set_default_icon(icon);
+            tray=gtk_status_icon_new_from_pixbuf(icon);
+            g_object_unref(icon);
+        }else{
+            tray=gtk_status_icon_new_from_icon_name("applications-games");
+        }
         gtk_status_icon_set_title(tray,msg::appTitle.utf8());
         gtk_status_icon_set_tooltip_text(tray,msg::appTitle.utf8());
         g_signal_connect(tray,"popup-menu",G_CALLBACK(+[](GtkStatusIcon* icon,guint button,guint time,App* a){

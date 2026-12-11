@@ -29,6 +29,7 @@
 !/src/platform/windows/
 !/src/platform/windows/*.cpp
 !/src/platform/windows/*.h
+!/src/platform/windows/app_icon.rc
 !/src/platform/macos/
 !/src/platform/macos/*.mm
 !/src/platform/macos/*.h
@@ -67,6 +68,7 @@
 
 # Fonts
 !/arts/
+!/arts/catswok-icon.ico
 !/arts/fonts/
 !/arts/fonts/SourceHanSansCN-Regular.otf
 

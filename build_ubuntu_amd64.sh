@@ -65,7 +65,7 @@ if (( check )); then
         done
     done
 fi
-cp "$work"/packs/*.catplugins build/ubuntu-amd64/
+cp "$work"/packs/*.catplugins arts/catswok-icon.ico build/ubuntu-amd64/
 mkdir -p build/ubuntu-amd64/licenses
 cp licenses/SourceHanSans-OFL.txt build/ubuntu-amd64/licenses/
 for name in "${products[@]}"; do

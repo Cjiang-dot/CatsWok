@@ -13,6 +13,7 @@
 #include "kitchen_render.h"
 #include "login_startup.h"
 #include "path_coverage.h"
+#include "app_icon.h"
 
 namespace {
 constexpr auto appName = msg::appTitle;
@@ -30,6 +31,12 @@ constexpr UINT_PTR kitchenScrollTimer=2;
 constexpr UINT ingredientSearchId=601;
 LRESULT CALLBACK ingredientSearchProc(HWND,UINT,WPARAM,LPARAM);
 using kitchen::windowScales;
+
+HICON appIcon(HINSTANCE instance,int widthMetric,int heightMetric) {
+    const auto icon=static_cast<HICON>(LoadImageW(instance,MAKEINTRESOURCEW(CATSWOK_ICON),IMAGE_ICON,
+        GetSystemMetrics(widthMetric),GetSystemMetrics(heightMetric),LR_SHARED));
+    return icon?icon:LoadIconW(nullptr,IDI_APPLICATION);
+}
 
 using Clock = std::chrono::steady_clock;
 const auto started = Clock::now();
@@ -499,7 +506,7 @@ struct App {
         tray.uID = 1;
         tray.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
         tray.uCallbackMessage = trayMessage;
-        tray.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+        tray.hIcon = appIcon(instance,SM_CXSMICON,SM_CYSMICON);
         lstrcpynW(tray.szTip, appName, int(std::size(tray.szTip)));
         trayReady = Shell_NotifyIconW(NIM_ADD, &tray) != FALSE;
         if (!trayReady && passThrough) togglePassThrough();
@@ -921,19 +928,22 @@ int run(HINSTANCE instance) {
         GetProcAddress(GetModuleHandleW(L"user32.dll"),"SetProcessDpiAwarenessContext"));
     if (!setDpiContext || !setDpiContext(reinterpret_cast<HANDLE>(INT_PTR(-4))))
         SetProcessDPIAware();
-    WNDCLASSW type{};
+    WNDCLASSEXW type{};
+    type.cbSize = sizeof(type);
     type.hInstance = instance;
     type.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    type.hIcon = appIcon(instance,SM_CXICON,SM_CYICON);
+    type.hIconSm = appIcon(instance,SM_CXSMICON,SM_CYSMICON);
     type.lpfnWndProc = petProc;
     type.lpszClassName = petClass;
-    if (!RegisterClassW(&type)) return 1;
+    if (!RegisterClassExW(&type)) return 1;
     type.lpfnWndProc = shopProc;
     type.lpszClassName = shopClass;
     type.style=CS_DBLCLKS;
-    if (!RegisterClassW(&type)) return 1;
+    if (!RegisterClassExW(&type)) return 1;
     type.lpfnWndProc=toolsProc;type.lpszClassName=toolsClass;type.style=0;
     type.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_BTNFACE+1);
-    if(!RegisterClassW(&type))return 1;
+    if(!RegisterClassExW(&type))return 1;
 
     player_files::Profile profile(saveLocation());
     App app(instance,profile.save);
