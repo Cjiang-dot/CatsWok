@@ -134,6 +134,75 @@ struct CatExpression {
     const std::vector<int>* whiskers=nullptr;
 };
 
+// A warped outline is a moving silhouette, so a traced polyline shows every node as a corner:
+// an ear spanning a dozen nodes reads as a straight edge with a chamfered tip and, where the
+// ear root meets the cheek, a fold. Rounding the sharp turns before the spline gives the ear
+// one continuous outer edge without flattening the tip or moving the straight runs.
+inline void roundTurns(std::vector<PointF> &points,bool closed){
+    const size_t n=points.size();
+    if(n<4)return;
+    float top=INFINITY;
+    for(const auto &p:points)top=std::min(top,p.Y);
+    // Two passes: the ear root was traced as a right-angled step, and one pass only halves it.
+    for(int pass=0;pass<2;++pass){
+        const std::vector<PointF> source=points;
+        const auto at=[&](long i)->PointF{
+            if(closed)return source[size_t((i%long(n)+long(n))%long(n))];
+            return source[size_t(std::max(0L,std::min(long(n)-1,i)))];
+        };
+        for(size_t i=0;i<n;++i){
+            const PointF b=source[i];
+            if(b.Y<top+14.f)continue;
+            const PointF a=at(long(i)-1),c=at(long(i)+1);
+            // Leave an apex alone: the ear tip is meant to stay pointed.
+            if(a.Y>b.Y&&c.Y>b.Y)continue;
+            const PointF u{b.X-a.X,b.Y-a.Y},v{c.X-b.X,c.Y-b.Y};
+            const float lu=std::hypot(u.X,u.Y),lv=std::hypot(v.X,v.Y);
+            if(lu<.01f||lv<.01f)continue;
+            const float turn=std::acos(std::clamp((u.X*v.X+u.Y*v.Y)/(lu*lv),-1.f,1.f))*57.29578f;
+            const float k=std::clamp((turn-12.f)/40.f,0.f,1.f)*.55f;
+            points[i]={b.X+(.5f*(a.X+c.X)-b.X)*k,b.Y+(.5f*(a.Y+c.Y)-b.Y)*k};
+        }
+    }
+}
+
+// A Catmull-Rom spline through the same warped points keeps the traced silhouette and leaves
+// one continuous edge, which is what an ear needs while the head turns.
+inline void smoothOutline(GraphicsPath &path,const std::vector<PointF> &points,bool closed){
+    const size_t n=points.size();
+    if(n<3){
+        if(n)path.AddLines(points.data(),int(n));
+        return;
+    }
+    std::vector<PointF> curve=points;
+    roundTurns(curve,closed);
+    const auto at=[&](long i)->PointF{
+        if(closed)return curve[size_t((i%long(n)+long(n))%long(n))];
+        return curve[size_t(std::max(0L,std::min(long(n)-1,i)))];
+    };
+    const size_t last=closed?n:n-1;
+    // A corner keeps its own tangent on both sides, so a pointed ear tip stays pointed while
+    // the long runs between corners come out as one continuous curve.
+    std::vector<float> turn(n,0.f);
+    for(size_t i=0;i<n;++i){
+        const PointF b=curve[i],a=at(long(i)-1),c=at(long(i)+1);
+        const PointF u{b.X-a.X,b.Y-a.Y},v{c.X-b.X,c.Y-b.Y};
+        const float lu=std::hypot(u.X,u.Y),lv=std::hypot(v.X,v.Y);
+        if(lu<.01f||lv<.01f)continue;
+        turn[i]=std::acos(std::clamp((u.X*v.X+u.Y*v.Y)/(lu*lv),-1.f,1.f))*57.29578f;
+    }
+    const float share=1.f/6.f;
+    for(size_t i=0;i<last;++i){
+        const size_t ib=i,ic=(i+1)%n;
+        const PointF a=at(long(i)-1),b=curve[ib],c=curve[ic],d=at(long(i)+2);
+        const PointF out=turn[ib]>28.f?PointF{c.X-b.X,c.Y-b.Y}:PointF{c.X-a.X,c.Y-a.Y};
+        const PointF in=turn[ic]>28.f?PointF{c.X-b.X,c.Y-b.Y}:PointF{d.X-b.X,d.Y-b.Y};
+        const PointF c1{b.X+out.X*share,b.Y+out.Y*share};
+        const PointF c2{c.X-in.X*share,c.Y-in.Y*share};
+        path.AddBezier(b,c1,c2,c);
+    }
+}
+
 class MeshDrawing {
     const catmesh::Model &model;
     catmesh::Frame frame;
@@ -232,7 +301,8 @@ class MeshDrawing {
                     b = std::max(b, y);
                     points.emplace_back(x, y);
                 }
-                path.AddLines(points.data(), int(points.size()));
+                if(deform)smoothOutline(path,points,p.paths[j].closed);
+                else path.AddLines(points.data(), int(points.size()));
                 if (p.paths[j].closed)
                     path.CloseFigure();
             }

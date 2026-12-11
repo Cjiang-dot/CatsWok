@@ -31,8 +31,9 @@ struct HeadSurface : kitchen::HeadProjection<PointF> {
         const float base=restY(root.y),tip=restY(end.y);
         const float span=61.f*std::max(.15f,(base-tip)/(75.f-18.8f));
         // Measure sideways ear tilt in the local rest frame. The face roundness
-        // stays independent of where an artist places either ear.
-        const float sideways=(end.x-root.x)/sx-(left?132.f-145.f:250.2f-237.f);
+        // stays independent of where an artist places either ear, and both ears
+        // share one magnitude so neither side carries a different slope.
+        const float sideways=(end.x-root.x)/sx+(left?13.f:-13.f);
         const float fromRoot=x-(faceX+(root.x-center)/sx);
         const float axis=sideways*fromRoot/std::max(16.f,std::abs(base-tip));
         return fit(Projection::rim(x,y,std::clamp((base+25.f-y+axis)/span,0.f,1.f)));
@@ -426,8 +427,20 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
             earHead.dx=float(pose.dx+angle.x*5.);
             earHead.dy=float(pose.dy+angle.y*4.8);
             ears=[&](catmesh::V rest,catmesh::V posed){
-                // Blend through the roots to keep the sampled cheeks and face silhouette.
-                float weight=std::clamp((88.f-float(rest.y))/43.f,0.f,1.f);
+                // Fade along the ear itself instead of a fixed horizontal band. The seam sits
+                // just below the ear root, where the mesh cheek and the projected cheek already
+                // agree, so the two sources meet without the outline changing direction.
+                const auto& sk=earHead.skin;
+                const float center=sk.points[character::face].x;
+                const float divider=faceX+(.5f*(sk.points[character::earBaseL].x+
+                                               sk.points[character::earBaseR].x)-center)/earHead.sx;
+                const bool left=float(rest.x)<divider;
+                const auto root=sk.points[left?character::earBaseL:character::earBaseR];
+                const auto end=sk.points[left?character::earTipL:character::earTipR];
+                const float base=earHead.restY(root.y),tip=earHead.restY(end.y);
+                const float span=std::max(24.f,std::abs(base-tip));
+                const float seam=base+span*.28f;
+                float weight=std::clamp((seam-float(rest.y))/(seam-(base-span*.36f)),0.f,1.f);
                 weight=weight*weight*(3.f-2.f*weight);
                 if(weight==0.f)return PointF(float(posed.x),float(posed.y));
                 const auto projected=earHead.artRim(float(rest.x),float(rest.y));
