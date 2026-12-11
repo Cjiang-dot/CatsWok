@@ -414,14 +414,28 @@ struct Assets {
             e.alternate = j.boolean("alternate");
             if (j.has("expressionInk"))
                 e.expressionInk = rgbValue(j.at("expressionInk"));
-            if (j.has("whiskerParts")) {
-                require(bool(e.mesh), "whiskerParts needs a catmesh character");
-                for (const auto &part : j.at("whiskerParts").list()) {
+            auto namedParts = [&](const J &parts) {
+                require(bool(e.mesh), "named parts need a catmesh character");
+                std::vector<int> indices;
+                for (const auto &part : parts.list()) {
                     const auto name = part.str();
                     const auto found = std::find(e.mesh->names.begin(), e.mesh->names.end(), name);
-                    require(found != e.mesh->names.end(), "unknown whiskerParts " + name);
-                    e.whiskerParts.push_back(int(found - e.mesh->names.begin()));
+                    require(found != e.mesh->names.end(), "unknown character part " + name);
+                    indices.push_back(int(found - e.mesh->names.begin()));
                 }
+                return indices;
+            };
+            if (j.has("whiskerParts"))
+                e.whiskerParts = namedParts(j.at("whiskerParts"));
+            if (j.has("earRig")) {
+                const auto &ear = j.at("earRig");
+                e.rig = get(rigs, ear.at("source").str());
+                e.earOutlineParts = namedParts(ear.at("outlineParts"));
+                require(!e.earOutlineParts.empty(), "earRig needs a head outline");
+                auto m = std::make_shared<catmesh::Model>(*e.mesh);
+                for (int i : namedParts(ear.at("replacedHighlights")))
+                    m->parts[i].pass = catmesh::Pass::hidden;
+                e.mesh = m;
             }
             e.meshArms =
                 choice<bool>(j.text("armMode", "builtin-ik"), {{"builtin-ik", false}, {"mesh-arms", true}});

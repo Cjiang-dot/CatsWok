@@ -50,6 +50,8 @@ struct Entry {
     bool free = true, alternate = false, meshArms = false;
     unsigned expressionInk = 0x2A2320;
     std::vector<int> whiskerParts;
+    // The head fill and outline that follow the original rig around the ears.
+    std::vector<int> earOutlineParts;
     std::shared_ptr<const character::Skin> rig;
     std::shared_ptr<const catmesh::Model> mesh;
     std::shared_ptr<const NoodleProfile> noodles;

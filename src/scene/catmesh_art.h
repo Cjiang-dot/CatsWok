@@ -4,6 +4,7 @@
 #include "svg_asset.h"
 #include <climits>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -189,9 +190,11 @@ class MeshDrawing {
     // `gaze` names shapes that carry the hat's own face, and `gazeShift` slides them before
     // the outline is built, so the eyes move as geometry instead of riding a transform that
     // a clip could take back. Everything else keeps the position the mesh stores.
+    using VertexWarp = std::function<PointF(catmesh::V rest,catmesh::V posed)>;
     MeshDrawing(const catmesh::Model &m, catmesh::V angle, const catmesh::Motion &motion = {},
                 bool hideArms = false, const catmesh::Pose &pose = {},
-                const std::vector<int> &gaze = {}, catmesh::V gazeShift = {}, CatExpression expression = {})
+                const std::vector<int> &gaze = {}, catmesh::V gazeShift = {}, CatExpression expression = {},
+                const std::vector<int> &warpParts = {}, const VertexWarp &warp = {})
         : model(m), frame(catmesh::evaluate(m, angle, motion, hideArms)), paths(m.parts.size()),
           boxes(m.parts.size()),expression(expression),faceCenter(float(pose.pivot.x+pose.dx)) {
         catmesh::applyPose(frame, pose);
@@ -210,12 +213,15 @@ class MeshDrawing {
             auto &path = *paths[i];
             path.SetFillMode(p.winding ? FillModeWinding : FillModeAlternate);
             float l = INFINITY, t = INFINITY, r = -INFINITY, b = -INFINITY;
+            const bool deform = warp && std::find(warpParts.begin(),warpParts.end(),i)!=warpParts.end();
             for (size_t j = 0; j < shape.lines.size(); ++j) {
                 path.StartFigure();
                 std::vector<PointF> points;
                 const bool shift = gazes(i);
-                for (auto v : shape.lines[j]) {
-                    float x = float(v.x), y = float(v.y);
+                for (size_t k=0;k<shape.lines[j].size();++k) {
+                    const auto v=shape.lines[j][k];
+                    const auto vertex=deform?warp(p.paths[j].points[k],v):PointF(float(v.x),float(v.y));
+                    float x=vertex.X,y=vertex.Y;
                     if (shift) {
                         x += float(gazeShift.x);
                         y += float(gazeShift.y);
@@ -236,6 +242,12 @@ class MeshDrawing {
     bool hasPart(int part) const {
         return part >= 0 && part < int(paths.size()) && paths[part];
     }
+    bool clipToPart(Graphics &g,int part) const {
+        if(!hasPart(part))return false;
+        g.SetClip(paths[part].get(),CombineModeIntersect);
+        return true;
+    }
+
     // The hat's own painted area in the same coordinates. A hood hands it down so the wearer
     // can be kept inside it: an ear that reaches past the hat's outline must not show.
     void silhouette(GraphicsPath &path) const {

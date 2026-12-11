@@ -1020,6 +1020,11 @@
       "armMode": "builtin-ik",
       "expressionInk": "#FFE1A5",
       "whiskerParts": ["shape_9", "shape_10", "shape_11", "shape_15", "shape_16", "shape_17"],
+      "earRig": {
+        "source": "assets/character/black-cat/character.svg",
+        "outlineParts": ["shape_3", "shape_4"],
+        "replacedHighlights": ["shape_5", "ear-highlight-left"]
+      },
       "armPalette": {
         "fill": "#1C181E",
         "stroke": "#050405",

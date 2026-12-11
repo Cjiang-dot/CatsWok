@@ -109,6 +109,14 @@ inline PointF tailPoint(const character::Skin& skin,const kitchen::CatPose& p,fl
 inline void seatedBody(GraphicsPath& path,const kitchen::CatPose& p,const character::Skin& skin=character::active()){
     svg_asset::appendPath(path,skin.paints[character::body]->layers[0],[&](float x,float y){return tailPoint(skin,p,x,y,false);});
 }
+inline void earHighlight(Graphics& g,const HeadSurface& head,float yaw,bool alternate){
+    const bool left=head.sy>0;
+    const auto attachment=head.skin.earHighlights[left?0:1].position(yaw);
+    skinPaint(g,head.skin.paints[left?character::foldL:character::foldR],[&](float x,float y){
+        return head.earRim(head.restX(attachment.x+x),head.restY(attachment.y+y),left);
+    },alternate,(145.f/255)*std::abs(head.sy));
+}
+
 inline void cat(Graphics& g,bool orange,bool paused,const HeadSurface& head,GraphicsPath& facePath,
                 const GraphicsPath* headClip,unsigned expressionInk){
     const auto& skin=head.skin;const auto& bodyLayer=skin.paints[character::body]->layers[0];
@@ -131,11 +139,7 @@ inline void cat(Graphics& g,bool orange,bool paused,const HeadSurface& head,Grap
     g.SetClip(&facePath,CombineModeIntersect);
     const auto rim=[&](float x,float y){return head.artRim(x,y);};
     skinPaint(g,skin.paints[character::headDetail],rim,orange);
-    const bool leftEar=head.sy>0;
-    const auto attachment=skin.earHighlights[leftEar?0:1].position(head.pose.yaw.value);
-    skinPaint(g,skin.paints[leftEar?character::foldL:character::foldR],[&](float x,float y){
-        return head.earRim(head.restX(attachment.x+x),head.restY(attachment.y+y),leftEar);
-    },orange,(145.f/255)*std::abs(head.sy));
+    earHighlight(g,head,head.pose.yaw.value,orange);
     for(int side:{-1,1}){
         eye(g,head,side,paused,expressionInk);
         const auto ink=head.heavy&&!paused?expressionInk:svg_asset::none;
@@ -412,9 +416,34 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
         const float effort=h.heavy && !paused?(h.straining?4.8f:4.f):0.f;
         const CatExpression expression{body.expressionInk,effort,effort==0.f&&pose.eyeClose>.94,&body.whiskerParts};
         if(effort>0||expression.closed)pose.eyeClose=pose.eyeGrow=pose.eyeAimX=pose.eyeAimY=0;
+        MeshDrawing::VertexWarp ears;
+        HeadSurface earHead=h;
+        if(!body.earOutlineParts.empty()){
+            // Use the mesh's live view springs so the ear tips follow the same turn as the face.
+            earHead.yaw=float(angle.x)*.64f;
+            earHead.cy=std::cos(earHead.yaw);earHead.sy=std::sin(earHead.yaw);
+            earHead.cp=std::cos(float(angle.y)*.38f);earHead.sp=std::sin(float(angle.y)*.38f);
+            earHead.dx=float(pose.dx+angle.x*5.);
+            earHead.dy=float(pose.dy+angle.y*4.8);
+            ears=[&](catmesh::V rest,catmesh::V posed){
+                // Blend through the roots to keep the sampled cheeks and face silhouette.
+                float weight=std::clamp((88.f-float(rest.y))/43.f,0.f,1.f);
+                weight=weight*weight*(3.f-2.f*weight);
+                if(weight==0.f)return PointF(float(posed.x),float(posed.y));
+                const auto projected=earHead.artRim(float(rest.x),float(rest.y));
+                return PointF(float(posed.x)+(projected.X-float(posed.x))*weight,
+                              float(posed.y)+(projected.Y-float(posed.y))*weight);
+            };
+        }
         auto worn = std::make_unique<MeshDrawing>(*body.mesh, angle, bodyMotion, !body.meshArms, pose,
-                                                  std::vector<int>{},catmesh::V{},expression);
+                                                  std::vector<int>{},catmesh::V{},expression,body.earOutlineParts,ears);
         worn->draw(g, catmesh::Pass::front, 0, INT_MAX, headClip);
+        if(!body.earOutlineParts.empty() && std::abs(earHead.sy)>.001f){
+            ScopedGraphicsState inside(g);
+            if(headClip)g.SetClip(headClip,CombineModeIntersect);
+            if(worn->clipToPart(g,body.earOutlineParts.front()))
+                earHighlight(g,earHead,float(angle.x),false);
+        }
         if (bodyOut)
             *bodyOut = std::move(worn);
     } else
