@@ -19,6 +19,7 @@ struct Game {
     static constexpr int batchSize = 100, minimumTosses = 3;
     // Every pot starts with ten skins when the main ingredient is a wrapper.
     static constexpr int wrapperCount = 10;
+    using WrapSizes = std::array<float, wrapperCount>;
     static constexpr int soupPrice = 260;
     // Seconds each dish boils before its proceeds are settled.
     static constexpr double soupSeconds = 3.0;
@@ -312,8 +313,7 @@ struct Game {
         // Spread each batch through the pile so cooked pieces show on its surface.
         return entry.cookedArt && (part.ordinal / entry.stride) % cookSteps < mainCookTosses;
     }
-    // One toss lets a few skins eat from the pot and swell into dumplings. A skin that cannot
-    // reach its lower bound stays a wrapper, which still records as a soup dish.
+    // Each toss folds the skins that can already take a full share.
     void wrapStep() {
         if (!wrapperPot())
             return;
@@ -331,6 +331,7 @@ struct Game {
         wrapSpent += static_cast<long long>(each) * feeding;
         dirty = true;
     }
+    WrapSizes platedWrapSizes(const PortionBag& amounts, int folded = 0, WrapSizes sizes = {}) const;
     bool advance(Action action, int completedHeavyMs = 0);
     void setHeavyProgress(int workedMs, int targetMs, bool qualified);
     bool setTraysShown(const std::set<plugins::ContentId>& selected,bool shown) {
@@ -410,7 +411,7 @@ struct Game {
     double soupRemaining = 0;
     int wrapped = 0, lastWrapped = 0;
     long long wrapSpent = 0;
-    std::array<float, wrapperCount> wrapSize{}, lastWrapSize{};
+    WrapSizes wrapSize{}, lastWrapSize{};
     bool lastBoiled = false;
     int lastBlend = 0;
     // The boiled dish judged at the toss and still cooking. It is settled when the pot
@@ -420,7 +421,7 @@ struct Game {
     int soupSlot = -1, soupWrapped = 0, soupBlend = 0;
     PortionBag soupPortions{};
     Staples soupStaples;
-    std::array<float, wrapperCount> soupWrapSize{};
+    WrapSizes soupWrapSize{};
     ServingReward soupReward;
     std::mt19937 random{std::random_device{}()};
     std::filesystem::path file;
@@ -434,7 +435,7 @@ struct Game {
         int slot, wrapped, blend;
         PortionBag portions;
         Staples staples;
-        std::array<float, wrapperCount> wrapSize;
+        WrapSizes wrapSize;
         ServingReward reward;
     };
     std::deque<SoupOrder> soupQueue;

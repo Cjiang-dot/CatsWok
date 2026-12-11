@@ -289,9 +289,9 @@ private:
             const auto pop = servingPop(float(motion.now - motion.potLandedAt));
             graphics.TranslateTransform(mx, my + ry * .55f + std::sin(t * 2.6f) * .8f);
             graphics.ScaleTransform(pop.x, pop.y);
-            const auto* live = motion.soupToppings.count ? &motion.soupToppings : nullptr;
-            boxedFood(graphics, game.soupPortions, live, game.soupStaples, 11, game.soupWrapped, true,
-                      rx * .95f / 56.f, float(game.soupBlend), rx * .96f);
+            const auto sizes = game.platedWrapSizes(game.soupPortions, game.soupWrapped, game.soupWrapSize);
+            boxedFood(graphics, game.soupPortions, &motion.soupToppings, game.soupStaples, 11, true,
+                      rx * .95f / 56.f, float(game.soupBlend), rx * .96f, nullptr, sizes);
         }
         // Bubbles break the surface around the pieces, so the boil reads as movement.
         {

@@ -237,6 +237,38 @@ int main(){
             for(int i=0;i<6 && wrap.wrapped<Game::wrapperCount;++i)wrap.advance(Game::Action::toss);
             require(wrap.wrapped<=Game::wrapperCount && wrap.wrapSpent<=before,"Wrapping overshot the pot or its skins");
         }
+        // Every selected wrapper becomes its corresponding dish, even with a small filling.
+        for(const auto [skin, boiled] : {std::pair{wonton,true}, std::pair{dumpling,true}, std::pair{dumpling,false}}){
+            Game skins(root/L"finished-skins.txt",false);
+            skins.coins=1000;
+            require(skins.buySaucepan() && skins.buyStaple(skin),"Could not unlock the wrapper fixture");
+            skins.potStaples=skins.selectedStaples=Staples(skin);
+            skins.preferredSlot=taste::dishAt(boiled?1:0,skin==wonton?5:boiled?6:14);
+            const int scallion=fixture::food("scallion"),egg=fixture::food("egg");
+            skins.portions[scallion]=3;
+            skins.portions[egg]=1;
+            const auto added=skins.portions;
+            require(cook(skins) && skins.servedBoiled()==boiled,"The wrapper was served by the wrong method");
+            if(boiled)
+                require(skins.soupWrapped==Game::wrapperCount && skins.tickSoup(Game::soupSeconds),
+                        "The soup pot received fewer than ten pieces");
+            require(skins.lastWrapped==10 && skins.lastPortions==added && skins.lastWrapSize[0]>skins.lastWrapSize[9],
+                    "The ten finished wrappers did not retain their portions and filling sizes");
+            require(std::abs(skins.lastWrapSize[0]*skins.wrapperUpper()-1.f)<.001f &&
+                    skins.lastWrapSize[3]==skins.lastWrapSize[0] && skins.lastWrapSize[4]==0.f,
+                    "The four portions were not distributed across the remaining wrappers");
+            kitchen::ToppingPile live;
+            live.restore(added);
+            std::array<art::DishItem,art::ricePieces+kitchen::ToppingPile::capacity> items{};
+            require(art::dishItems(items,added,&live,1,false)==live.count &&
+                    art::dishItems(items,added,&live,1,true)==art::ricePieces+live.count,
+                    "Wrapper servings and rice servings show different topping counts");
+        }
+        require(std::string_view(art::platedSkin(wonton,true))=="core:prop/wonton" &&
+                std::string_view(art::platedSkin(dumpling,true))=="core:prop/boiled-dumplings" &&
+                std::string_view(art::platedSkin(dumpling,false))=="core:prop/pan-fried-dumplings" &&
+                std::string_view(art::platedSkin(dumpling,false,10))=="core:prop/egg-dumpling-pan-fried",
+                "A wrapper dish picks the wrong art family");
 
         backkitchen::UI ui;game.kitchenTab=4;
         game.stallPage=0;ui.key(game,VK_LEFT,650);require(game.stallPage==3 && game.kitchenTab==4,"Stall keyboard navigation changed main tab");

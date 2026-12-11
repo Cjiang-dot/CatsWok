@@ -38,7 +38,8 @@ private:
             graphics.ScaleTransform(pop.x, pop.y);
             graphics.TranslateTransform(0, -33);
             servedDish(graphics, &game.lastPortions, &motion.boxedToppings, game.lastStaples, 11,
-                       game.lastWrapped, game.lastBoiled, float(game.lastBlend));
+                       game.lastBoiled, float(game.lastBlend), nullptr,
+                       game.platedWrapSizes(game.lastPortions, game.lastWrapped, game.lastWrapSize));
         }
         servingCounts(graphics, game.lastPortions);
         const auto& paid = game.lastReward;

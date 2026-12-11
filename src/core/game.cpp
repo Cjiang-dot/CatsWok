@@ -2,6 +2,29 @@
 #include <numeric>
 #include <utility>
 
+namespace {
+void fillRemainingWrappers(Game::WrapSizes& sizes, int folded, long long available, int upper) {
+    const int remaining = Game::wrapperCount - folded;
+    if (remaining <= 0)
+        return;
+    available = std::clamp(available, 0LL, static_cast<long long>(remaining) * upper);
+    const auto share = available / remaining;
+    const auto extra = available % remaining;
+    for (int i = 0; i < remaining; ++i)
+        sizes[folded+i] = float(share + (i < extra)) / float(upper);
+}
+}
+
+Game::WrapSizes Game::platedWrapSizes(const PortionBag& amounts, int folded, WrapSizes sizes) const {
+    const int upper = wrapperUpper();
+    long long available = taste::total(amounts);
+    // Older snapshots may have stopped folding before serving.
+    for (int i = 0; i < folded; ++i)
+        available -= std::lround(sizes[i] * upper);
+    fillRemainingWrappers(sizes, folded, available, upper);
+    return sizes;
+}
+
 int Game::drawIngredient() {
     const auto preferred = biasPool();
     int inside = 0, outside = 0, alternatives = 0;
@@ -98,6 +121,10 @@ void Game::serve(Action action, int heavyDurationMs) {
         lastDualWasSoup = boiled;
     const bool first = dishServings[slot] == 0;
     lastServeBoiled = boiled;
+    if (wrapperPot()) {
+        fillRemainingWrappers(wrapSize, wrapped, taste::total(portions)-wrapSpent, wrapperUpper());
+        wrapped = wrapperCount;
+    }
 
     ServingReward reward;
     reward.base = taste::base(slot);
