@@ -39,7 +39,6 @@
 !/src/platform/ubuntu/*.cpp
 !/src/platform/ubuntu/*.h
 !/build_win11_amd64.ps1
-!/build_editor_win.ps1
 !/build_macos_arm64.zsh
 !/build_ubuntu_amd64.sh
 
@@ -56,7 +55,6 @@
 !/services/editor/*.html
 !/services/editor/*.css
 !/services/editor/*.mjs
-!/services/editor/*.spec
 !/test/editor/
 !/test/editor/*.mjs
 !/test/editor/fixtures.py
