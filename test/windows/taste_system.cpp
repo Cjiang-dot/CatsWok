@@ -182,6 +182,8 @@ int main(){
             }
             require(!pot.tickSoup(1.0) && pot.season()==scallion && pot.season()==scallion,
                     "The second wonton batch cannot take toppings");
+            for(int i=2;i<12;++i)
+                require(pot.season()==scallion,"The queued wonton batch stopped taking toppings");
             require(cook(pot) && pot.queuedSoups()==1 && pot.soupRemaining==2.0 && pot.soupPortions[scallion]==1,
                     "Accepting a second order displaced the first boil");
             require(pot.coins==startingCoins && pot.dishServings[slot]==0,"A pending wonton order paid early");
@@ -189,12 +191,14 @@ int main(){
             Game resumed(pot.file);
             require(resumed.queuedSoups()==1 && !resumed.tickSoup(1.0),"Reload started the next wonton boil too early");
             require(resumed.tickSoup(1.0) && resumed.queuedSoups()==0 && resumed.soupRemaining==Game::soupSeconds &&
-                    resumed.dishServings[slot]==1 && resumed.lastPortions[scallion]==1 && resumed.soupPortions[scallion]==2 &&
+                    resumed.dishServings[slot]==1 && resumed.lastPortions[scallion]==1 && resumed.soupPortions[scallion]==12 &&
+                    resumed.lastWrapped==0 && resumed.soupWrapped==1 && resumed.soupWrapSize[0]>0.f &&
                     resumed.lastReward.bonus==taste::bonus(slot),"The second wonton order did not start after the first paid");
             const auto firstPayout=resumed.coins;
             require(resumed.save(),"Could not save the automatically started second order");
             Game finished(resumed.file);
-            require(finished.tickSoup(Game::soupSeconds) && !finished.soupWaiting() && finished.lastPortions[scallion]==2 &&
+            require(finished.tickSoup(Game::soupSeconds) && !finished.soupWaiting() && finished.lastPortions[scallion]==12 &&
+                    finished.lastWrapped==1 && finished.lastWrapSize==resumed.soupWrapSize &&
                     finished.dishServings[slot]==2 && finished.lastReward.bonus==0 &&
                     finished.coins==firstPayout+finished.lastReward.total(),"The second order did not settle exactly once");
             require(!finished.tickSoup(Game::soupSeconds) && finished.save(),"The queue paid again after draining");
@@ -237,31 +241,42 @@ int main(){
             for(int i=0;i<6 && wrap.wrapped<Game::wrapperCount;++i)wrap.advance(Game::Action::toss);
             require(wrap.wrapped<=Game::wrapperCount && wrap.wrapSpent<=before,"Wrapping overshot the pot or its skins");
         }
-        // Every selected wrapper becomes its corresponding dish, even with a small filling.
-        for(const auto [skin, boiled] : {std::pair{wonton,true}, std::pair{dumpling,true}, std::pair{dumpling,false}}){
+        // Only skins folded during cooking become dumplings or wontons on the plate.
+        for(const auto [skin, boiled] : {std::pair{wonton,true}, std::pair{dumpling,true}, std::pair{dumpling,false}})
+        for(const int expected : {0,2,Game::wrapperCount}){
             Game skins(root/L"finished-skins.txt",false);
             skins.coins=1000;
             require(skins.buySaucepan() && skins.buyStaple(skin),"Could not unlock the wrapper fixture");
             skins.potStaples=skins.selectedStaples=Staples(skin);
             skins.preferredSlot=taste::dishAt(boiled?1:0,skin==wonton?5:boiled?6:14);
             const int scallion=fixture::food("scallion"),egg=fixture::food("egg");
-            skins.portions[scallion]=3;
-            skins.portions[egg]=1;
+            if(expected==Game::wrapperCount){
+                fixture::grant(skins,"core:wok/cream");
+                fixture::grant(skins,"core:wok/aged");
+            }
+            if(expected){
+                skins.portions[egg]=expected==Game::wrapperCount?10:1;
+                skins.portions[scallion]=expected*(skins.wrapperLower()+1)-skins.portions[egg];
+            }
             const auto added=skins.portions;
+            require(!skins.advance(Game::Action::toss) && skins.wrapped==expected,"The first toss folded the wrong number of skins");
+            const auto sizes=skins.wrapSize;
             require(cook(skins) && skins.servedBoiled()==boiled,"The wrapper was served by the wrong method");
             if(boiled)
-                require(skins.soupWrapped==Game::wrapperCount && skins.tickSoup(Game::soupSeconds),
-                        "The soup pot received fewer than ten pieces");
-            require(skins.lastWrapped==10 && skins.lastPortions==added && skins.lastWrapSize[0]>skins.lastWrapSize[9],
-                    "The ten finished wrappers did not retain their portions and filling sizes");
-            require(std::abs(skins.lastWrapSize[0]*skins.wrapperUpper()-1.f)<.001f &&
-                    skins.lastWrapSize[3]==skins.lastWrapSize[0] && skins.lastWrapSize[4]==0.f,
-                    "The four portions were not distributed across the remaining wrappers");
+                require(skins.soupWrapped==expected && skins.soupWrapSize==sizes && skins.tickSoup(Game::soupSeconds),
+                        "The soup pot changed the count or size of the wrapped pieces");
+            require(skins.lastWrapped==expected && skins.lastPortions==added && skins.lastWrapSize==sizes,
+                    "Serving changed the actual folded pieces or lost added portions");
+            const auto plated=Game::platedWrapSizes(skins.lastWrapped,skins.lastWrapSize);
+            for(int i=0;i<Game::wrapperCount;++i)
+                require(std::abs(plated[i]-(i<expected?float(skins.wrapperLower()+1)/skins.wrapperUpper():0.f))<.001f,
+                        "A wrapper changed its filling or appeared folded on the plate");
             kitchen::ToppingPile live;
             live.restore(added);
             std::array<art::DishItem,art::ricePieces+kitchen::ToppingPile::capacity> items{};
-            require(art::dishItems(items,added,&live,1,false)==live.count &&
-                    art::dishItems(items,added,&live,1,true)==art::ricePieces+live.count,
+            const auto visible=live.count-kitchen::bottomRow(live.count,kitchen::ToppingPile::rows)*kitchen::ToppingPile::perRow;
+            require(art::dishItems(items,added,&live,1,false)==visible &&
+                    art::dishItems(items,added,&live,1,true)==art::ricePieces+visible,
                     "Wrapper servings and rice servings show different topping counts");
         }
         require(std::string_view(art::platedSkin(wonton,true))=="core:prop/wonton" &&

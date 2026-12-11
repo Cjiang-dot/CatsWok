@@ -241,7 +241,9 @@ inline PointF soupSpot(int index,bool surface,float phase){
 // The width one dumpling has in the wok. Plated pieces are authored at the container's own
 // scale, so each one is brought back up to this width on its own instead of stretching a
 // picture of the whole plate, which would spread the pieces apart as it grows them.
-inline constexpr float dumplingWidth=48.f;
+inline constexpr float kitchenSceneScale=.92f;
+inline constexpr float dumplingWidth=48.f*kitchenSceneScale;
+inline constexpr float wrapperSkinCanvasWidth=24.f;
 
 // How many egg portions a portion carries. Ten is the amount that turns a dumpling skin into an
 // egg dumpling; the dish keeps its slot, only the picture changes.
@@ -289,10 +291,29 @@ inline void renderFolded(Graphics& g,const plugins::Image& unit,const PortionBag
 
 inline float wrapperScale(float filling){return .62f+.55f*std::clamp(filling,0.f,1.f);}
 
-inline void platedPieces(Graphics& g,const char* id,const PortionBag& p,float blend,const Game::WrapSizes& sizes,
-                         int from,int to,float narrow,float limitX,float phase,bool takeaway=false){
+inline float wrapperArtScale(const plugins::Image& unit,float sceneWidth,float sceneScale){
+    return sceneWidth/(std::max(1.f,unit.box[2])*sceneScale);
+}
+
+inline float wrapperSkinWidth(const plugins::Entry& skin){
+    return wrapperSkinCanvasWidth*staplePieceScale(skin)*kitchenSceneScale;
+}
+
+inline void platedPieces(Graphics& g,int base,const char* id,const PortionBag& p,float blend,const Game::WrapSizes& sizes,
+                         int from,int to,float narrow,float limitX,float phase,float sceneScale,bool takeaway=false){
     const PlatedFamily family=platedFamily(id);
     if(!family.family)return;
+    const auto& skin=staple(base);
+    // Start with the loose skins so the filled pieces show at the front of a mixed serving.
+    const int foldedCount=int(std::count_if(sizes.begin(),sizes.end(),[](float size){return size>0.f;}));
+    RectF skinBounds;
+    if(foldedCount<Game::wrapperCount && skin.art.svg){
+        GraphicsPath outline;
+        svg_asset::appendPath(outline,skin.art.svg->layers[0],[](float x,float y){return PointF(x,y);});
+        outline.GetBounds(&skinBounds);
+        // Include the outline stroke when arranging the open skins.
+        skinBounds.Inflate(.5f,.5f);
+    }
     struct Piece {
         const plugins::Image* art;
         float size, tilt, halfWidth, halfHeight;
@@ -301,14 +322,21 @@ inline void platedPieces(Graphics& g,const char* id,const PortionBag& p,float bl
     std::array<Piece,Game::wrapperCount> placed{};
     int count=0;
     float heights=0.f;
-    for(int slot=from;slot<to;++slot){
-        const auto& unit=sceneProp((std::string(family.family)+std::to_string(slot%family.count+1)).c_str());
+    for(int position=from;position<to;++position){
+        const int slot=(position+foldedCount)%Game::wrapperCount;
+        const bool folded=sizes[slot]>0.f;
+        const auto& unit=folded
+            ? sceneProp((std::string(family.family)+std::to_string(slot%family.count+1)).c_str())
+            : skin.art;
         if(!unit.svg)continue;
-        const float size=(unit.box[2]>1.f?dumplingWidth/unit.box[2]:1.f)*wrapperScale(sizes[slot]);
+        const float width=folded?dumplingWidth*wrapperScale(sizes[slot]):wrapperSkinWidth(skin);
+        const float size=wrapperArtScale(unit,width,sceneScale);
         const float tilt=float((slot*37)%19)-9.f,radians=tilt*.0174532925f;
         const float sin=std::abs(std::sin(radians)),cos=std::cos(radians);
-        const float halfWidth=size*.5f*(unit.box[2]*cos+unit.box[3]*sin);
-        const float halfHeight=size*.5f*(unit.box[3]*cos+unit.box[2]*sin);
+        const float artWidth=folded?unit.box[2]:skinBounds.Width;
+        const float artHeight=folded?unit.box[3]:skinBounds.Height;
+        const float halfWidth=size*.5f*(artWidth*cos+artHeight*sin);
+        const float halfHeight=size*.5f*(artHeight*cos+artWidth*sin);
         heights+=halfHeight;
         placed[count++]={&unit,size,tilt,halfWidth,halfHeight,slot};
     }
@@ -505,16 +533,16 @@ inline void dishFood(Graphics& g,const PortionBag& p,const ToppingPile* live,con
 // `limitX` is the half width the container can take, so no piece is left hanging past its sides.
 inline void boxedFood(Graphics& g,const PortionBag& p,const ToppingPile* live,const Staples& staples,
                       int albumToppings,bool soup,float narrow=1.f,float blend=90.f,float limitX=0.f,
-                      const PortionBag* recipeAmounts=nullptr,const Game::WrapSizes& sizes={}){
+                      const PortionBag* recipeAmounts=nullptr,const Game::WrapSizes& sizes={},float sceneScale=1.f){
     const int base=taste::potBase(staples);
     if(taste::isWrapper(base)){
         const char* id=platedSkin(base,soup,eggPortions(recipeAmounts?*recipeAmounts:p));
         const float phase=portionPhase(p,staples);
         // The foam box's opening tapers towards its back rim, where the wide pieces overlap it.
         const float wrapperLimit=soup?limitX:std::min(limitX,foamBoxBackHalfWidth);
-        if(soup)platedPieces(g,id,p,blend,sizes,0,Game::wrapperCount,narrow,wrapperLimit,phase);
+        if(soup)platedPieces(g,base,id,p,blend,sizes,0,Game::wrapperCount,narrow,wrapperLimit,phase,sceneScale);
         dishFood(g,p,live,staples,albumToppings,false,1.f,narrow,limitX);
-        if(!soup)platedPieces(g,id,p,blend,sizes,0,Game::wrapperCount,narrow,wrapperLimit,phase,true);
+        if(!soup)platedPieces(g,base,id,p,blend,sizes,0,Game::wrapperCount,narrow,wrapperLimit,phase,sceneScale,true);
     }else{
         dishFood(g,p,live,staples,albumToppings,true,1.f,narrow,limitX,!soup && taste::isSide(base));
     }
@@ -569,7 +597,7 @@ inline void soupFood(Graphics& g,const PortionBag& p,const ToppingPile* live,con
 
 inline void servedDish(Graphics& g,const PortionBag* amounts,const ToppingPile* live=nullptr,const Staples& staples=Staples{},
                        int albumToppings=11,bool soup=false,float blend=90.f,
-                       const PortionBag* recipeAmounts=nullptr,const Game::WrapSizes& sizes={}){
+                       const PortionBag* recipeAmounts=nullptr,const Game::WrapSizes& sizes={},float sceneScale=1.f){
     const int base=taste::potBase(staples);
     const bool skin=taste::isWrapper(base);
     if(soup){
@@ -595,7 +623,7 @@ inline void servedDish(Graphics& g,const PortionBag* amounts,const ToppingPile* 
                 ScopedGraphicsState pieces(g);
                 g.TranslateTransform(soupCenterX,y);
                 g.ScaleTransform(1.f/soupScale,1.f/soupScale);
-                platedPieces(g,id,*amounts,blend,sizes,from,to,narrow,halfWidth*soupScale,phase);
+                platedPieces(g,base,id,*amounts,blend,sizes,from,to,narrow,halfWidth*soupScale,phase,sceneScale);
             };
             // What the broth still holds sits below its own surface and is washed by the
             // soup again, so the main ingredients read as being in the soup rather than on it.
@@ -657,7 +685,7 @@ inline void servedDish(Graphics& g,const PortionBag* amounts,const ToppingPile* 
         mouth.AddRectangle(RectF(-66,-400,132,385));
         g.SetClip(&mouth,CombineModeIntersect);
         // The box is 132 units wide, so no piece is left hanging past its sides.
-        boxedFood(g,*amounts,live,staples,albumToppings,false,1.f,blend,66.f,recipeAmounts,sizes);
+        boxedFood(g,*amounts,live,staples,albumToppings,false,1.f,blend,66.f,recipeAmounts,sizes,sceneScale);
     }
     // The low front pieces sit behind the foam rim and its thick front wall.
     ScopedGraphicsState front(g);
@@ -823,7 +851,10 @@ inline void riceLayer(Graphics& g,const Motion& m,const Game& game,FoodLayer lay
         const auto& entry=staple(part.kind);
         if(!entry.grain||!entry.art.svg){
             const auto flex=noodles?noodles->local(i,grain.angle):NoodleFlex{};
-            stapleMorsel(g,part.kind,p.X,p.Y,staplePieceScale(entry),grain.angle*57.3f,m.visible,game.blend,BYTE(255*opacity),i,flex,game.mainCooked(part));return;
+            const float size=taste::isWrapper(part.kind)
+                ? wrapperArtScale(entry.art,wrapperSkinWidth(entry),kitchenSceneScale)
+                : staplePieceScale(entry);
+            stapleMorsel(g,part.kind,p.X,p.Y,size,grain.angle*57.3f,m.visible,game.blend,BYTE(255*opacity),i,flex,game.mainCooked(part));return;
         }
         auto sprite=entry.art.svg.get();
         const float dx=std::cos(grain.angle)*(1.7f+grain.variation),dy=std::sin(grain.angle)*1.65f;
@@ -940,7 +971,8 @@ inline void wrappedDumplings(Graphics& g,const Motion& m,const Game& game,const 
         const auto& unit=sceneProp((std::string(family)+std::to_string(i%5+1)).c_str());
         if(!unit.svg)continue;
         const auto at=grainPoint(m,m.grains[(i*stride)%kitchen::grainCount]);
-        const float size=wrapperScale(game.wrapSize[i]);
+        const float width=dumplingWidth*wrapperScale(game.wrapSize[i]);
+        const float size=wrapperArtScale(unit,width,kitchenSceneScale);
         // A skin that has just eaten its share swells into this shape, so it springs the
         // way the served box does. Only the skin that changed is affected.
         const auto pop=servingPop(float(m.now-m.foldedAt[i]));

@@ -317,21 +317,18 @@ struct Game {
     void wrapStep() {
         if (!wrapperPot())
             return;
-        const int lower = wrapperLower(), upper = wrapperUpper();
-        const long long available = taste::total(portions) - wrapSpent;
-        const int skins = wrapperCount - wrapped;
-        if (skins <= 0 || available < lower)
-            return;
-        const int feeding = int(std::min<long long>(skins, std::max<long long>(1, available / lower)));
-        const int each = int(std::clamp<long long>(available / feeding, lower, upper));
-        for (int i = 0; i < feeding; ++i) {
-            wrapSize[wrapped] = float(each) / float(upper);
-            ++wrapped;
+        const auto spent = foldWrappers(taste::total(portions) - wrapSpent, wrapped, wrapSize);
+        if (spent) {
+            wrapSpent += spent;
+            dirty = true;
         }
-        wrapSpent += static_cast<long long>(each) * feeding;
-        dirty = true;
     }
-    WrapSizes platedWrapSizes(const PortionBag& amounts, int folded = 0, WrapSizes sizes = {}) const;
+    static WrapSizes platedWrapSizes(int folded, WrapSizes sizes) {
+        std::fill(sizes.begin() + std::clamp(folded, 0, wrapperCount), sizes.end(), 0.f);
+        return sizes;
+    }
+    WrapSizes cookbookWrapSizes(const PortionBag& amounts) const;
+    long long foldWrappers(long long available, int& folded, WrapSizes& sizes) const;
     bool advance(Action action, int completedHeavyMs = 0);
     void setHeavyProgress(int workedMs, int targetMs, bool qualified);
     bool setTraysShown(const std::set<plugins::ContentId>& selected,bool shown) {

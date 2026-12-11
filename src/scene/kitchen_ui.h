@@ -458,8 +458,9 @@ static std::vector<std::wstring> details(const plugins::PackInfo& p,int width){
                 if(unlocked){
                     const auto visual=taste::iconAmounts(id,game.dishFirst[id]);
                     const auto& original=game.dishFirst[id];
-                    art::servedDish(g,&visual,nullptr,game.dishStaples[id],36,taste::stallOf(id)==1,90.f,&original,
-                                    game.platedWrapSizes(original));
+                    const auto& staples=game.dishStaples[id];
+                    const auto sizes=taste::isWrapper(taste::potBase(staples))?game.cookbookWrapSizes(original):Game::WrapSizes{};
+                    art::servedDish(g,&visual,nullptr,staples,36,taste::stallOf(id)==1,90.f,&original,sizes);
                 }else{
                     art::image(g,game.registry->prop(plugins::Prop::locked),255,100);
                 }

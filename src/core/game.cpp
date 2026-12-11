@@ -2,26 +2,23 @@
 #include <numeric>
 #include <utility>
 
-namespace {
-void fillRemainingWrappers(Game::WrapSizes& sizes, int folded, long long available, int upper) {
-    const int remaining = Game::wrapperCount - folded;
-    if (remaining <= 0)
-        return;
-    available = std::clamp(available, 0LL, static_cast<long long>(remaining) * upper);
-    const auto share = available / remaining;
-    const auto extra = available % remaining;
-    for (int i = 0; i < remaining; ++i)
-        sizes[folded+i] = float(share + (i < extra)) / float(upper);
-}
+long long Game::foldWrappers(long long available, int& folded, WrapSizes& sizes) const {
+    const int lower = wrapperLower(), upper = wrapperUpper();
+    const int skins = wrapperCount - folded;
+    if (skins <= 0 || available < lower)
+        return 0;
+    const int feeding = int(std::min<long long>(skins, available / lower));
+    const int each = int(std::min<long long>(available / feeding, upper));
+    for (int i = 0; i < feeding; ++i)
+        sizes[folded++] = float(each) / float(upper);
+    return static_cast<long long>(each) * feeding;
 }
 
-Game::WrapSizes Game::platedWrapSizes(const PortionBag& amounts, int folded, WrapSizes sizes) const {
-    const int upper = wrapperUpper();
-    long long available = taste::total(amounts);
-    // Older snapshots may have stopped folding before serving.
-    for (int i = 0; i < folded; ++i)
-        available -= std::lround(sizes[i] * upper);
-    fillRemainingWrappers(sizes, folded, available, upper);
+Game::WrapSizes Game::cookbookWrapSizes(const PortionBag& amounts) const {
+    // The cookbook stores ingredients, so preview what one toss can fold from that recipe.
+    WrapSizes sizes{};
+    int folded = 0;
+    foldWrappers(taste::total(amounts), folded, sizes);
     return sizes;
 }
 
@@ -121,10 +118,6 @@ void Game::serve(Action action, int heavyDurationMs) {
         lastDualWasSoup = boiled;
     const bool first = dishServings[slot] == 0;
     lastServeBoiled = boiled;
-    if (wrapperPot()) {
-        fillRemainingWrappers(wrapSize, wrapped, taste::total(portions)-wrapSpent, wrapperUpper());
-        wrapped = wrapperCount;
-    }
 
     ServingReward reward;
     reward.base = taste::base(slot);

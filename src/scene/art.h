@@ -132,7 +132,7 @@ private:
     // Written once because the forelegs have to name the same mapping again.
     static void kitchenTransform(Matrix& m) {
         m.Translate(faceX, 240);
-        m.Scale(.92f, .92f);
+        m.Scale(kitchenSceneScale, kitchenSceneScale);
         m.Translate(-faceX, -218);
     }
     void drawKitchen(GraphicsPath& face) const {
@@ -289,7 +289,7 @@ private:
             const auto pop = servingPop(float(motion.now - motion.potLandedAt));
             graphics.TranslateTransform(mx, my + ry * .55f + std::sin(t * 2.6f) * .8f);
             graphics.ScaleTransform(pop.x, pop.y);
-            const auto sizes = game.platedWrapSizes(game.soupPortions, game.soupWrapped, game.soupWrapSize);
+            const auto sizes = Game::platedWrapSizes(game.soupWrapped, game.soupWrapSize);
             boxedFood(graphics, game.soupPortions, &motion.soupToppings, game.soupStaples, 11, true,
                       rx * .95f / 56.f, float(game.soupBlend), rx * .96f, nullptr, sizes);
         }
