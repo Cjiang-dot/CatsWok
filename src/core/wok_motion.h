@@ -149,6 +149,7 @@ struct Motion {
     double potLandedAt=-100;
     int aromaFlash=0;
     bool completedHeavy=false;
+    // Scene-space reference for heavy wok height, independent of the animated head.
     static constexpr float eyeLine=121;
     std::array<Sprinkle,32> rain{};
     std::array<Grain,grainCount> grains{};
@@ -229,7 +230,7 @@ struct Motion {
     struct HeavyProfile {float thresholdScale,extraSeconds;};
     HeavyProfile heavyProfile() const {
         if(heavyTier==1)return {.68f,1.13f};
-        if(heavyTier==2)return {.85f,2.63f};
+        if(heavyTier==2)return {.45f,2.63f};
         return {heavyTier==3?1.20f:1.f,0.f};
     }
     void updateHeavyPile(){

@@ -2,7 +2,7 @@
 #include "wok_motion.h"
 
 namespace kitchen {
-inline constexpr float faceX = 191, eyeY = 121;
+inline constexpr float faceX = 191, eyeY = Motion::eyeLine;
 
 template<class Point>
 struct HeadProjection {

@@ -208,8 +208,35 @@ void checkHeavyHeight(){
     wrapper.updateHeavyPile();
     require(!wrapper.isHeavy() && wrapper.heavyWorked==0 && wrapper.heavyTarget==0,
             "A wrapper pot can restore or qualify as a heavy wok");
+    // Isolate the particle path from the pile height to check both integer boundaries.
+    for(int tier:{1,2}){
+        Motion loaded;
+        loaded.heavyTier=tier;
+        loaded.heavyCapacity=tier==1?108:216;
+        const int startsAt=tier==1?74:98;
+        loaded.landedPieces=startsAt-1;
+        loaded.updateHeavyPile();
+        require(!loaded.isHeavy(),"The wok qualifies below its landed-particle threshold");
+        loaded.landedPieces=startsAt;
+        loaded.updateHeavyPile();
+        require(loaded.isHeavy() && loaded.heavySeconds()>=5.f/3 && loaded.heavySeconds()<1.70f,
+                "A wok at the particle threshold must qualify with a short charge");
+        loaded.landedPieces=loaded.heavyCapacity;
+        const float fullSeconds=tier==1?5.f/3+1.13f:5.f/3+2.63f;
+        require(std::abs(loaded.heavySeconds()-fullSeconds)<.001f,"The full-wok charge limit changed");
+    }
+
+    Motion second;
+    second.heavyTier=2;
+    second.heavyCapacity=216;
+    portions={};portions[sausage]=108;
+    second.restorePot(portions);
+    second.updateHeavyPile();
+    require(second.isHeavy(),"The second wok cannot qualify with 108 single-particle solid portions");
+
     Motion unlimited;
     unlimited.heavyTier=3;
+    portions={};portions[egg]=1;
     unlimited.restorePot(portions);
     unlimited.pieces[0].grain.z=420;
     unlimited.updateHeavyPile();
