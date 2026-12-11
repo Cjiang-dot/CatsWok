@@ -151,8 +151,21 @@ int main(){
                 auto target=original.positions[id];target.gx+=dx;target.gy-=dx;
                 const float end=x+dx*2*art::trayStepX*board.scale;
                 if(!backkitchen::inside(board.rect,end,y)||!original.canMove(id,target))continue;
-                require(ui.pointerMove(shop,end,y,820,650) && ui.dragValid,"Valid drag is rejected");
+                const bool dryOrPaste=!isWet(id)||ingredient(id).wet!=plugins::Wet::liquid;
+                ui.trayDragStep=3u-(std::uint32_t(id)%4u);
+                require(ui.pointerMove(shop,end,y,820,650,2.1) && ui.dragValid,"Valid drag is rejected");
+                require(ui.traySettles.count(id)==size_t(dryOrPaste),"Valid drag does not animate the selected solid tray");
                 require(ui.pointerUp(shop,end,y,820,650,2.2) && art::TrayLayout(shop).positions[id]==target,"Drag does not retain its final position");
+                if(dryOrPaste){
+                    const auto& settle=ui.traySettles.at(id);
+                    require(settle.lift(2.1,2,5,6)<-2.f && settle.lift(2.1,0,1,6)==0.f,
+                            "The loose piece does not move independently of the bottom of the pile");
+                    const auto frame=ui.traySettleFrame;
+                    require(ui.tickTrayEffects(shop,2.25) && ui.traySettles.count(id) &&
+                            ui.traySettleFrame!=frame,"The tray animation stops when the player releases the pointer");
+                    require(ui.tickTrayEffects(shop,2.6) && ui.traySettles.empty() &&
+                            !ui.tickTrayEffects(shop,2.7),"Settled ingredients keep requesting frames");
+                }
                 moved=true;break;
             }
             require(moved,"Could not find an open drop position");
@@ -182,7 +195,7 @@ int main(){
                 const float endX=groupX+(dx-dy)*art::trayStepX*groupBoard.scale;
                 const float endY=groupY+(dx+dy)*art::trayStepY*groupBoard.scale;
                 if(!backkitchen::inside(groupBoard.rect,endX,endY)||!afterSingle.canMove(moves))continue;
-                require(ui.pointerMove(shop,endX,endY,820,650) && ui.dragValid,"Legal group drag was rejected");
+                require(ui.pointerMove(shop,endX,endY,820,650,3.1) && ui.dragValid,"Legal group drag was rejected");
                 require(ui.pointerUp(shop,endX,endY,820,650,3.2),"Group drag did not consume the release");
                 const art::TrayLayout afterGroup(shop);
                 for(const auto& [id,p]:moves)require(afterGroup.positions[id]==p,"Group drag lost a tray or changed its offset");

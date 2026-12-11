@@ -172,7 +172,7 @@ struct App {
         frame.tossKeyHeld=controls.holdingToss(keyFocus());
         delta={};
         const double t=seconds();
-        if(shopVisible() && controls.kitchen.tickTrayHold(game,t))refresh();
+        if(shopVisible() && controls.kitchen.tickTrayEffects(game,t))refresh();
         if(session.step(t,frame) && shopVisible()) refresh();
         auto next=windowLayout.update(session.game,session.motion);
         if((scene.offsetX!=next.offsetX || scene.offsetY!=next.offsetY) && game.x!=INT_MIN){
@@ -263,7 +263,7 @@ struct App {
             a->controls.kitchen.pointerDown(a->session.game,e->x,e->y,a->width(),a->height(),seconds());a->refresh();return TRUE;
         }),this);
         g_signal_connect(page,"motion-notify-event",reinterpret_cast<GCallback>(+[](GtkWidget*,GdkEventMotion* e,App* a)->gboolean{
-            if(a->controls.kitchen.pointerMove(a->session.game,e->x,e->y,a->width(),a->height()))a->refresh();return TRUE;
+            if(a->controls.kitchen.pointerMove(a->session.game,e->x,e->y,a->width(),a->height(),seconds()))a->refresh();return TRUE;
         }),this);
         g_signal_connect(page,"button-release-event",reinterpret_cast<GCallback>(+[](GtkWidget*,GdkEventButton* e,App* a)->gboolean{
             if(e->button!=1)return FALSE;

@@ -222,7 +222,7 @@ static unsigned binding(CGKeyCode key) {
 - (void)mouseDragged:(NSEvent*)event {
     const auto p=[self convertPoint:event.locationInWindow fromView:nil];
     auto* host=self.host;
-    if(host->controls->kitchen.pointerMove(host->session->game,p.x,p.y,int(self.bounds.size.width),int(self.bounds.size.height)))self.needsDisplay=YES;
+    if(host->controls->kitchen.pointerMove(host->session->game,p.x,p.y,int(self.bounds.size.width),int(self.bounds.size.height),now()))self.needsDisplay=YES;
 }
 - (void)mouseUp:(NSEvent*)event {
     const auto p=[self convertPoint:event.locationInWindow fromView:nil];
@@ -333,7 +333,7 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
 - (void)tick:(NSTimer*)sender {
     auto& game=session->game;
     const double t=now();
-    if(shop.visible && controls->kitchen.tickTrayHold(game,t))[self refreshShop];
+    if(shop.visible && controls->kitchen.tickTrayEffects(game,t))[self refreshShop];
     const NSPoint p=NSEvent.mouseLocation, local=[pet convertPoint:[panel convertPointFromScreen:p] fromView:nil];
     const float scale=game.scale/100.f;
     kitchen::FrameInput input;

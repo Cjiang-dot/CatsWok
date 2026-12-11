@@ -33,6 +33,9 @@ struct UI {
     double heldSince=0;
     PointF pointerStart;
     art::TrayMoves dragMoves;
+    std::map<int,art::TraySettle> traySettles;
+    double traySettleTime=0;
+    std::uint32_t trayDragStep=0,traySettleFrame=0;
     bool dragValid=false,holdConsumed=false;
     static constexpr i18n::Message tabs[]={msg::bases,msg::seasonings,msg::ingredients,msg::wardrobe,msg::recipes,msg::settings};
     static plugins::Kind shelfFor(int group){return plugins::Kind(std::clamp(group,0,3));}
@@ -166,8 +169,11 @@ struct UI {
                 for(const auto& [id,p]:dragMoves)layout.positions[id]=p;
                 layout.sort();
             }
-            for(int id:layout.order)
-                art::brickTray(g,layout.positions[id],id,false,game.biasChance,true,0,selectedTrays.count(id)!=0);
+            for(int id:layout.order){
+                const auto settle=traySettles.find(id);
+                art::brickTray(g,layout.positions[id],id,false,game.biasChance,true,0,selectedTrays.count(id)!=0,false,0,
+                               settle!=traySettles.end()?&settle->second:nullptr,traySettleTime);
+            }
             if(!dragValid)
                 for(const auto& [id,p]:dragMoves)art::brickTray(g,p,id,false,game.biasChance,true,0,true,true);
         }
@@ -252,7 +258,19 @@ struct UI {
         }
         cancelPointer();return false;
     }
-    bool pointerMove(const Game& game,float x,float y,int width,int height){
+    bool tickTrayEffects(const Game& game,double now){
+        const bool held=tickTrayHold(game,now);
+        if(traySettles.empty())return held;
+        traySettleTime=now;
+        for(auto i=traySettles.begin();i!=traySettles.end();){
+            if(now-i->second.started>=art::TraySettle::duration)i=traySettles.erase(i);
+            else ++i;
+        }
+        ++traySettleFrame;
+        return held || trayEditor(game);
+    }
+
+    bool pointerMove(const Game& game,float x,float y,int width,int height,double now){
         if(heldTray>=0 && std::hypot(x-pointerStart.X,y-pointerStart.Y)>8.f){heldTray=-1;holdConsumed=true;}
         if(dragTray<0 || !trayEditor(game))return false;
         const art::TrayLayout layout(game);
@@ -268,12 +286,29 @@ struct UI {
             auto p=layout.positions[id];p.gx+=dx;p.gy+=dy;moves.emplace(id,p);
         }
         const bool within=inside(board.rect,point.X,point.Y);
-        if(moves==dragMoves && within && dragValid)return false;
-        dragValid=within && (moves.empty() || layout.canMove(moves));
-        dragMoves=std::move(moves);return true;
+        const bool valid=within && (moves.empty() || layout.canMove(moves));
+        if(moves==dragMoves && valid==dragValid)return false;
+        if(valid && moves!=dragMoves){
+            ++trayDragStep;
+            for(int id:selectedTrays){
+                const auto previous=dragMoves.find(id),next=moves.find(id);
+                const auto from=dragValid && previous!=dragMoves.end()?previous->second:layout.positions[id];
+                const auto to=next!=moves.end()?next->second:layout.positions[id];
+                if(from==to || (isWet(id) && ingredient(id).wet==plugins::Wet::liquid))continue;
+                const bool rising=to.gx+to.gy<from.gx+from.gy || to.layer>from.layer;
+                const auto step=trayDragStep+std::uint32_t(id);
+                if(!rising && step%4!=0)continue;
+                const auto active=traySettles.find(id);
+                if(active!=traySettles.end() && now-active->second.started<.35)continue;
+                traySettles[id]={now,step%3==0};
+                traySettleTime=now;
+                ++traySettleFrame;
+            }
+        }
+        dragValid=valid;dragMoves=std::move(moves);return true;
     }
     bool pointerUp(Game& game,float x,float y,int width,int height,double now){
-        pointerMove(game,x,y,width,height);tickTrayHold(game,now);
+        pointerMove(game,x,y,width,height,now);tickTrayHold(game,now);
         if(dragTray>=0 && !dragMoves.empty()){
             if(dragValid)art::TrayLayout(game).saveMoves(game,dragMoves);
             else note=msg::trayPlacementBlocked.wide();

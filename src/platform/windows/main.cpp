@@ -366,7 +366,7 @@ struct App {
         if(session.preferIngredient(id)){updateShop();render();}
     }
     void tick(double now) {
-        if(shop && controls.kitchen.tickTrayHold(session.game,now))updateShop();
+        if(shop && controls.kitchen.tickTrayEffects(session.game,now))updateShop();
         if (dragging) {
             if (GetAsyncKeyState(VK_LBUTTON) & 0x8000) moveDrag();
             else finishDrag();
@@ -777,7 +777,7 @@ LRESULT CALLBACK shopProc(HWND window,UINT msg,WPARAM param,LPARAM data){
     case WM_MOUSEMOVE:{
         const auto client=app->kitchenClient();
         if(app->controls.kitchen.pointerMove(app->session.game,short(LOWORD(data))/app->kitchenScale,
-                                             short(HIWORD(data))/app->kitchenScale,client.cx,client.cy))app->updateShop();
+                                             short(HIWORD(data))/app->kitchenScale,client.cx,client.cy,seconds()))app->updateShop();
         return 0;
     }
     case WM_CAPTURECHANGED:app->controls.kitchen.cancelPointer();app->updateShop();return 0;
