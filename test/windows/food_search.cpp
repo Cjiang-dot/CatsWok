@@ -69,8 +69,13 @@ int main(){
             SendMessageW(shop,WM_LBUTTONDOWN,MK_LBUTTON,spot);
             require(app.controls.kitchen.heldTray==seasoning,"Native mouse-down ignored the batch gesture");
             require(app.controls.kitchen.tickTrayHold(app.session.game,seconds()+.6),"Native long press did not enter batch mode");
-            SendMessageW(shop,WM_LBUTTONUP,0,spot);
-            require(app.controls.kitchen.traySelection.size()==1 && app.session.game.displayed(seasoning),"Releasing a long press also toggles the tray");
+            const auto across=app.controls.kitchen.card(app.session.game,4,820);
+            const LPARAM acrossSpot=MAKELPARAM(int(across.X+20),int(across.Y+23));
+            const auto shown=app.session.game.inventory.shownIds;
+            SendMessageW(shop,WM_MOUSEMOVE,MK_LBUTTON,acrossSpot);
+            SendMessageW(shop,WM_LBUTTONUP,0,acrossSpot);
+            require(app.controls.kitchen.traySelection.size()==3 && app.session.game.inventory.shownIds==shown,
+                    "The native drag skipped cards or changed the displayed trays before confirmation");
             SendMessageW(shop,WM_KEYDOWN,VK_ESCAPE,0);
             require(app.shop==shop && !app.controls.kitchen.trayBatch,"Escape closes the shop instead of canceling batch mode");
             SendMessageW(shop,WM_LBUTTONDOWN,MK_LBUTTON,spot);

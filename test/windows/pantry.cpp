@@ -118,10 +118,36 @@ int main(){
             ui.setTab(shop,1);
             const auto seasoning=ui.entries(shop).front();
             const auto first=ui.card(shop,0,820);
-            require(ui.pointerDown(shop,first.X+18,first.Y+20,820,650,1.0),"Owned tray cannot start a hold");
-            require(!ui.tickTrayHold(shop,1.40) && !ui.trayBatch,"A short press starts batch mode");
-            require(ui.tickTrayHold(shop,1.51) && ui.trayBatch,"A held tray cannot start batch mode");
-            require(ui.pointerUp(shop,first.X+18,first.Y+20,820,650,1.53) && shop.displayed(seasoning.id),"Release switches the held tray instead of selecting it");
+            {
+                const auto listing=ui.entries(shop);
+                const auto secondRow=ui.card(shop,2,820),fourthRow=ui.card(shop,6,820);
+                const float x=first.X+18,y=first.Y+20;
+                const auto shown=shop.inventory.shownIds;
+                require(ui.pointerDown(shop,x,y,820,650,.1),
+                        "An owned tray cannot start a sweep");
+                ui.pointerMove(shop,x,secondRow.Y+20,820,650,.2);
+                require(!ui.tickTrayHold(shop,.75) && !ui.trayBatch &&
+                        ui.pointerUp(shop,x,secondRow.Y+20,820,650,.8),
+                        "Movement before the threshold activates a sweep");
+                require(ui.pointerDown(shop,x,y,820,650,1.) &&
+                        ui.pointerMove(shop,x,fourthRow.Y+20,820,650,1.6) && ui.traySelection.size()==4,
+                        "A fast held sweep skips intervening trays");
+                for(int i:{0,2,4,6})
+                    require(ui.traySelection.count(ingredient(listing[i].id).id),"A swept card was left out");
+                require(!ui.pointerMove(shop,x,fourthRow.Y+25,820,650,1.62) &&
+                        ui.traySelection.size()==4,"Moving inside a card toggles it twice");
+                const auto thirdRow=ui.card(shop,4,820);
+                require(ui.pointerMove(shop,x,thirdRow.Y+20,820,650,1.65) &&
+                        !ui.traySelection.count(ingredient(listing[4].id).id),"Re-entering a card did not deselect it");
+                require(ui.pointerUp(shop,x,thirdRow.Y+20,820,650,1.7) &&
+                        !ui.sweepingTrays && ui.traySelection.size()==3 && shop.inventory.shownIds==shown,
+                        "Release must keep the selection without changing which trays are shown");
+                require(ui.exitTrayMode(shop),"Could not exit batch selection");
+            }
+            require(ui.pointerDown(shop,first.X+18,first.Y+20,820,650,2.0),"Owned tray cannot start a hold");
+            require(!ui.tickTrayHold(shop,2.40) && !ui.trayBatch,"A short press starts batch mode");
+            require(ui.tickTrayHold(shop,2.51) && ui.trayBatch,"A held tray cannot start batch mode");
+            require(ui.pointerUp(shop,first.X+18,first.Y+20,820,650,2.53) && shop.displayed(seasoning.id),"Release switches the held tray instead of selecting it");
             ui.setTab(shop,2);
             const auto food=ui.entries(shop).front();
             const auto second=ui.card(shop,0,820);

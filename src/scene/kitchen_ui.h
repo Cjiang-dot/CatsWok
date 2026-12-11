@@ -31,7 +31,8 @@ struct UI {
     std::set<int> selectedTrays;
     int dragTray=-1,heldTray=-1;
     double heldSince=0;
-    PointF pointerStart;
+    PointF pointerStart,sweepPoint;
+    bool sweepingTrays=false;
     art::TrayMoves dragMoves;
     std::map<int,art::TraySettle> traySettles;
     double traySettleTime=0;
@@ -131,8 +132,8 @@ struct UI {
     static RectF alternateSoupToggle(int width){return {width-300.f,550,260,30};}
     bool trayEditor(const Game& game) const{return game.kitchenTab==5 && settingsPage==3;}
     bool trayMode(const Game& game) const{return trayBatch || trayEditor(game);}
-    void cancelPointer(){heldTray=dragTray=-1;holdConsumed=dragValid=false;dragMoves.clear();}
-    void suppressTrayPress(){if(heldTray>=0 || dragTray>=0){cancelPointer();holdConsumed=true;}}
+    void cancelPointer(){heldTray=dragTray=-1;holdConsumed=dragValid=sweepingTrays=false;dragMoves.clear();}
+    void suppressTrayPress(){if(heldTray>=0 || dragTray>=0 || sweepingTrays){cancelPointer();holdConsumed=true;}}
     void openTrayEditor(Game& game){setTab(game,5);settingsPage=3;selectedTrays.clear();}
     bool exitTrayMode(const Game& game){
         if(!trayMode(game))return false;
@@ -227,7 +228,7 @@ struct UI {
         note.clear();return true;
     }
     bool pointerDown(const Game& game,float x,float y,int width,int height,double now){
-        cancelPointer();pointerStart={x,y};
+        cancelPointer();pointerStart=sweepPoint={x,y};
         if(trayEditor(game)){
             const art::TrayLayout layout(game);
             const auto point=settingsPoint(x,y,width,height);
@@ -241,7 +242,7 @@ struct UI {
             note.clear();holdConsumed=true;
             return true;
         }
-        if(trayBatch || (game.kitchenTab!=1 && game.kitchenTab!=2)||y<top(game)||y>=height-48)return false;
+        if((game.kitchenTab!=1 && game.kitchenTab!=2)||y<top(game)||y>=height-48)return false;
         const auto items=entries(game);
         for(int n=0;n<int(items.size());++n)
             if(inside(card(game,n,width),x,y) && game.inventory.owned[game.foodHandle(items[n].id)]){
@@ -254,7 +255,7 @@ struct UI {
         if((game.kitchenTab==1 || game.kitchenTab==2) && heldTray<ingredientCount() &&
            game.inventory.owned[game.foodHandle(heldTray)]){
             trayBatch=true;traySelection.insert(ingredient(heldTray).id);
-            heldTray=-1;holdConsumed=true;note.clear();return true;
+            heldTray=-1;sweepingTrays=holdConsumed=true;note.clear();return true;
         }
         cancelPointer();return false;
     }
@@ -270,8 +271,55 @@ struct UI {
         return held || trayEditor(game);
     }
 
+    // Track the segment between pointer events so fast drags visit the cards they cross.
+    static bool crossesTrayCard(const RectF& card,PointF start,PointF end){
+        float enter=0.f,leave=1.f;
+        auto clip=[&](float from,float to,float low,float high){
+            const float delta=to-from;
+            if(delta==0.f)return from>=low && from<high;
+            float entry=(low-from)/delta,exit=(high-from)/delta;
+            if(entry>exit)std::swap(entry,exit);
+            enter=std::max(enter,entry);
+            leave=std::min(leave,exit);
+            return enter<leave;
+        };
+        return clip(start.X,end.X,card.X,card.X+card.Width) &&
+               clip(start.Y,end.Y,card.Y,card.Y+card.Height);
+    }
+
+    bool sweepTrays(const Game& game,PointF to,int width,int height){
+        const auto start=sweepPoint;
+        sweepPoint=to;
+        if(start.X==to.X && start.Y==to.Y)return false;
+        bool changed=false;
+        const auto items=entries(game);
+        for(int i=0;i<int(items.size());++i){
+            const int id=items[i].id;
+            if(!game.inventory.owned[game.foodHandle(id)])continue;
+            auto visible=card(game,i,width);
+            const float bottom=std::min(float(height-48),visible.Y+visible.Height);
+            visible.Y=std::max(top(game),visible.Y);
+            visible.Height=bottom-visible.Y;
+            if(visible.Height<=0.f || inside(visible,start.X,start.Y))continue;
+            if(inside(visible,to.X,to.Y) || crossesTrayCard(visible,start,to)){
+                toggleTraySelection(id);
+                changed=true;
+            }
+        }
+        return changed;
+    }
+
+    void toggleTraySelection(int id){
+        const auto& key=ingredient(id).id;
+        if(!traySelection.erase(key))traySelection.insert(key);
+    }
+
     bool pointerMove(const Game& game,float x,float y,int width,int height,double now){
-        if(heldTray>=0 && std::hypot(x-pointerStart.X,y-pointerStart.Y)>8.f){heldTray=-1;holdConsumed=true;}
+        const bool activated=tickTrayHold(game,now);
+        if(sweepingTrays)return sweepTrays(game,{x,y},width,height) || activated;
+        if(heldTray>=0 && std::hypot(x-pointerStart.X,y-pointerStart.Y)>8.f){
+            heldTray=-1;holdConsumed=true;
+        }
         if(dragTray<0 || !trayEditor(game))return false;
         const art::TrayLayout layout(game);
         if(!layout.visible[dragTray]){cancelPointer();return true;}
@@ -308,7 +356,7 @@ struct UI {
         dragValid=valid;dragMoves=std::move(moves);return true;
     }
     bool pointerUp(Game& game,float x,float y,int width,int height,double now){
-        pointerMove(game,x,y,width,height,now);tickTrayHold(game,now);
+        pointerMove(game,x,y,width,height,now);
         if(dragTray>=0 && !dragMoves.empty()){
             if(dragValid)art::TrayLayout(game).saveMoves(game,dragMoves);
             else note=msg::trayPlacementBlocked.wide();
@@ -676,8 +724,7 @@ public:
         note.clear();
         if(trayBatch){
             if(e.kind!=Kind::item || !game.inventory.owned[game.foodHandle(e.id)])return false;
-            const auto& id=ingredient(e.id).id;
-            if(!traySelection.erase(id))traySelection.insert(id);
+            toggleTraySelection(e.id);
             return false;
         }
         if(e.kind==Kind::pot){
