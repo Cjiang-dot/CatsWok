@@ -188,17 +188,29 @@ inline void brickTray(Graphics& g,const TrayPosition& position,int id,bool biase
     const auto center=(faces[0][0]+faces[0][2])*.5f;
     Pen edge(rgb(invalid?0xB85042:selected?0x8C7443:0x67716C),selected?1.7f:1.05f);
     edge.SetLineJoin(LineJoinRound);
-    const unsigned colors[]={0xECEADB,0xCBCBB9,0xAAB3A6};
+    const auto& food=ingredient(id);
+    const bool wet=isWet(id);
+    const unsigned colors[]={riceTint(0xECEADB,food.color,.14f),riceTint(0xCBCBB9,food.color,.12f),
+                             riceTint(0xAAB3A6,food.color,.12f)};
     for(int f:{1,2,0}){
         GraphicsPath face;path(face,faces[f]);
-        SolidBrush fill(rgb(colors[f]));g.FillPath(&fill,&face);g.DrawPath(&edge,&face);
+        SolidBrush fill(rgb(colors[f]));g.FillPath(&fill,&face);
+        if(f!=0){
+            // The plastic picks up extra colour just below the opening.
+            const auto& side=faces[f];
+            const auto left=side[0]+(side[3]-side[0])*.43f;
+            const auto right=side[1]+(side[2]-side[1])*.43f;
+            GraphicsPath contents;path(contents,{side[0],side[1],right,left});
+            SolidBrush throughWall(rgb(food.color,17));
+            g.FillPath(&throughWall,&contents);
+        }
+        g.DrawPath(&edge,&face);
     }
     TrayFace interior=faces[0];
     for(auto& point:interior)point=center+(point-center)*.83f;
     GraphicsPath lip;path(lip,interior);
-    const auto& food=ingredient(id);
-    const bool wet=isWet(id);
-    SolidBrush contents(rgb(wet?food.color:0xC9C1A2));g.FillPath(&contents,&lip);
+    SolidBrush contents(rgb(wet?food.color:riceTint(0xC9C1A2,food.color,.24f)));
+    g.FillPath(&contents,&lip);
     {
         ScopedGraphicsState clip(g);
         {
@@ -209,7 +221,7 @@ inline void brickTray(Graphics& g,const TrayPosition& position,int id,bool biase
                 auto floor=interior;
                 for(auto& point:floor)point.y+=2.2f;
                 GraphicsPath base;path(base,floor);
-                SolidBrush fill(rgb(0xDBD2B5));g.FillPath(&fill,&base);
+                SolidBrush fill(rgb(riceTint(0xDBD2B5,food.color,.24f)));g.FillPath(&fill,&base);
             }
         }
         if(!wet || food.wet!=plugins::Wet::liquid){
@@ -241,6 +253,7 @@ inline void brickTray(Graphics& g,const TrayPosition& position,int id,bool biase
             std::array<kitchen::Vec,24> feet{};
             const float phase=2.399963f+scatter(0,2)*1.5f;
             const float peak=2.4f*(wet?2.5f:food.sparse?2.f:3.f);
+            constexpr float baseSpread=.34f;
             int supportStart=0;
             for(int level=0;level<int(layers.size());++level){
                 const int layerStart=count;
@@ -248,15 +261,15 @@ inline void brickTray(Graphics& g,const TrayPosition& position,int id,bool biase
                     const float angle=phase+float(count)*2.399963f;
                     const kitchen::Vec around{std::cos(angle),std::sin(angle)};
                     // Each ring tapers inward. Its lower neighbours support the pieces on its slope.
-                    const float spread=.20f-.034f*level;
+                    const float spread=baseSpread-.07f*level;
                     const float ring=spread*std::sqrt((float(i)+.65f)/float(layers[level]));
                     auto fromCenter=around*ring;
                     if(level>0){
                         const int below=layers[level-1];
                         const int support=supportStart+int((std::uint32_t(i*below/layers[level])+arrangement)%below);
                         const float gap=.07f+.02f*scatter(count,1);
-                        const auto resting=(feet[support]-center)*.56f+around*gap;
-                        fromCenter=fromCenter*.35f+resting*.65f;
+                        const auto resting=(feet[support]-center)*.72f+around*gap;
+                        fromCenter=fromCenter*.52f+resting*.48f;
                     }
                     fromCenter=fromCenter+kitchen::Vec{scatter(count,0)*.022f,scatter(count,1)*.022f};
                     fromCenter=fromCenter.limited(spread);
@@ -265,7 +278,7 @@ inline void brickTray(Graphics& g,const TrayPosition& position,int id,bool biase
                     const auto at=interior[0]+u*position.x+v*position.y+kitchen::Vec{nudge*.4f,2.2f};
                     // Sample a rounded height field. Lower pieces are embedded in the mound,
                     // while the last layer traces the top of the same curved surface.
-                    const float d=std::min(1.f,fromCenter.length()/.20f);
+                    const float d=std::min(1.f,fromCenter.length()/baseSpread);
                     const float lift=std::max(0.f,peak*(1.f-d*d)-1.55f*(3-level));
                     pieces[count]={at,float((id*19+count*47)%95)-45.f+20.f*scatter(count,2),lift,level,count};
                     ++count;
