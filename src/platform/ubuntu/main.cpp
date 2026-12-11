@@ -377,7 +377,7 @@ struct App {
         gtk_status_icon_set_title(tray,msg::appTitle.utf8());
         gtk_status_icon_set_tooltip_text(tray,msg::appTitle.utf8());
         g_signal_connect(tray,"popup-menu",G_CALLBACK(+[](GtkStatusIcon* icon,guint button,guint time,App* a){
-            a->preparePopup();
+            a->preparePopup(true);
             gtk_menu_popup(GTK_MENU(a->menu),nullptr,nullptr,gtk_status_icon_position_menu,icon,button,time);
         }),this);
         g_signal_connect(tray,"notify::embedded",G_CALLBACK(+[](GObject*,GParamSpec*,App* a){
@@ -490,61 +490,66 @@ struct App {
         }
     }
 
-    void preparePopup() {
+    // Two menus over one command set: the pet window offers kitchen actions, the status icon
+    // offers session actions. Quit stays on both so pass-through can always be undone.
+    void preparePopup(bool fromTray) {
         if(menu)gtk_widget_destroy(menu);
         menu=gtk_menu_new();
-        addItem(msg::kitchenTitle.utf8(),+[](GtkMenuItem*,App* a){a->openShop();});
-        addItem(msg::trayLayoutTitle.utf8(),+[](GtkMenuItem*,App* a){a->controls.kitchen.openTrayEditor(a->session.game);a->openShop();});
-        addItem(session.game.paused?msg::resumeCooking.utf8():msg::pauseCooking.utf8(),+[](GtkMenuItem*,App* a){
-            a->controls.togglePause(seconds());a->havePointer=false;
-        });
-        GtkWidget* sizes=gtk_menu_new();
-        GtkWidget* scaleItem=gtk_menu_item_new_with_label(msg::scale.utf8());
-        gtk_menu_item_set_submenu(GTK_MENU_ITEM(scaleItem),sizes);gtk_menu_shell_append(GTK_MENU_SHELL(menu),scaleItem);
-        for(int n:kitchen::windowScales){
-            GtkWidget* item=gtk_menu_item_new_with_label(cairodraw::utf8(msg::percent.format(n).c_str()).c_str());
-            g_object_set_data(G_OBJECT(item),"scale",GINT_TO_POINTER(n));
-            gtk_menu_shell_append(GTK_MENU_SHELL(sizes),item);
-            g_signal_connect(item,"activate",reinterpret_cast<GCallback>(+[](GtkMenuItem* it,App* a){
-                a->session.setScale(GPOINTER_TO_INT(g_object_get_data(G_OBJECT(it),"scale")));
-                a->resizePet();
+        if(fromTray){
+            addItem(session.game.paused?msg::resumeCooking.utf8():msg::pauseCooking.utf8(),+[](GtkMenuItem*,App* a){
+                a->controls.togglePause(seconds());a->havePointer=false;
+            });
+            auto* launch=gtk_check_menu_item_new_with_label(msg::launchAtLogin.utf8());
+            gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(launch),login_startup::enabled());
+            gtk_menu_shell_append(GTK_MENU_SHELL(menu),launch);
+            g_signal_connect(launch,"activate",G_CALLBACK(+[](GtkCheckMenuItem* item,App* app){
+                if(!login_startup::setEnabled(gtk_check_menu_item_get_active(item),msg::appTitle.utf8())){
+                    auto* dialog=gtk_message_dialog_new(app->dialogOwner(),GTK_DIALOG_MODAL,GTK_MESSAGE_ERROR,
+                        GTK_BUTTONS_CLOSE,"%s",msg::launchAtLoginFailed.utf8());
+                    app->runDialog(dialog);
+                }
             }),this);
-        }
-        addObsMenu();
-        auto* launch=gtk_check_menu_item_new_with_label(msg::launchAtLogin.utf8());
-        gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(launch),login_startup::enabled());
-        gtk_menu_shell_append(GTK_MENU_SHELL(menu),launch);
-        g_signal_connect(launch,"activate",G_CALLBACK(+[](GtkCheckMenuItem* item,App* app){
-            if(!login_startup::setEnabled(gtk_check_menu_item_get_active(item),msg::appTitle.utf8())){
-                auto* dialog=gtk_message_dialog_new(app->dialogOwner(),GTK_DIALOG_MODAL,GTK_MESSAGE_ERROR,
-                    GTK_BUTTONS_CLOSE,"%s",msg::launchAtLoginFailed.utf8());
-                app->runDialog(dialog);
+            addItem(msg::startOver.utf8(),+[](GtkMenuItem*,App* a){a->performTool(kitchen::ToolAction::restart);});
+            addItem(msg::openSourceLicenses.utf8(),+[](GtkMenuItem*,App* a){
+                auto* dialog=gtk_message_dialog_new(a->dialogOwner(),GTK_DIALOG_MODAL,GTK_MESSAGE_OTHER,GTK_BUTTONS_CLOSE,
+                    "%s",msg::openSourceLicenses.utf8());
+                gtk_window_set_title(GTK_WINDOW(dialog),msg::openSourceLicenses.utf8());
+                auto* scroll=gtk_scrolled_window_new(nullptr,nullptr);
+                gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
+                auto* text=GTK_TEXT_VIEW(gtk_text_view_new());
+                gtk_text_view_set_editable(text,FALSE);
+                gtk_text_view_set_wrap_mode(text,GTK_WRAP_WORD_CHAR);
+                gtk_text_buffer_set_text(gtk_text_view_get_buffer(text),cairodraw::utf8(embedded_fonts::notices().c_str()).c_str(),-1);
+                gtk_container_add(GTK_CONTAINER(scroll),GTK_WIDGET(text));
+                gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dialog))),scroll,TRUE,TRUE,0);
+                gtk_window_set_default_size(GTK_WINDOW(dialog),600,390);
+                gtk_widget_show_all(dialog);
+                a->runDialog(dialog);
+            });
+        }else{
+            addItem(msg::kitchenTitle.utf8(),+[](GtkMenuItem*,App* a){a->openShop();});
+            addItem(msg::trayLayoutTitle.utf8(),+[](GtkMenuItem*,App* a){a->controls.kitchen.openTrayEditor(a->session.game);a->openShop();});
+            GtkWidget* sizes=gtk_menu_new();
+            GtkWidget* scaleItem=gtk_menu_item_new_with_label(msg::scale.utf8());
+            gtk_menu_item_set_submenu(GTK_MENU_ITEM(scaleItem),sizes);gtk_menu_shell_append(GTK_MENU_SHELL(menu),scaleItem);
+            for(int n:kitchen::windowScales){
+                GtkWidget* item=gtk_menu_item_new_with_label(cairodraw::utf8(msg::percent.format(n).c_str()).c_str());
+                g_object_set_data(G_OBJECT(item),"scale",GINT_TO_POINTER(n));
+                gtk_menu_shell_append(GTK_MENU_SHELL(sizes),item);
+                g_signal_connect(item,"activate",reinterpret_cast<GCallback>(+[](GtkMenuItem* it,App* a){
+                    a->session.setScale(GPOINTER_TO_INT(g_object_get_data(G_OBJECT(it),"scale")));
+                    a->resizePet();
+                }),this);
             }
-        }),this);
-        addItem(msg::startOver.utf8(),+[](GtkMenuItem*,App* a){a->performTool(kitchen::ToolAction::restart);});
-        addItem(msg::openSourceLicenses.utf8(),+[](GtkMenuItem*,App* a){
-            auto* dialog=gtk_message_dialog_new(a->dialogOwner(),GTK_DIALOG_MODAL,GTK_MESSAGE_OTHER,GTK_BUTTONS_CLOSE,
-                "%s",msg::openSourceLicenses.utf8());
-            gtk_window_set_title(GTK_WINDOW(dialog),msg::openSourceLicenses.utf8());
-            auto* scroll=gtk_scrolled_window_new(nullptr,nullptr);
-            gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
-            auto* text=GTK_TEXT_VIEW(gtk_text_view_new());
-            gtk_text_view_set_editable(text,FALSE);
-            gtk_text_view_set_wrap_mode(text,GTK_WRAP_WORD_CHAR);
-            gtk_text_buffer_set_text(gtk_text_view_get_buffer(text),cairodraw::utf8(embedded_fonts::notices().c_str()).c_str(),-1);
-            gtk_container_add(GTK_CONTAINER(scroll),GTK_WIDGET(text));
-            gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dialog))),scroll,TRUE,TRUE,0);
-            gtk_window_set_default_size(GTK_WINDOW(dialog),600,390);
-            gtk_widget_show_all(dialog);
-            a->runDialog(dialog);
-        });
+            addObsMenu();
+        }
         addItem(msg::quit.utf8(),+[](GtkMenuItem*,App* a){gtk_widget_destroy(a->pet);});
         g_signal_connect(menu,"deactivate",reinterpret_cast<GCallback>(+[](GtkMenuShell*,App* a){a->menuOpen=false;a->havePointer=false;}),this);
         controls.cancelInput();menuOpen=true;
         gtk_widget_show_all(menu);
     }
     void popup(GdkEventButton* event) {
-        preparePopup();
+        preparePopup(false);
         gtk_menu_popup_at_pointer(GTK_MENU(menu),reinterpret_cast<GdkEvent*>(event));
     }
     void start() {

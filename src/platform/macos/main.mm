@@ -118,7 +118,8 @@ static unsigned binding(CGKeyCode key) {
     NSPanel* toolsPanel;
     NSTextField* toolsDescription;
     ShopView* page;
-    NSMenu* menu;
+    NSMenu* petMenu;
+    NSMenu* statusMenu;
     NSStatusItem* status;
     NSTimer* timer;
     id keyMonitor;
@@ -296,8 +297,9 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
     panel.backgroundColor=NSColor.clearColor; panel.level=NSFloatingWindowLevel; panel.delegate=self;
     panel.collectionBehavior=NSWindowCollectionBehaviorCanJoinAllSpaces|NSWindowCollectionBehaviorFullScreenAuxiliary;
     pet=[[PetView alloc] initWithFrame:NSMakeRect(0,0,size.width,size.height)]; pet.host=self; panel.contentView=pet;
-    menu=[[NSMenu alloc] initWithTitle:localized(msg::appTitle)]; menu.delegate=self; pet.menu=menu;
-    status=[NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength]; status.button.title=localized(msg::wokCat); status.menu=menu;
+    petMenu=[[NSMenu alloc] initWithTitle:localized(msg::appTitle)]; petMenu.delegate=self; pet.menu=petMenu;
+    statusMenu=[[NSMenu alloc] initWithTitle:localized(msg::appTitle)]; statusMenu.delegate=self;
+    status=[NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength]; status.button.title=localized(msg::wokCat); status.menu=statusMenu;
     [self setObsMode:session->game.obsMode];
     [self connectTap];
     __weak KitchenApp* weakSelf=self;
@@ -415,50 +417,58 @@ static CGEventRef backgroundEvent(CGEventTapProxy,CGEventType type,CGEventRef ev
 }
 - (void)menuWillOpen:(NSMenu*)sender {trackingMenu=true;controls->cancelInput();}
 - (void)menuDidClose:(NSMenu*)sender {trackingMenu=false;sampled=false;}
+// Two menus behind one set of selectors: the pet window carries kitchen actions, the status
+// item carries session actions. Quit stays on both so pass-through can always be undone.
 - (void)menuNeedsUpdate:(NSMenu*)sender {
-    if(sender!=menu)return;
+    NSMenu* menu=(sender==petMenu)?petMenu:((sender==statusMenu)?statusMenu:nil);
+    if(!menu)return;
     [menu removeAllItems];
     auto item=[&](NSString* title,SEL action){NSMenuItem* it=[menu addItemWithTitle:title action:action keyEquivalent:@""];it.target=self;return it;};
-    item(localized(msg::kitchenTitle),@selector(openShop:));
-    item(localized(msg::trayLayoutTitle),@selector(openTrayLayout:));
-    item(session->game.paused?localized(msg::resumeCooking):localized(msg::pauseCooking),@selector(pause:));
-    item(localized(msg::letClicksPassThrough),@selector(pass:)).state=passThrough?NSControlStateValueOn:NSControlStateValueOff;
-    NSMenu* sizes=[[NSMenu alloc] initWithTitle:localized(msg::scale)];
-    for(int n:kitchen::windowScales) {
-        auto it=[sizes addItemWithTitle:macdraw::textString(msg::percent.format(n).c_str(),-1) action:@selector(resize:) keyEquivalent:@""];
-        it.tag=n;it.target=self;it.state=session->game.scale==n?NSControlStateValueOn:NSControlStateValueOff;
+    if(sender==petMenu){
+        item(localized(msg::kitchenTitle),@selector(openShop:));
+        item(localized(msg::trayLayoutTitle),@selector(openTrayLayout:));
+        NSMenu* sizes=[[NSMenu alloc] initWithTitle:localized(msg::scale)];
+        for(int n:kitchen::windowScales) {
+            auto it=[sizes addItemWithTitle:macdraw::textString(msg::percent.format(n).c_str(),-1) action:@selector(resize:) keyEquivalent:@""];
+            it.tag=n;it.target=self;it.state=session->game.scale==n?NSControlStateValueOn:NSControlStateValueOff;
+        }
+        item(localized(msg::scale),nil).submenu=sizes;
+        NSMenu* obsMenu=[[NSMenu alloc] initWithTitle:localized(msg::obsStream)];
+        obsMenu.autoenablesItems=NO;
+        for (int i=0;i<int(std::size(msg::obsModes));++i) {
+            auto mode=[obsMenu addItemWithTitle:localized(msg::obsModes[i]) action:@selector(chooseObsMode:) keyEquivalent:@""];
+            mode.target=self;
+            mode.tag=i;
+            mode.state=int(session->game.obsMode)==i?NSControlStateValueOn:NSControlStateValueOff;
+            mode.enabled=i!=int(kitchen::ObsMode::only) || (status.visible && status.button);
+        }
+        [obsMenu addItem:NSMenuItem.separatorItem];
+        auto copy=[obsMenu addItemWithTitle:localized(msg::obsCopyUrl) action:@selector(copyObsUrl:) keyEquivalent:@""];
+        copy.target=self;
+        const auto url=session->obs.url();
+        copy.enabled=!url.empty();
+        if(!url.empty()){
+            const std::wstring wide(url.begin(),url.end());
+            auto label=[obsMenu addItemWithTitle:macdraw::textString(msg::obsUrlLabel.format(wide).c_str(),-1)
+                                         action:nil keyEquivalent:@""];
+            label.enabled=NO;
+        }
+        item(localized(msg::obsStream),nil).submenu=obsMenu;
+        item(localized(msg::moveToBottomRight),@selector(reposition:));
+    }else{
+        item(session->game.paused?localized(msg::resumeCooking):localized(msg::pauseCooking),@selector(pause:));
+        item(localized(msg::letClicksPassThrough),@selector(pass:)).state=passThrough?NSControlStateValueOn:NSControlStateValueOff;
+        const auto startup=login_startup::status();
+        auto launch=item(localized(startup==login_startup::Status::approvalRequired?
+            msg::launchAtLoginPending:msg::launchAtLogin),@selector(toggleLaunchAtLogin:));
+        if(startup==login_startup::Status::enabled)launch.state=NSControlStateValueOn;
+        else if(startup==login_startup::Status::approvalRequired)launch.state=NSControlStateValueMixed;
+        if(!tap)item(localized(msg::enableBackgroundKeys),@selector(permission:));
+        item(localized(msg::startOver),@selector(restart:));
+        item(localized(msg::openSourceLicenses),@selector(license:));
     }
-    item(localized(msg::scale),nil).submenu=sizes;
-    NSMenu* obsMenu=[[NSMenu alloc] initWithTitle:localized(msg::obsStream)];
-    obsMenu.autoenablesItems=NO;
-    for (int i=0;i<int(std::size(msg::obsModes));++i) {
-        auto mode=[obsMenu addItemWithTitle:localized(msg::obsModes[i]) action:@selector(chooseObsMode:) keyEquivalent:@""];
-        mode.target=self;
-        mode.tag=i;
-        mode.state=int(session->game.obsMode)==i?NSControlStateValueOn:NSControlStateValueOff;
-        mode.enabled=i!=int(kitchen::ObsMode::only) || (status.visible && status.button);
-    }
-    [obsMenu addItem:NSMenuItem.separatorItem];
-    auto copy=[obsMenu addItemWithTitle:localized(msg::obsCopyUrl) action:@selector(copyObsUrl:) keyEquivalent:@""];
-    copy.target=self;
-    const auto url=session->obs.url();
-    copy.enabled=!url.empty();
-    if(!url.empty()){
-        const std::wstring wide(url.begin(),url.end());
-        auto label=[obsMenu addItemWithTitle:macdraw::textString(msg::obsUrlLabel.format(wide).c_str(),-1)
-                                     action:nil keyEquivalent:@""];
-        label.enabled=NO;
-    }
-    item(localized(msg::obsStream),nil).submenu=obsMenu;
-    const auto startup=login_startup::status();
-    auto launch=item(localized(startup==login_startup::Status::approvalRequired?
-        msg::launchAtLoginPending:msg::launchAtLogin),@selector(toggleLaunchAtLogin:));
-    if(startup==login_startup::Status::enabled)launch.state=NSControlStateValueOn;
-    else if(startup==login_startup::Status::approvalRequired)launch.state=NSControlStateValueMixed;
-    if(!tap)item(localized(msg::enableBackgroundKeys),@selector(permission:));
-    item(localized(msg::moveToBottomRight),@selector(reposition:));
-    item(localized(msg::startOver),@selector(restart:));
-    item(localized(msg::openSourceLicenses),@selector(license:)); item(localized(msg::quit),@selector(quit:));
+    [menu addItem:NSMenuItem.separatorItem];
+    item(localized(msg::quit),@selector(quit:));
 }
 - (void)pause:(id)sender {controls->togglePause(now());sampled=false;}
 - (void)pass:(id)sender {passThrough=!passThrough;panel.ignoresMouseEvents=passThrough;}

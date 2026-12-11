@@ -570,30 +570,38 @@ struct App {
             DestroyMenu(submenu);
     }
 
-    void menu() {
-        HMENU root = CreatePopupMenu(), sizes = CreatePopupMenu();
-        if (!root || !sizes) {
+    // Two menus, one set of command IDs: the pet window offers kitchen actions, the tray icon
+    // offers session actions. Quit stays on both so pass-through can always be undone.
+    void menu(bool fromTray) {
+        HMENU root = CreatePopupMenu();
+        HMENU sizes = fromTray ? nullptr : CreatePopupMenu();
+        if (!root || (!fromTray && !sizes)) {
             if (root) DestroyMenu(root);
             if (sizes) DestroyMenu(sizes);
             return;
         }
-        for (size_t i = 0; i < std::size(windowScales); ++i) {
-            auto caption = msg::percent.format(windowScales[i]);
-            AppendMenuW(sizes, MF_STRING | (session.game.scale == windowScales[i] ? MF_CHECKED : 0), scaleId + i, caption.c_str());
+        if (sizes)
+            for (size_t i = 0; i < std::size(windowScales); ++i) {
+                auto caption = msg::percent.format(windowScales[i]);
+                AppendMenuW(sizes, MF_STRING | (session.game.scale == windowScales[i] ? MF_CHECKED : 0), scaleId + i, caption.c_str());
+            }
+        if (fromTray) {
+            AppendMenuW(root, MF_STRING | (!rawReady ? MF_GRAYED : 0), pauseId,
+                session.game.paused ? msg::resumeCooking.wide() : msg::pauseCooking.wide());
+            AppendMenuW(root, MF_STRING | (passThrough ? MF_CHECKED : 0) | (!trayReady ? MF_GRAYED : 0),
+                passthroughId, msg::letAllClicksPassThrough.wide());
+            AppendMenuW(root, MF_STRING | (login_startup::enabled() ? MF_CHECKED : 0),
+                        launchAtLoginId, msg::launchAtLogin.wide());
+            AppendMenuW(root, MF_STRING, newGameId, msg::startOver.wide());
+            AppendMenuW(root, MF_STRING, licenseId, msg::openSourceLicenses.wide());
+        } else {
+            AppendMenuW(root, MF_STRING, shopId, msg::kitchenTitle.wide());
+            AppendMenuW(root, MF_STRING, trayLayoutId, msg::trayLayoutTitle.wide());
+            AppendMenuW(root, MF_POPUP, reinterpret_cast<UINT_PTR>(sizes), msg::scale.wide());
+            sizes = nullptr;
+            addObsMenu(root);
+            AppendMenuW(root, MF_STRING, resetId, msg::moveToBottomRight.wide());
         }
-        AppendMenuW(root, MF_STRING, shopId, msg::kitchenTitle.wide());
-        AppendMenuW(root, MF_STRING, trayLayoutId, msg::trayLayoutTitle.wide());
-        AppendMenuW(root, MF_STRING | (!rawReady ? MF_GRAYED : 0), pauseId,
-            session.game.paused ? msg::resumeCooking.wide() : msg::pauseCooking.wide());
-        AppendMenuW(root, MF_STRING | (passThrough ? MF_CHECKED : 0) | (!trayReady ? MF_GRAYED : 0),
-            passthroughId, msg::letAllClicksPassThrough.wide());
-        AppendMenuW(root, MF_POPUP, reinterpret_cast<UINT_PTR>(sizes), msg::scale.wide());
-        addObsMenu(root);
-        AppendMenuW(root, MF_STRING | (login_startup::enabled() ? MF_CHECKED : 0),
-                    launchAtLoginId, msg::launchAtLogin.wide());
-        AppendMenuW(root, MF_STRING, resetId, msg::moveToBottomRight.wide());
-        AppendMenuW(root, MF_STRING, newGameId, msg::startOver.wide());
-        AppendMenuW(root, MF_STRING, licenseId, msg::openSourceLicenses.wide());
         AppendMenuW(root, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(root, MF_STRING, quitId, msg::quit.wide());
         POINT point{};
@@ -882,10 +890,10 @@ LRESULT CALLBACK petProc(HWND window, UINT msg, WPARAM param, LPARAM data) {
         }
         return 0;
     case WM_RBUTTONUP:
-        app->menu();
+        app->menu(false);
         return 0;
     case trayMessage:
-        if (data == WM_RBUTTONUP || data == WM_LBUTTONUP) app->menu();
+        if (data == WM_RBUTTONUP || data == WM_LBUTTONUP) app->menu(true);
         return 0;
     case WM_LBUTTONDOWN:{
         int id=app->surface.viewport().ingredientAt(app->session.game,short(LOWORD(data)),short(HIWORD(data)));
