@@ -292,7 +292,8 @@ private:
             graphics.ScaleTransform(pop.x, pop.y);
             const auto sizes = Game::platedWrapSizes(game.soupWrapped, game.soupWrapSize);
             boxedFood(graphics, game.soupPortions, &motion.soupToppings, game.soupStaples, 11, true,
-                      rx * .95f / 56.f, float(game.soupBlend), rx * .96f, nullptr, sizes);
+                      rx * .95f / 56.f, float(game.soupBlend), rx * .96f, nullptr, sizes, 1.f,
+                      {-1.f,t,wrapperServingPhase(motion.potLandedAt)});
         }
         // Bubbles break the surface around the pieces, so the boil reads as movement.
         {

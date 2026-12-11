@@ -310,6 +310,16 @@ int main(){
             frying.preferredSlot=taste::dishAt(1,6);
             require(art::wrapperFryProgress(frying)==0.f,"A wrapper destined for soup browns in the wok");
         }
+        {
+            const art::WrapperServingMotion landing{.08f};
+            const art::WrapperServingMotion settled{.76f};
+            const art::WrapperServingMotion simmer{-1.f,.35f};
+            require(std::abs(landing.offset(0,false))>std::abs(landing.offset(0,true)) &&
+                    landing.offset(0,false)!=landing.offset(2,false),
+                    "The soup serving has no independent surface and submerged motion");
+            require(settled.offset(2,false)==0.f && simmer.offset(0,false)!=simmer.offset(2,false),
+                    "The bowl must settle and the saucepan must simmer piece by piece");
+        }
         require(art::wrapperSoupSurfaceCount(0)==0 && art::wrapperSoupSurfaceCount(1)==1 &&
                 art::wrapperSoupSurfaceCount(4)==3 && art::wrapperSoupSurfaceCount(108)==87 &&
                 art::wrapperSoupSurfaceCount(216)==173,"Wrapper soup does not build a surface pile from the added toppings");

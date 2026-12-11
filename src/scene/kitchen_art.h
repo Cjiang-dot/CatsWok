@@ -525,9 +525,25 @@ inline float wrapperSkinWidth(const plugins::Entry& skin){
     return wrapperSkinCanvasWidth*staplePieceScale(skin)*kitchenSceneScale;
 }
 
+struct WrapperServingMotion {
+    float bounceAge=-1.f,simmerTime=-1.f,layoutPhase=0.f;
+
+    float offset(int slot,bool submerged) const {
+        const float phase=slot*.9f;
+        if(simmerTime>=0.f)return (1.3f+.45f*std::sin(phase))*std::sin(simmerTime*3.6f+phase);
+        if(bounceAge<0.f || bounceAge>=.76f)return 0.f;
+        const float end=std::min(1.f,(.76f-bounceAge)/.13f);
+        return (submerged?1.f:2.7f)*std::sin(bounceAge*14.f+phase)*std::exp(-bounceAge*5.f)*end;
+    }
+};
+
+inline float wrapperServingPhase(double landedAt){
+    return float(std::fmod(std::max(0.,landedAt)*1.61803399,6.2831853));
+}
+
 inline void platedPieces(Graphics& g,int base,const char* id,const PortionBag& p,float blend,const Game::WrapSizes& sizes,
                          int from,int to,float narrow,float limitX,float phase,float sceneScale,
-                         float skinDepth,bool takeaway=false){
+                         float skinDepth,bool takeaway=false,const WrapperServingMotion& motion={},bool submerged=false){
     const PlatedFamily family=platedFamily(id);
     if(!family.family)return;
     const float fry=std::string_view(id)=="core:prop/pan-fried-dumplings"?1.f:0.f;
@@ -546,10 +562,11 @@ inline void platedPieces(Graphics& g,int base,const char* id,const PortionBag& p
         const plugins::Image* art;
         float size, tilt, halfWidth, halfHeight;
         int slot;
+        PointF at;
     };
     std::array<Piece,Game::wrapperCount> placed{};
     int count=0;
-    float heights=0.f;
+    float heights=0.f,widths=0.f;
     for(int position=from;position<to;++position){
         const int slot=(position+foldedCount)%Game::wrapperCount;
         const bool folded=sizes[slot]>0.f;
@@ -566,49 +583,61 @@ inline void platedPieces(Graphics& g,int base,const char* id,const PortionBag& p
         const float halfWidth=size*.5f*(artWidth*cos+artHeight*sin);
         const float halfHeight=size*.5f*(artHeight*cos+artWidth*sin)*(folded?1.f:skinDepth);
         heights+=halfHeight;
-        placed[count++]={&unit,size,tilt,halfWidth,halfHeight,slot};
+        widths+=halfWidth;
+        placed[count++]={&unit,size,tilt,halfWidth,halfHeight,slot,{}};
     }
     if(!count)return;
-    // Stagger the rows by actual sprite width. Give the fronts different depths so
-    // an entire piece cannot disappear behind another with the same projected centre.
-    const int maxColumns=takeaway||count>soupWrapperSlots?4:3;
-    const int rows=(count+maxColumns-1)/maxColumns;
-    const int extraRow=std::min(rows-1,int(phase*rows/6.2831853f));
-    const float step=takeaway?std::clamp(heights/count*1.13f,8.f,11.f):std::clamp(heights/count*1.43f,11.f,16.f);
     const float halfSpan=limitX>0.f?limitX:49.f*narrow;
-    for(int row=0,start=0;row<rows;++row){
-        const int columns=count/rows+((row+rows-extraRow)%rows<count%rows);
-        const auto* pieces=placed.data()+start;
-        float span=0;
-        for(int col=1;col<columns;++col)
-            span+=(pieces[col-1].halfWidth+pieces[col].halfWidth)*.78f;
-        const float left=std::max(0.f,halfSpan-pieces[0].halfWidth);
-        const float right=std::max(0.f,halfSpan-pieces[columns-1].halfWidth);
-        const float spread=span>0?std::min(1.f,(left+right)/span):1.f;
-        float x=std::clamp(-span*spread*.5f+2.8f*std::sin(phase+row*2.4f),-left,std::max(-left,right-span*spread));
-        const float ground=(takeaway?9.f:4.f)-(rows-1-row)*step;
-        for(int col=0;col<columns;++col){
-            const auto& food=pieces[col];
-            if(col)x+=(pieces[col-1].halfWidth+food.halfWidth)*.78f*spread;
-            const auto& unit=*food.art;
-            const float room=std::max(0.f,halfSpan-food.halfWidth);
-            const float y=ground-food.halfHeight*.82f+1.7f*std::sin(phase+food.slot*2.4f);
-            ScopedGraphicsState piece(g);
-            g.TranslateTransform(std::clamp(x,-room,room),y);
-            const bool folded=sizes[food.slot]>0.f;
-            if(folded)g.RotateTransform(food.tilt);
-            g.ScaleTransform(food.size,food.size);
-            if(folded){
-                g.TranslateTransform(-unit.box[0]-unit.box[2]/2,-unit.box[1]-unit.box[3]/2);
-                renderWrapper(g,unit,p,blend,food.slot,fry);
-            }else{
-                const WrapperPlane project(food.tilt*.0174532925f,skinDepth);
-                const float cx=unit.box[0]+unit.box[2]/2,cy=unit.box[1]+unit.box[3]/2;
-                renderWrapper(g,unit,p,blend,food.slot,takeaway?1.f:0.f,true,255,
-                              [&](float x,float y){return project(x-cx,y-cy);});
+    const float averageHeight=heights/count,averageWidth=widths/count;
+    const float ground=takeaway?12.f:submerged?6.f:4.f;
+    DishHeap heap(count);
+    heap.phase+=phase+motion.layoutPhase;
+    heap.foot=count>3?11.f:8.f;
+    heap.height=std::min(52.f,.70f*averageHeight*std::sqrt(float(count))*(averageWidth+12.f)/halfSpan+2.45f*count);
+
+    // A piece settles at a low point on the spiral which still leaves room to see its
+    // neighbours. Contact allows the edges to overlap while keeping their centres apart.
+    for(int i=0;i<count;++i){
+        auto& piece=placed[i];
+        const float room=std::max(1.f,halfSpan-piece.halfWidth);
+        heap.width=room;
+        float best=INFINITY;
+        for(int sample=0;sample<80;++sample){
+            const int index=sample+piece.slot*13;
+            const float fill=.15f+.85f*std::fmod((index+.5f)*.61803399f,1.f);
+            const auto point=heap.point(index,fill);
+            const float x=point.X;
+            const float relaxedY=ground-piece.halfHeight*.82f+point.Y-6.f-heap.foot*.22f;
+            const float y=submerged?std::clamp(relaxedY,-40.f,1.f-piece.halfHeight*.55f):relaxedY;
+            float cost=-y+(i==0?.62f:.045f)*std::abs(x);
+            for(int j=0;j<i;++j){
+                const auto& other=placed[j];
+                const float dx=(x-other.at.X)/(.59f*(piece.halfWidth+other.halfWidth));
+                const float dy=(y-other.at.Y)/(.98f*(piece.halfHeight+other.halfHeight));
+                const float overlap=std::max(0.f,1.f-std::hypot(dx,dy));
+                cost+=390.f*overlap*overlap;
             }
+            if(cost<best){best=cost;piece.at={x,y};}
         }
-        start+=columns;
+    }
+    std::sort(placed.begin(),placed.begin()+count,[](const Piece& a,const Piece& b){return a.at.Y<b.at.Y;});
+    for(int i=0;i<count;++i){
+        const auto& food=placed[i];
+        const auto& unit=*food.art;
+        ScopedGraphicsState piece(g);
+        g.TranslateTransform(food.at.X,food.at.Y+motion.offset(food.slot,submerged));
+        const bool folded=sizes[food.slot]>0.f;
+        if(folded)g.RotateTransform(food.tilt);
+        g.ScaleTransform(food.size,food.size);
+        if(folded){
+            g.TranslateTransform(-unit.box[0]-unit.box[2]/2,-unit.box[1]-unit.box[3]/2);
+            renderWrapper(g,unit,p,blend,food.slot,fry);
+        }else{
+            const WrapperPlane project(food.tilt*.0174532925f,skinDepth);
+            const float cx=unit.box[0]+unit.box[2]/2,cy=unit.box[1]+unit.box[3]/2;
+            renderWrapper(g,unit,p,blend,food.slot,takeaway?1.f:0.f,true,255,
+                          [&](float x,float y){return project(x-cx,y-cy);});
+        }
     }
 }
 
@@ -769,16 +798,16 @@ inline void dishFood(Graphics& g,const PortionBag& p,const ToppingPile* live,con
 // `limitX` is the half width the container can take, so no piece is left hanging past its sides.
 inline void boxedFood(Graphics& g,const PortionBag& p,const ToppingPile* live,const Staples& staples,
                       int albumToppings,bool soup,float narrow=1.f,float blend=90.f,float limitX=0.f,
-                      const PortionBag* recipeAmounts=nullptr,const Game::WrapSizes& sizes={},float sceneScale=1.f){
+                      const PortionBag* recipeAmounts=nullptr,const Game::WrapSizes& sizes={},float sceneScale=1.f,
+                       const WrapperServingMotion& motion={}){
     const int base=taste::potBase(staples);
     if(taste::isWrapper(base)){
         const char* id=platedSkin(base,soup,eggPortions(recipeAmounts?*recipeAmounts:p));
         const float phase=portionPhase(p,staples);
         // The foam box's opening tapers towards its back rim, where the wide pieces overlap it.
         const float wrapperLimit=soup?limitX:std::min(limitX,foamBoxBackHalfWidth);
-        if(soup)platedPieces(g,base,id,p,blend,sizes,0,Game::wrapperCount,narrow,wrapperLimit,phase,sceneScale,.55f);
         dishFood(g,p,live,staples,albumToppings,false,1.f,narrow,limitX);
-        if(!soup)platedPieces(g,base,id,p,blend,sizes,0,Game::wrapperCount,narrow,wrapperLimit,phase,sceneScale,.62f,true);
+        platedPieces(g,base,id,p,blend,sizes,0,Game::wrapperCount,narrow,wrapperLimit,phase,sceneScale,soup?.55f:.62f,!soup,motion);
     }else{
         dishFood(g,p,live,staples,albumToppings,true,1.f,narrow,limitX,!soup && taste::isSide(base));
     }
@@ -833,7 +862,8 @@ inline void soupFood(Graphics& g,const PortionBag& p,const ToppingPile* live,con
 
 inline void servedDish(Graphics& g,const PortionBag* amounts,const ToppingPile* live=nullptr,const Staples& staples=Staples{},
                        int albumToppings=11,bool soup=false,float blend=90.f,
-                       const PortionBag* recipeAmounts=nullptr,const Game::WrapSizes& sizes={},float sceneScale=1.f){
+                       const PortionBag* recipeAmounts=nullptr,const Game::WrapSizes& sizes={},float sceneScale=1.f,
+                       const WrapperServingMotion& motion={}){
     const int base=taste::potBase(staples);
     const bool skin=taste::isWrapper(base);
     if(soup){
@@ -859,7 +889,7 @@ inline void servedDish(Graphics& g,const PortionBag* amounts,const ToppingPile* 
                 ScopedGraphicsState pieces(g);
                 g.TranslateTransform(soupCenterX,y);
                 g.ScaleTransform(1.f/soupScale,1.f/soupScale);
-                platedPieces(g,base,id,*amounts,blend,sizes,from,to,narrow,halfWidth*soupScale,phase,sceneScale,.58f);
+                platedPieces(g,base,id,*amounts,blend,sizes,from,to,narrow,halfWidth*soupScale,phase,sceneScale,.58f,false,motion,from==0);
             };
             // What the broth still holds sits below its own surface and is washed by the
             // soup again, so the main ingredients read as being in the soup rather than on it.
@@ -868,7 +898,7 @@ inline void servedDish(Graphics& g,const PortionBag* amounts,const ToppingPile* 
                 GraphicsPath body;soupBody(body);
                 g.SetClip(&body,CombineModeIntersect);
                 soupFood(g,*amounts,live,staples,albumToppings,!skin,true,1.f/soupScale);
-                if(skin)bowlPieces(0,held,252.f,.7f,104.f);
+                if(skin)bowlPieces(0,held,252.f,.7f,125.f);
             }
             if(broth.svg)svg_asset::render(g,*broth.svg,88);
             // Surface wrappers stay in front of the topping pile so every piece keeps its edge.
@@ -921,7 +951,7 @@ inline void servedDish(Graphics& g,const PortionBag* amounts,const ToppingPile* 
         mouth.AddRectangle(RectF(-66,-400,132,385));
         g.SetClip(&mouth,CombineModeIntersect);
         // The box is 132 units wide, so no piece is left hanging past its sides.
-        boxedFood(g,*amounts,live,staples,albumToppings,false,1.f,blend,66.f,recipeAmounts,sizes,sceneScale);
+        boxedFood(g,*amounts,live,staples,albumToppings,false,1.f,blend,66.f,recipeAmounts,sizes,sceneScale,motion);
     }
     // The low front pieces sit behind the foam rim and its thick front wall.
     ScopedGraphicsState front(g);

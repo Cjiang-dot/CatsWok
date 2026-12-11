@@ -39,7 +39,8 @@ private:
             graphics.TranslateTransform(0, -33);
             servedDish(graphics, &game.lastPortions, &motion.boxedToppings, game.lastStaples, 11,
                        game.lastBoiled, float(game.lastBlend), nullptr,
-                       Game::platedWrapSizes(game.lastWrapped, game.lastWrapSize), kitchenSceneScale);
+                       Game::platedWrapSizes(game.lastWrapped, game.lastWrapSize), kitchenSceneScale,
+                       {game.lastBoiled?boxing:-1.f,-1.f,wrapperServingPhase(motion.lastBox)});
         }
         servingCounts(graphics, game.lastPortions);
         const auto& paid = game.lastReward;
