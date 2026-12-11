@@ -17,6 +17,15 @@ int main(int argc, char** argv) {
     const auto file = std::filesystem::path(argv[1]) / "session.txt";
     if (std::filesystem::exists(file)) return 2;
     Session session(file);
+    {
+        Game legacy(file.parent_path()/"legacy-black-cat.txt",false);
+        legacy.inventory.equipped.character="core:character/black-cat";
+        check(legacy.save(),"save legacy black cat");
+        const Game restored(legacy.file);
+        const auto& character=(*restored.registry)[restored.inventory.slot(plugins::Kind::character)];
+        check(character.id=="core:character/black-cat-mesh" && character.mesh,
+              "A saved black cat still uses the legacy SVG");
+    }
     int scallion=plugins::content().local.at(plugins::content().find("core:ingredient/scallion"));
     double now = 1.;
     session.startClock(now);

@@ -427,6 +427,12 @@ struct Assets {
             };
             if (j.has("whiskerParts"))
                 e.whiskerParts = namedParts(j.at("whiskerParts"));
+            if (j.boolean("editorViewBlend")) {
+                require(bool(e.mesh), "editorViewBlend needs a catmesh character");
+                auto m = std::make_shared<catmesh::Model>(*e.mesh);
+                m->editorViewBlend = true;
+                e.mesh = m;
+            }
             if (j.has("earRig")) {
                 const auto &ear = j.at("earRig");
                 e.rig = get(rigs, ear.at("source").str());

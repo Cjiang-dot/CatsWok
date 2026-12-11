@@ -2,7 +2,7 @@
 #include "food_catalog.h"
 
 struct EquippedSlots {
-    std::string character = "core:character/black-cat", hat, wok = "core:wok/iron", spatula = "core:spatula/steel";
+    std::string character = "core:character/black-cat-mesh", hat, wok = "core:wok/iron", spatula = "core:spatula/steel";
     std::string &at(plugins::Kind k) {
         switch (k) {
         case plugins::Kind::character:

@@ -166,6 +166,9 @@ Game::Game(fs::path path, bool loadExisting) : registry(bindDirectory(path)), fi
     }
     for (int i = 0; i < 4; ++i)
         inventory.equipped.at(Kind(i)) = stable(v.at("equipped").at(kinds[i]), true);
+    if (inventory.equipped.character == "core:character/black-cat" &&
+        registry->find("core:character/black-cat-mesh") != invalid)
+        inventory.equipped.character = "core:character/black-cat-mesh";
     inventory.bind();
     coins = v.at("coins").integer(0);
     progress = number("progress", 0, batchSize);

@@ -69,7 +69,10 @@ void ContentRegistry::finish(bool game) {
         local[h] = local[slot(h)];
     for (size_t i = 0; i < props.size(); ++i)
         props[i] = find(std::string("core:prop/") + propIds[i]);
-    defaults = {find("core:character/black-cat"), invalid, find("core:wok/iron"), find("core:spatula/steel")};
+    auto blackCat = find("core:character/black-cat-mesh");
+    if (blackCat == invalid)
+        blackCat = find("core:character/black-cat");
+    defaults = {blackCat, invalid, find("core:wok/iron"), find("core:spatula/steel")};
     if (game)
         require(bool(baseRig), "missing core character rig");
     if (!game)

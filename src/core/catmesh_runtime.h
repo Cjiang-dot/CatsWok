@@ -266,6 +266,7 @@ struct Model {
     // Declaration names in part order, so a manifest can point at one shape by name.
     std::vector<std::string> names;
     character::Bounds bounds;
+    bool editorViewBlend = false;
 };
 struct Shape {
     int part = 0, order = 0, clip = -1, parent = -1, eyeRole = 0;
@@ -394,17 +395,19 @@ inline V surface(int binding, V a, V p) {
     return project(x, y, -12 + (binding == 4 ? 7 * std::sin(along * 180 * rad) : 0)) + shell(0, -72.4) -
            project(0, -72.4, -12);
 }
-inline V baseProjection(const Part &p, V angle, V point) {
+inline V baseProjection(const Part &p, V angle, V point, bool editorViewBlend) {
     std::array<V, 9> changes{};
     for (int j = 0; j < 9; ++j)
         if (j != p.basis[j])
             changes[j] = surface(p.binding, grid(p.basis[j]), point) - surface(p.binding, grid(j), point);
-    return surface(p.binding, angle, point) + Cell(angle).curved(changes);
+    const Cell cell(angle);
+    return surface(p.binding, angle, point) + (editorViewBlend ? cell.offset(changes) : cell.curved(changes));
 }
 inline Frame evaluate(const Model &m, V angle, const Motion &motion = {}, bool hideArms = false) {
     // The nine stored views cover -1 to 1. A stiffer follow spring overshoots its aim a
     // little, so leave room past the edge for that settle instead of stopping dead.
-    angle = {std::clamp(angle.x, -1.12, 1.12), std::clamp(angle.y, -1.12, 1.12)};
+    const double limit = m.editorViewBlend ? 1. : 1.12;
+    angle = {std::clamp(angle.x, -limit, limit), std::clamp(angle.y, -limit, limit)};
     Frame out{Cell(angle), std::vector<Shape>(m.parts.size()), {}};
     std::vector<Transform> world;
     for (size_t i = 0; i < m.bones.size(); ++i) {
@@ -459,12 +462,13 @@ inline Frame evaluate(const Model &m, V angle, const Motion &motion = {}, bool h
         auto project = [&](V v) {
             if (p.binding == 5)
                 return v;
-            V q = baseProjection(p, angle, v);
+            V q = baseProjection(p, angle, v, m.editorViewBlend);
             for (int j = 0; j < 3; ++j) {
                 int k = keys.ids[j];
                 auto &key = p.keys[k];
                 if (keys.weights[j] > 0 && key.hasProjection)
-                    q = q + (baseProjection(p, key.projection, v) - baseProjection(p, p.angles[k], v)) *
+                    q = q + (baseProjection(p, key.projection, v, m.editorViewBlend) -
+                             baseProjection(p, p.angles[k], v, m.editorViewBlend)) *
                                 keys.weights[j];
             }
             return q;
@@ -480,7 +484,8 @@ inline Frame evaluate(const Model &m, V angle, const Motion &motion = {}, bool h
                     (world[k].origin + Transform{{}, world[k].angle - b.rest.angle}.rotate(v - b.rest.origin)) * w;
                 total += w;
             }
-            V q = project(total > 0 ? bent * (1 / total) : v) + out.cell.curved(n.pose);
+            const auto viewOffset = m.editorViewBlend ? out.cell.offset(n.pose) : out.cell.curved(n.pose);
+            V q = project(total > 0 ? bent * (1 / total) : v) + viewOffset;
             for (int j = 0; j < 3; ++j) {
                 auto &k = p.keys[keys.ids[j]];
                 if (!k.offsets.empty())
