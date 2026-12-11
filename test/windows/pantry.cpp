@@ -158,7 +158,7 @@ int main(){
                 require(ui.pointerUp(shop,end,y,820,650,2.2) && art::TrayLayout(shop).positions[id]==target,"Drag does not retain its final position");
                 if(dryOrPaste){
                     const auto& settle=ui.traySettles.at(id);
-                    require(settle.lift(2.1,2,5,6)<-2.f && settle.lift(2.1,0,1,6)==0.f,
+                    require(settle.lift(2.1,3,23,24,2)<-2.f && settle.lift(2.1,0,1,24,2)==0.f,
                             "The loose piece does not move independently of the bottom of the pile");
                     const auto frame=ui.traySettleFrame;
                     require(ui.tickTrayEffects(shop,2.25) && ui.traySettles.count(id) &&

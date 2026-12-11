@@ -101,7 +101,7 @@ inline void tray(Graphics& g,const TrayPlacement& placement,int id,bool selected
 }
 
 inline void trayMorsel(Graphics& g,const plugins::Image& food,kitchen::Vec at,
-                       float size,float angle,float depth,float thickness){
+                       float size,float angle,float depth,float thickness,float light){
     constexpr float radians=.0174532925f;
     const float c=std::cos(angle*radians)*size,s=std::sin(angle*radians)*size;
     auto project=[&](float x,float y){
@@ -138,6 +138,8 @@ inline void trayMorsel(Graphics& g,const plugins::Image& food,kitchen::Vec at,
                 if(layer.stroke!=svg_asset::none)layer.stroke=riceTint(layer.stroke,0x38281B,.27f);
                 // Carry the silhouette and open strokes through the side, without duplicating detail marks.
                 if(i && layer.fill==svg_asset::none)continue;
+            }else if(layer.fill!=svg_asset::none){
+                layer.fill=riceTint(layer.fill,0xFFF3CE,light);
             }
             if(layer.ellipse[2]<=0.f){
                 svg_asset::render(g,{svg.name,&layer,1},255,map);
@@ -162,12 +164,15 @@ struct TraySettle {
     double started=0;
     bool twoPieces=false;
 
-    float lift(double now,int layer,int index,int count) const {
-        if(layer==0 || (index!=count-1 && !(twoPieces && index==count-2)))return 0.f;
-        const float elapsed=float(now-started)-(layer==2?0.f:.08f);
+    float lift(double now,int layer,int index,int count,int topCount) const {
+        const bool top=layer==3 && index==count-1;
+        const bool upper=twoPieces && layer==2 && index==count-topCount-1;
+        if(!top && !upper)return 0.f;
+        const float elapsed=float(now-started)-(top?0.f:.08f);
         if(elapsed<0.f || elapsed>=.38f)return 0.f;
         const float taper=std::min(1.f,(.38f-elapsed)/.09f);
-        return -(layer==2?2.8f:1.7f)*std::exp(-8.f*elapsed)*std::cos(16.f*elapsed)*taper;
+        const float amplitude=layer==3?2.8f:layer>0?1.7f:.8f;
+        return -amplitude*std::exp(-8.f*elapsed)*std::cos(16.f*elapsed)*taper;
     }
 };
 
@@ -208,10 +213,10 @@ inline void brickTray(Graphics& g,const TrayPosition& position,int id,bool biase
             const auto u=interior[1]-interior[0],v=interior[3]-interior[0];
             const float depth=u.y/u.x;
             const float size=wet?1.12f:kitchenPieceScale(id);
-            const int count=wet?7:food.sparse?4:6;
-            const int bottom=count-(count==4?2:3);
-            struct Piece {kitchen::Vec at;float twist;int layer;};
-            std::array<Piece,7> pieces{};
+            const std::array<int,4> layers=wet?std::array{8,6,4,2}:food.sparse?std::array{7,5,3,1}:std::array{10,7,5,2};
+            struct Piece {kitchen::Vec at;float twist;int layer,index;};
+            std::array<Piece,24> pieces{};
+            int count=0;
             // Hash the pickup counter separately from the physics and ingredient random streams.
             auto scatter=[&](int sample,int axis){
                 if(!arrangement)return 0.f;
@@ -221,26 +226,32 @@ inline void brickTray(Graphics& g,const TrayPosition& position,int id,bool biase
                 return 2.f*float((hash^(hash>>16))&255)/255.f-1.f;
             };
             const kitchen::Vec center{.5f,.5f};
-            std::array<kitchen::Vec,7> feet{};
-            const float phase=2.399963f+scatter(0,2)*2.f;
-            for(int i=0;i<count;++i){
-                const int level=i<bottom?0:i==count-1?2:1;
-                const float angle=phase+float(i)*2.399963f;
-                const kitchen::Vec around{std::cos(angle),std::sin(angle)};
-                kitchen::Vec position;
-                if(level==0){
-                    const float radius=.18f+.14f*std::sqrt(float(i+1)/float(bottom));
-                    position=center+around*radius;
-                }else{
-                    // Rest the upper pieces on the inside edge of a piece below them.
-                    const int support=level==1?(i-bottom+arrangement%bottom)%bottom:bottom;
-                    position=feet[support]+(center-feet[support])*.28f+around*.045f;
+            std::array<kitchen::Vec,24> feet{};
+            const float phase=2.399963f+scatter(0,2)*1.5f;
+            int supportStart=0;
+            for(int level=0;level<int(layers.size());++level){
+                const int layerStart=count;
+                for(int i=0;i<layers[level];++i){
+                    const float angle=phase+float(count)*2.399963f;
+                    const kitchen::Vec around{std::cos(angle),std::sin(angle)};
+                    kitchen::Vec position;
+                    if(level==0){
+                        const float radius=.38f*std::sqrt((float(i)+.65f)/float(layers[0]));
+                        position=center+around*radius;
+                    }else{
+                        const int below=layers[level-1];
+                        const int support=supportStart+int((std::uint32_t(i*below/layers[level])+arrangement)%below);
+                        const float gap=.05f+.04f*(.5f+.5f*scatter(count,1));
+                        position=feet[support]+(center-feet[support])*.12f+around*gap;
+                    }
+                    position.x=std::clamp(position.x+scatter(count,0)*.038f,.14f,.86f);
+                    position.y=std::clamp(position.y+scatter(count,1)*.038f,.14f,.86f);
+                    feet[count]=position;
+                    const auto at=interior[0]+u*position.x+v*position.y+kitchen::Vec{nudge*.4f,2.2f};
+                    pieces[count]={at,float((id*19+count*47)%95)-45.f+20.f*scatter(count,2),level,count};
+                    ++count;
                 }
-                position.x=std::clamp(position.x+scatter(i,0)*.045f,.18f,.82f);
-                position.y=std::clamp(position.y+scatter(i,1)*.045f,.18f,.82f);
-                feet[i]=position;
-                const auto at=interior[0]+u*position.x+v*position.y+kitchen::Vec{nudge*.4f,2.2f};
-                pieces[i]={at,float((id*19+i*47)%95)-45.f+20.f*scatter(i,2),level};
+                supportStart=layerStart;
             }
             std::sort(pieces.begin(),pieces.begin()+count,[](const Piece& a,const Piece& b){
                 return a.layer==b.layer?a.at.y<b.at.y:a.layer<b.layer;
@@ -249,10 +260,12 @@ inline void brickTray(Graphics& g,const TrayPosition& position,int id,bool biase
             for(int i=0;i<count;++i){
                 const auto& p=pieces[i];
                 const float shadow=radius*(1.f-.16f*p.layer);
-                const float y=p.at.y-1.6f*p.layer;
+                const float y=p.at.y-2.4f*p.layer;
                 if(!wet || p.layer)oval(g,0x53452F,p.at.x-shadow,y+1.5f,shadow*2.f,shadow*.48f,BYTE(32+10*p.layer));
-                const float offset=settle?settle->lift(now,p.layer,i,count):0.f;
-                trayMorsel(g,food.art,{p.at.x,y+offset},size*(1.f+.03f*p.layer),p.twist,depth,1.15f+.22f*p.layer);
+                const float offset=settle?settle->lift(now,p.layer,p.index,count,layers.back()):0.f;
+                const float light=.018f*p.layer+.026f*(p.index%3);
+                trayMorsel(g,food.art,{p.at.x,y+offset},size*(1.f+.03f*p.layer),p.twist,
+                           depth,1.15f+.22f*p.layer,light);
             }
         }
         if(!wet){
