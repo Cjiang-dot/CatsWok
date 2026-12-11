@@ -356,6 +356,7 @@
       "id": "greens",
       "name": "ingredient.greens",
       "price": 30,
+      "displayScale": 1.5,
       "color": "#558661",
       "morsel": "assets/svg/ingredients/greens.svg",
       "shelf": "ingredient",

@@ -160,6 +160,8 @@ struct Motion {
     long long landedPieces=0,mixedPieces=0;
     int handTray[2]={0,0},scoopKind=0;
     std::vector<double> landedAt=std::vector<double>(ingredientCount(),-100);
+    // Visual state follows the tray, including between servings.
+    std::vector<std::uint32_t> trayArrangements=std::vector<std::uint32_t>(ingredientCount());
     double scoopStart=-100;
 
     Motion() : Motion(std::random_device{}()) {}
@@ -408,6 +410,7 @@ struct Motion {
     void season(double time,int id=0){
         activity=time;
         if(id<0){if(!tossing)resetStroke();return;}
+        ++trayArrangements[id];
         bool left=isSeasoning(id);cat.key(time,left);
         if(needsSpoon(id) && time-scoopStart>=.30){scoopStart=time;scoopKind=id;}
         handTray[left?0:1]=id;

@@ -565,6 +565,7 @@ struct Assets {
                 j.text("tasteStall", "custom"),
                 {{"custom", -1}, {"stirfry-rice", 0}, {"stirfry-noodle", 1}, {"griddle", 2}, {"grill", 3}, {"soup", 4}});
             if(j.has("trayScale"))e.trayScale=float(catmesh::bounded(j.at("trayScale"),.5,1.4));
+            if(j.has("displayScale"))e.displayScale=float(catmesh::bounded(j.at("displayScale"),.5,2));
             if(j.has("trayOrder"))e.trayOrder=int(j.at("trayOrder").integer(0,100000));
             if(j.has("mark"))e.mark=rgbValue(j.at("mark"));
             e.sparse=j.boolean("sparse");

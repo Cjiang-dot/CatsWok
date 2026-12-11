@@ -4,10 +4,13 @@
 
 namespace art {
 inline float trayPieceScale(int id){return trayScale(id)<1.4f?1.63f:1.34f;}
-inline float kitchenPieceScale(int id){
+inline float ingredientPieceScale(int id){
     // Soy is portioned by the 7.6-unit spoon bowl; its droplet sprite is 6.6 units wide.
     const float local=needsSpoon(id)?7.6f/6.6f:trayPieceScale(id);
     return trayScale(id)*local;
+}
+inline float kitchenPieceScale(int id){
+    return ingredientPieceScale(id)*ingredient(id).displayScale;
 }
 inline constexpr std::string_view beefCubeId="core:staple/beef-cube";
 inline constexpr float foamBoxBackHalfWidth=49.f;
@@ -97,8 +100,51 @@ inline void tray(Graphics& g,const TrayPlacement& placement,int id,bool selected
     }
 }
 
+inline void trayMorsel(Graphics& g,const plugins::Image& food,kitchen::Vec at,
+                       float size,float angle,float depth){
+    constexpr float radians=.0174532925f;
+    const float c=std::cos(angle*radians)*size,s=std::sin(angle*radians)*size;
+    auto project=[&](float x,float y){
+        return PointF(at.x+x*c-y*s,at.y+(x*s+y*c)*depth);
+    };
+    if(!food.svg){
+        ScopedGraphicsState state(g);
+        g.TranslateTransform(at.x,at.y);
+        g.ScaleTransform(1.f,depth);
+        g.RotateTransform(angle);
+        g.ScaleTransform(size,size);
+        image(g,food,255,8);
+        return;
+    }
+    static const auto circle=[]{
+        std::array<PointF,24> points;
+        for(size_t i=0;i<points.size();++i){
+            const float a=float(i)*6.2831853f/float(points.size());
+            points[i]={std::cos(a),std::sin(a)};
+        }
+        return points;
+    }();
+    const auto& svg=*food.svg;
+    for(size_t i=0;i<svg.count;++i){
+        const auto& layer=svg.layers[i];
+        if(layer.ellipse[2]<=0.f){
+            svg_asset::render(g,{svg.name,&layer,1},255,project);
+            continue;
+        }
+        const auto& e=layer.ellipse;
+        std::array<PointF,circle.size()> ring;
+        for(size_t j=0;j<ring.size();++j)
+            ring[j]=project(e[0]+e[2]*circle[j].X,e[1]+e[3]*circle[j].Y);
+        GraphicsPath path;
+        path.AddPolygon(ring.data(),int(ring.size()));
+        svg_asset::fillPath(g,path,layer);
+        svg_asset::strokePath(g,path,layer);
+    }
+}
+
 inline void brickTray(Graphics& g,const TrayPosition& position,int id,bool biased,int chance,
-                      bool spoonInside=true,float nudge=0,bool selected=false,bool invalid=false){
+                      bool spoonInside=true,float nudge=0,bool selected=false,bool invalid=false,
+                      std::uint32_t arrangement=0){
     const auto faces=trayFaces(position);
     auto path=[](GraphicsPath& out,const TrayFace& face){
         PointF points[4];
@@ -118,22 +164,57 @@ inline void brickTray(Graphics& g,const TrayPosition& position,int id,bool biase
     GraphicsPath lip;path(lip,interior);
     const auto& food=ingredient(id);
     const bool wet=isWet(id);
-    SolidBrush contents(rgb(wet?food.color:0xD7D0B6));g.FillPath(&contents,&lip);
+    SolidBrush contents(rgb(wet?food.color:0xC9C1A2));g.FillPath(&contents,&lip);
     {
         ScopedGraphicsState clip(g);
-        if(wet)g.SetClip(&lip,CombineModeIntersect);
+        g.SetClip(&lip,CombineModeIntersect);
+        if(!wet){
+            // The visible floor sits below the back rim.
+            auto floor=interior;
+            for(auto& point:floor)point.y+=2.2f;
+            GraphicsPath base;path(base,floor);
+            SolidBrush fill(rgb(0xDBD2B5));g.FillPath(&fill,&base);
+        }
         if(!wet || food.wet!=plugins::Wet::liquid){
             const auto u=interior[1]-interior[0],v=interior[3]-interior[0];
+            const float depth=u.y/u.x;
             static constexpr kitchen::Vec samples[]={{.22f,.22f},{.53f,.2f},{.79f,.27f},{.34f,.52f},
                                                      {.72f,.61f},{.17f,.75f},{.54f,.78f}};
             const float size=wet?1.12f:kitchenPieceScale(id);
             const int count=food.sparse?4:wet?7:6;
+            struct Piece {kitchen::Vec at;float twist;};
+            std::array<Piece,7> pieces{};
+            // Hash the pickup counter separately from the physics and ingredient random streams.
+            auto scatter=[&](int sample,int axis){
+                if(!arrangement)return 0.f;
+                std::uint32_t hash=arrangement*0x9e3779b9u+std::uint32_t(sample*3+axis+1)*0x85ebca6bu;
+                hash=(hash^(hash>>16))*0x7feb352du;
+                hash=(hash^(hash>>15))*0x846ca68bu;
+                return 2.f*float((hash^(hash>>16))&255)/255.f-1.f;
+            };
             for(int i=0;i<count;++i){
-                const auto p=wet?samples[i]:kitchen::Vec{.5f,.5f}+(samples[i]-kitchen::Vec{.5f,.5f})*.76f;
-                const auto at=interior[0]+u*p.x+v*p.y;
-                const float lift=wet?0.f:4.f-(p.x+p.y)*1.5f;
-                morsel(g,id,at.x+nudge*.4f,at.y-lift,size,float((id*19+i*47)%95)-45.f);
+                auto p=samples[i];
+                p.x=std::clamp(p.x+scatter(i,0)*.085f,.15f,.85f);
+                p.y=std::clamp(p.y+scatter(i,1)*.085f,.15f,.85f);
+                const auto at=interior[0]+u*p.x+v*p.y+kitchen::Vec{nudge*.4f,wet?0.f:2.2f};
+                pieces[i]={at,float((id*19+i*47)%95)-45.f+20.f*scatter(i,2)};
             }
+            std::sort(pieces.begin(),pieces.begin()+count,[](const Piece& a,const Piece& b){
+                return a.at.y<b.at.y;
+            });
+            const float radius=std::clamp(size*food.art.box[2]*.16f,2.1f,5.6f);
+            for(int i=0;i<count;++i){
+                const auto& p=pieces[i];
+                if(!wet)oval(g,0x53452F,p.at.x-radius,p.at.y,radius*2.f,radius*.48f,32);
+                trayMorsel(g,food.art,p.at,size,p.twist,depth);
+            }
+        }
+        if(!wet){
+            const PointF rim[]={{interior[3].x,interior[3].y},{interior[2].x,interior[2].y},
+                                {interior[1].x,interior[1].y}};
+            Pen front(rgb(colors[0]),3.3f);
+            front.SetLineJoin(LineJoinRound);
+            g.DrawLines(&front,rim,3);
         }
     }
     if(needsSpoon(id)&&spoonInside)spoon(g,center.x,center.y-1,position.flipped?8.f:-20.f,true,.54f,food.color,id);
@@ -512,7 +593,7 @@ inline void dishPiece(Graphics& g,const DishItem& item,PointF at,const PortionBa
                       const Staples& staples,float piece){
     if(item.kind>=0){
         const float angle=float((item.index*37+item.kind*11)%105)-52;
-        morsel(g,item.kind,at.X,at.Y,kitchenPieceScale(item.kind)*1.12f*piece,angle);
+        morsel(g,item.kind,at.X,at.Y,ingredientPieceScale(item.kind)*1.12f*piece,angle);
     }else{
         const auto part=staplePart(staples,item.index);
         const auto& entry=staple(part.kind);
@@ -561,7 +642,7 @@ inline void dishFood(Graphics& g,const PortionBag& p,const ToppingPile* live,con
             // until its own art fits inside the container instead of hanging over the side.
             float half,available=limitX;
             if(items[i].kind>=0)
-                half=ingredient(items[i].kind).art.box[2]*kitchenPieceScale(items[i].kind)*1.12f*piece*.5f;
+                half=ingredient(items[i].kind).art.box[2]*ingredientPieceScale(items[i].kind)*1.12f*piece*.5f;
             else{
                 const auto& base=staple(staplePart(staples,items[i].index).kind);
                 half=base.skewered?skewerSize(base).reach*piece:

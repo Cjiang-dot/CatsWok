@@ -38,7 +38,12 @@ int main(){
         require(taste::matches(0,scallion,Staples(rice),false)&(1u<<1),"Scallion does not count for the rice half");
 
         // The vegetable whitelist ignores the plugin tag for cilantro, pickles and scallion.
-        PortionBag veg{};veg[fixture::food("greens")]=1;
+        const int greens=fixture::food("greens"), garlicId=fixture::food("garlic");
+        require(ingredient(greens).displayScale==1.5f &&
+                std::abs(art::kitchenPieceScale(greens)/art::ingredientPieceScale(greens)-1.5f)<.001f &&
+                art::kitchenPieceScale(garlicId)==art::ingredientPieceScale(garlicId),
+                "The greens display scale must apply only to the configured ingredient");
+        PortionBag veg{};veg[greens]=1;
         require(taste::matches(0,veg,Staples(rice),false)&(1u<<3),"A whitelisted vegetable fills the vegetable slot");
         for(const char* excluded:{"scallion","cilantro","pickled-beans","preserved-mustard"}){
             PortionBag none{};none[fixture::food(excluded)]=1;

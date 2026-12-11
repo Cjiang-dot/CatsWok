@@ -88,7 +88,8 @@ private:
         for (int id : layout.order)
             if (game.displayed(id))
                 brickTray(graphics, layout.positions[id], id, game.biasedIngredient(id),game.biasChance,
-                     !scooping || id != motion.scoopKind, id == idleTray ? motion.cat.idleTap : 0);
+                     !scooping || id != motion.scoopKind, id == idleTray ? motion.cat.idleTap : 0,
+                     false,false,motion.trayArrangements[id]);
     }
     void drawCharacter(GraphicsPath& face) const {
         const HeadSurface head(motion, skin);

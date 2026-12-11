@@ -22,6 +22,17 @@ int main(int argc, char** argv) {
     session.startClock(now);
     session.season(now);
     check(session.game.portions[scallion] == 1 && session.game.progress == 1, "seasoning");
+    const auto arrangement=session.motion.trayArrangements;
+    check(arrangement[scallion]==1 && std::count(arrangement.begin(),arrangement.end(),0u)==int(arrangement.size())-1,
+          "A pickup rearranges only the tray it came from");
+    {
+        Session full(file.parent_path()/"full-wok.txt");
+        full.game.portions[scallion]=full.game.capacity();
+        const auto before=full.motion.trayArrangements;
+        full.season(now);
+        check(full.game.portions[scallion]==full.game.capacity() && full.motion.trayArrangements==before,
+              "A refused pickup leaves all tray arrangements alone");
+    }
     session.game.controls.toss = TossControl::keyboard;
     const int needed = session.game.requiredTosses();
     int servings = 0;
@@ -33,13 +44,15 @@ int main(int argc, char** argv) {
         }
     }
     check(servings == 1 && session.game.coins > 0 && session.game.lastSlot >= 0, "serve exactly once on landing");
+    check(session.motion.trayArrangements==arrangement,"Serving a dish preserves tray arrangements");
     Session restored(file);
     check(restored.game.coins == session.game.coins && restored.game.dishServings[session.game.lastSlot] == 1, "restore payout and album");
     restored.game.paused = true;
     const auto portions = restored.game.portions;
     restored.season(now);
     restored.pressToss(now);
-    check(restored.game.portions == portions && restored.motion.tossSerial == 0, "pause gates commands");
+    check(restored.game.portions == portions && restored.motion.tossSerial == 0 &&
+          restored.motion.trayArrangements[scallion]==0, "pause gates commands and tray arrangements start fresh");
     check(restored.restart(now) && restored.game.coins == 0 && !restored.game.paused, "reset persisted game");
     check(Session(file).game.coins == 0, "reopen reset save");
 
@@ -92,7 +105,8 @@ int main(int argc, char** argv) {
     check((wontons.motion.wokPose().center-wokPosition).length()>.1f,"wok drag while the soup pot boils");
     wontons.season(now);
     wontons.season(now);
-    check(game.portions[scallion]==2,"seasoning the second wonton pan");
+    check(game.portions[scallion]==2 && wontons.motion.trayArrangements[scallion]==3,
+          "Consecutive pickups each rearrange the sampled tray while soup boils");
     tossBatch();
     check(game.queuedSoups()==1 && game.soupRemaining<firstTimer && game.soupPortions[scallion]==1 &&
           game.coins==coinsBefore && game.dishServings[slot]==0 && wontons.motion.lastBox<0,
