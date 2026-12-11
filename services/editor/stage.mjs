@@ -469,7 +469,7 @@ export class Stage {
         }
         if (d.type === "bone" && distance(screen,d.screen) >= 1) this.moveBone(d);
         if (d.type === "nodes") {
-            if (!d.changed && distance(screen,d.screen)<1) return;
+            if (!d.changed && distance(screen,d.screen)<.125) return;
             d.changed = true;
             s.project = dragProject(d.project,s.partId,s.mode,s.clipId);
             const deltas = deformation(s.part,d.positions,d.weights,d.start,d.point,s.tool);

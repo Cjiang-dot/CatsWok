@@ -21,6 +21,7 @@ async function save(page) {
 async function editorGestures(page) {
     const result = await page.evaluate(async () => {
         const {Stage} = await import("/stage.mjs");
+        const {mirrorColumn} = await import("/mesh.mjs");
         const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
         // Observe the running editor without requiring a production debugging API.
         let stage, draws = 0;
@@ -60,6 +61,30 @@ async function editorGestures(page) {
             pointer("up",1,x+35,y);
             const dx = (s.part.nodes[0].setup[0]-initial)*stage.scale;
             s.history(false);
+            s.mode = "view";
+            s.angle = [-1,0];
+            s.refresh();
+            const [vx,vy] = stage.positions[0].map((n,i) =>
+                [bounds.left,bounds.top][i]+stage.center[i]+(n-s.project.asset.center[i])*stage.scale);
+            const source = s.part.nodes[0].pose[3][0], scale = stage.scale;
+            const baseline = structuredClone(s.part);
+            mirrorColumn(baseline,0);
+            const otherParts = () => JSON.stringify(s.project.parts.filter(p => p.id !== s.partId));
+            const others = otherParts(), beforeClick = s.current;
+            pointer("down",1,vx,vy);
+            pointer("up",1,vx,vy);
+            const clickOnly = s.current === beforeClick;
+            s.nodes = new Set(s.part.nodes.map((_,i) => i));
+            pointer("down",1,vx,vy);
+            pointer("up",1,vx+.25,vy);
+            const subtle = (s.part.nodes[0].pose[3][0]-source)*scale;
+            document.querySelector('[data-act="mirror"]').click();
+            const mirrored = s.part.nodes.some((n,i) => n.pose[5][0] < baseline.nodes[i].pose[5][0]-1e-8);
+            const isolated = others === otherParts();
+            while (s.past.length > undo) s.history(false);
+            s.mode = "base";
+            s.angle = [0,0];
+            s.refresh();
             pointer("down",1,x,y);
             pointer("move",1,x+35,y);
             await frame();
@@ -112,7 +137,7 @@ async function editorGestures(page) {
             demo.click();
             sway.click();
             document.querySelector('[data-act="fit"]').click();
-            return {line,pixel,page,pinch,radius,sync,after,reused,dx,rolledBack,touchHit,zoom,pan,unchanged,space,batches,paused,focused};
+            return {line,pixel,page,pinch,radius,sync,after,reused,dx,subtle,clickOnly,mirrored,isolated,rolledBack,touchHit,zoom,pan,unchanged,space,batches,paused,focused};
         } finally {
             canvas.setPointerCapture = capture;
             Stage.prototype.draw = draw;
@@ -123,6 +148,7 @@ async function editorGestures(page) {
     assert.equal(result.sync,0);
     assert.equal(result.after,1);
     assert.ok(result.reused && Math.abs(result.dx-35)<1,JSON.stringify(result));
+    assert.ok(result.clickOnly && Math.abs(result.subtle-.25)<.01 && result.mirrored && result.isolated,JSON.stringify(result));
     assert.ok(result.rolledBack && result.touchHit && result.unchanged,JSON.stringify(result));
     assert.equal(result.zoom,2);
     assert.ok(Math.abs(result.pan[0]-20)<1 && Math.abs(result.pan[1]-12)<1);
