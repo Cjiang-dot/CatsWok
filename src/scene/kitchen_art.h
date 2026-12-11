@@ -523,6 +523,10 @@ inline void boxedFood(Graphics& g,const PortionBag& p,const ToppingPile* live,co
 // The soup's share of a portion. The first call draws what the broth still holds and the
 // second draws what had to come up to the surface, so no piece is painted twice. `piece`
 // undoes the bowl's own scale so a piece keeps the size it had in the wok.
+inline int wrapperSoupSurfaceCount(int toppings){
+    return toppings-(toppings>1?std::max(1,toppings/5):0);
+}
+
 inline void soupFood(Graphics& g,const PortionBag& p,const ToppingPile* live,const Staples& staples,
                      int albumToppings,bool mound,bool sunk,float piece){
     std::array<DishItem,ricePieces+ToppingPile::capacity> items{};
@@ -530,20 +534,31 @@ inline void soupFood(Graphics& g,const PortionBag& p,const ToppingPile* live,con
     struct Item {PointF point;int at;};
     std::array<Item,ricePieces+ToppingPile::capacity> placed{};
     int n=0,staplesSeen=0,toppingsSeen=0,surfaceSeen=0;
-    const int floating=mound || !count?0:std::min(10,(count+2)/3);
+    const int floating=mound?0:wrapperSoupSurfaceCount(count);
     const float phase=portionPhase(p,staples);
+    DishHeap surfaceHeap(floating);
+    const float volume=std::cbrt(float(floating));
+    surfaceHeap.phase+=phase;
+    surfaceHeap.width=27.f+std::min(19.f,volume*3.5f);
+    surfaceHeap.foot=7.f;
+    surfaceHeap.height=std::min(34.f,volume*6.2f);
     for(int i=0;i<count;++i){
         const auto& item=items[i];
         const auto part=staplePart(staples,item.index);
         const bool grain=item.kind<0&&staple(part.kind).grain;
         const int slot=item.kind<0?staplesSeen++:toppingsSeen++;
-        // Sample across the whole topping heap so a few pieces float on wrapper soups.
+        // Sample across all added colours. Most wrapper toppings sit in the surface pile.
         const bool below=item.kind>=0
             ? (slot+1)*floating/count==slot*floating/count
             : grain||slot<soupStapleSlots;
         const int position=item.kind>=0 && !below?surfaceSeen++:slot;
         if(below!=sunk)continue;
-        placed[n++]={soupSpot(position,!below,phase),i};
+        PointF at=soupSpot(position,!below,phase);
+        if(item.kind>=0 && !below){
+            const auto top=surfaceHeap.point(position,.52f+.48f*item.fill);
+            at={soupCenterX+top.X*piece,109.f-std::min(6.f,volume)+top.Y*piece};
+        }
+        placed[n++]={at,i};
     }
     std::stable_sort(placed.begin(),placed.begin()+n,[&](const Item& a,const Item& b){
         return a.point.Y<b.point.Y;
@@ -592,7 +607,7 @@ inline void servedDish(Graphics& g,const PortionBag* amounts,const ToppingPile* 
                 if(skin)bowlPieces(0,held,252.f,.7f,104.f);
             }
             if(broth.svg)svg_asset::render(g,*broth.svg,88);
-            // Only what the soup could not hold comes up to float on the surface.
+            // Surface wrappers stay in front of the topping pile so every piece keeps its edge.
             {
                 ScopedGraphicsState afloat(g);
                 GraphicsPath wall;soupFrontWall(wall);

@@ -269,6 +269,9 @@ int main(){
                 std::string_view(art::platedSkin(dumpling,false))=="core:prop/pan-fried-dumplings" &&
                 std::string_view(art::platedSkin(dumpling,false,10))=="core:prop/egg-dumpling-pan-fried",
                 "A wrapper dish picks the wrong art family");
+        require(art::wrapperSoupSurfaceCount(0)==0 && art::wrapperSoupSurfaceCount(1)==1 &&
+                art::wrapperSoupSurfaceCount(4)==3 && art::wrapperSoupSurfaceCount(108)==87 &&
+                art::wrapperSoupSurfaceCount(216)==173,"Wrapper soup does not build a surface pile from the added toppings");
 
         backkitchen::UI ui;game.kitchenTab=4;
         game.stallPage=0;ui.key(game,VK_LEFT,650);require(game.stallPage==3 && game.kitchenTab==4,"Stall keyboard navigation changed main tab");
