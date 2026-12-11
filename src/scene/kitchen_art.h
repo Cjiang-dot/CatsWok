@@ -139,7 +139,7 @@ inline void trayMorsel(Graphics& g,const plugins::Image& food,kitchen::Vec at,
                 // Carry the silhouette and open strokes through the side, without duplicating detail marks.
                 if(i && layer.fill==svg_asset::none)continue;
             }else if(layer.fill!=svg_asset::none){
-                layer.fill=riceTint(layer.fill,0xFFF3CE,light);
+                layer.fill=light<0.f?riceTint(layer.fill,0x38281B,-light):riceTint(layer.fill,0xFFF3CE,light);
             }
             if(layer.ellipse[2]<=0.f){
                 svg_asset::render(g,{svg.name,&layer,1},255,map);
@@ -201,20 +201,32 @@ inline void brickTray(Graphics& g,const TrayPosition& position,int id,bool biase
     SolidBrush contents(rgb(wet?food.color:0xC9C1A2));g.FillPath(&contents,&lip);
     {
         ScopedGraphicsState clip(g);
-        g.SetClip(&lip,CombineModeIntersect);
-        if(!wet){
-            // The visible floor sits below the back rim.
-            auto floor=interior;
-            for(auto& point:floor)point.y+=2.2f;
-            GraphicsPath base;path(base,floor);
-            SolidBrush fill(rgb(0xDBD2B5));g.FillPath(&fill,&base);
+        {
+            ScopedGraphicsState floorClip(g);
+            g.SetClip(&lip,CombineModeIntersect);
+            if(!wet){
+                // The visible floor sits below the back rim.
+                auto floor=interior;
+                for(auto& point:floor)point.y+=2.2f;
+                GraphicsPath base;path(base,floor);
+                SolidBrush fill(rgb(0xDBD2B5));g.FillPath(&fill,&base);
+            }
         }
         if(!wet || food.wet!=plugins::Wet::liquid){
+            ScopedGraphicsState pileClip(g);
+            // Leave open air above the back rim. The two front edges still mask the low pieces.
+            const float ceiling=faces[0][0].y-20.f;
+            const auto left=interior[3],right=interior[1],front=interior[2];
+            const PointF opening[]={{left.x,ceiling},{right.x,ceiling},{right.x,right.y},
+                                    {front.x,front.y},{left.x,left.y}};
+            GraphicsPath pileArea;
+            pileArea.AddPolygon(opening,5);
+            g.SetClip(&pileArea,CombineModeIntersect);
             const auto u=interior[1]-interior[0],v=interior[3]-interior[0];
             const float depth=u.y/u.x;
             const float size=wet?1.12f:kitchenPieceScale(id);
             const std::array<int,4> layers=wet?std::array{8,6,4,2}:food.sparse?std::array{7,5,3,1}:std::array{10,7,5,2};
-            struct Piece {kitchen::Vec at;float twist;int layer,index;};
+            struct Piece {kitchen::Vec at;float twist,lift;int layer,index;};
             std::array<Piece,24> pieces{};
             int count=0;
             // Hash the pickup counter separately from the physics and ingredient random streams.
@@ -228,27 +240,34 @@ inline void brickTray(Graphics& g,const TrayPosition& position,int id,bool biase
             const kitchen::Vec center{.5f,.5f};
             std::array<kitchen::Vec,24> feet{};
             const float phase=2.399963f+scatter(0,2)*1.5f;
+            const float peak=2.4f*(wet?2.5f:food.sparse?2.f:3.f);
             int supportStart=0;
             for(int level=0;level<int(layers.size());++level){
                 const int layerStart=count;
                 for(int i=0;i<layers[level];++i){
                     const float angle=phase+float(count)*2.399963f;
                     const kitchen::Vec around{std::cos(angle),std::sin(angle)};
-                    kitchen::Vec position;
-                    if(level==0){
-                        const float radius=.38f*std::sqrt((float(i)+.65f)/float(layers[0]));
-                        position=center+around*radius;
-                    }else{
+                    // Each ring tapers inward. Its lower neighbours support the pieces on its slope.
+                    const float spread=.20f-.034f*level;
+                    const float ring=spread*std::sqrt((float(i)+.65f)/float(layers[level]));
+                    auto fromCenter=around*ring;
+                    if(level>0){
                         const int below=layers[level-1];
                         const int support=supportStart+int((std::uint32_t(i*below/layers[level])+arrangement)%below);
-                        const float gap=.05f+.04f*(.5f+.5f*scatter(count,1));
-                        position=feet[support]+(center-feet[support])*.12f+around*gap;
+                        const float gap=.07f+.02f*scatter(count,1);
+                        const auto resting=(feet[support]-center)*.56f+around*gap;
+                        fromCenter=fromCenter*.35f+resting*.65f;
                     }
-                    position.x=std::clamp(position.x+scatter(count,0)*.038f,.14f,.86f);
-                    position.y=std::clamp(position.y+scatter(count,1)*.038f,.14f,.86f);
+                    fromCenter=fromCenter+kitchen::Vec{scatter(count,0)*.022f,scatter(count,1)*.022f};
+                    fromCenter=fromCenter.limited(spread);
+                    const auto position=center+fromCenter;
                     feet[count]=position;
                     const auto at=interior[0]+u*position.x+v*position.y+kitchen::Vec{nudge*.4f,2.2f};
-                    pieces[count]={at,float((id*19+count*47)%95)-45.f+20.f*scatter(count,2),level,count};
+                    // Sample a rounded height field. Lower pieces are embedded in the mound,
+                    // while the last layer traces the top of the same curved surface.
+                    const float d=std::min(1.f,fromCenter.length()/.20f);
+                    const float lift=std::max(0.f,peak*(1.f-d*d)-1.55f*(3-level));
+                    pieces[count]={at,float((id*19+count*47)%95)-45.f+20.f*scatter(count,2),lift,level,count};
                     ++count;
                 }
                 supportStart=layerStart;
@@ -260,12 +279,17 @@ inline void brickTray(Graphics& g,const TrayPosition& position,int id,bool biase
             for(int i=0;i<count;++i){
                 const auto& p=pieces[i];
                 const float shadow=radius*(1.f-.16f*p.layer);
-                const float y=p.at.y-2.4f*p.layer;
-                if(!wet || p.layer)oval(g,0x53452F,p.at.x-shadow,y+1.5f,shadow*2.f,shadow*.48f,BYTE(32+10*p.layer));
+                const float y=p.at.y-p.lift+.48f*p.layer;
+                if(!wet || p.layer){
+                    const float below=p.layer?std::min(p.lift,1.6f):p.lift;
+                    oval(g,0x53452F,p.at.x-shadow,y+below+.65f,shadow*2.f,shadow*.48f,BYTE(32+10*p.layer));
+                }
                 const float offset=settle?settle->lift(now,p.layer,p.index,count,layers.back()):0.f;
-                const float light=.018f*p.layer+.026f*(p.index%3);
+                // Light catches the crest and the overlapping faces are darker towards the base.
+                const float light=.24f*(p.lift/peak)-.10f+.022f*(p.index%3);
+                const float slope=depth+.06f*p.layer;
                 trayMorsel(g,food.art,{p.at.x,y+offset},size*(1.f+.03f*p.layer),p.twist,
-                           depth,1.15f+.22f*p.layer,light);
+                           slope,1.15f+.22f*p.layer,light);
             }
         }
         if(!wet){
