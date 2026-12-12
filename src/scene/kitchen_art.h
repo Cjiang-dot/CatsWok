@@ -190,26 +190,22 @@ inline void brickTray(Graphics& g,const TrayPosition& position,int id,bool biase
     edge.SetLineJoin(LineJoinRound);
     const auto& food=ingredient(id);
     const bool wet=isWet(id);
-    const unsigned colors[]={riceTint(0xECEADB,food.color,.14f),riceTint(0xCBCBB9,food.color,.12f),
-                             riceTint(0xAAB3A6,food.color,.12f)};
-    for(int f:{1,2,0}){
-        GraphicsPath face;path(face,faces[f]);
-        SolidBrush fill(rgb(colors[f]));g.FillPath(&fill,&face);
-        if(f!=0){
-            // The plastic picks up extra colour just below the opening.
-            const auto& side=faces[f];
-            const auto left=side[0]+(side[3]-side[0])*.43f;
-            const auto right=side[1]+(side[2]-side[1])*.43f;
-            GraphicsPath contents;path(contents,{side[0],side[1],right,left});
-            SolidBrush throughWall(rgb(food.color,17));
-            g.FillPath(&throughWall,&contents);
-        }
+    // Pale teal plastic, nudged towards the ingredient so neighbouring boxes stay distinct.
+    // The alphas follow `ingredient-tray.svg`: the sheet over the opening stays nearly opaque
+    // while the two near walls sit around half, so each wall carries the ingredient's hue and
+    // the room behind it instead of being a flat panel.
+    const unsigned plastic[]={riceTint(0xE6F1EA,food.color,.12f),riceTint(0xC9DBD7,food.color,.12f),
+                              riceTint(0xA8C4C2,food.color,.12f)};
+    const unsigned bed=wet?food.color:riceTint(0xC9C1A2,food.color,.24f);
+    {
+        GraphicsPath face;path(face,faces[0]);
+        SolidBrush fill(rgb(plastic[0],205));g.FillPath(&fill,&face);
         g.DrawPath(&edge,&face);
     }
     TrayFace interior=faces[0];
     for(auto& point:interior)point=center+(point-center)*.83f;
     GraphicsPath lip;path(lip,interior);
-    SolidBrush contents(rgb(wet?food.color:riceTint(0xC9C1A2,food.color,.24f)));
+    SolidBrush contents(rgb(bed));
     g.FillPath(&contents,&lip);
     {
         ScopedGraphicsState clip(g);
@@ -308,10 +304,27 @@ inline void brickTray(Graphics& g,const TrayPosition& position,int id,bool biase
         if(!wet){
             const PointF rim[]={{interior[3].x,interior[3].y},{interior[2].x,interior[2].y},
                                 {interior[1].x,interior[1].y}};
-            Pen front(rgb(colors[0]),3.3f);
+            Pen front(rgb(plastic[0],142),1.8f);
             front.SetLineJoin(LineJoinRound);
             g.DrawLines(&front,rim,3);
         }
+    }
+    // The two near walls are painted last. The bed carries on down behind them, so the sheet
+    // reads as plastic you look through: the wall takes the ingredient's hue instead of being
+    // a solid panel, which is what `tray()` shows in the purchase screen.
+    for(int f:{1,2}){
+        const auto& side=faces[f];
+        GraphicsPath face;path(face,side);
+        SolidBrush behind(rgb(riceTint(0xC9C1A2,food.color,.82f),235));
+        g.FillPath(&behind,&face);
+        SolidBrush fill(rgb(plastic[f],f==1?118:132));g.FillPath(&fill,&face);
+        g.DrawPath(&edge,&face);
+        // A soft highlight across the sheet, as on the authored tray.
+        const auto from=side[0]+(side[1]-side[0])*.14f+(side[3]-side[0])*.38f;
+        const auto to=side[0]+(side[1]-side[0])*(f==1?.86f:.74f)+(side[3]-side[0])*.38f;
+        Pen glaze(rgb(0xF4FFF7,f==1?108:94),1.1f);
+        glaze.SetLineCap(LineCapRound,LineCapRound,DashCapRound);
+        g.DrawLine(&glaze,PointF{from.x,from.y},PointF{to.x,to.y});
     }
     if(needsSpoon(id)&&spoonInside)spoon(g,center.x,center.y-1,position.flipped?8.f:-20.f,true,.54f,food.color,id);
     if(biased){
