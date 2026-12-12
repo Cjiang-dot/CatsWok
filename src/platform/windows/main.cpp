@@ -70,6 +70,7 @@ struct Surface {
     void* pixels = nullptr;
     SIZE size{};
     std::vector<BYTE> coverageSamples;
+    art::TrayLayer trayLayer;
     ~Surface() {
         clear();
         if (dc) DeleteDC(dc);
@@ -127,7 +128,7 @@ struct Surface {
             Gdiplus::Graphics graphics(&image);
             graphics.Clear(Gdiplus::Color(0, 0, 0, 0));
             if (density == 2) graphics.ScaleTransform(2.f, 2.f);
-            viewport().draw(graphics, game, motion, noodles, hovered);
+            viewport().draw(graphics, game, motion, noodles, hovered, &trayLayer, width, height);
             graphics.Flush(Gdiplus::FlushIntentionSync);
         }
         if (density == 2) windraw::resolveCoverage2x(raster, output, size.cx, size.cy);

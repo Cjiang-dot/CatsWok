@@ -75,14 +75,15 @@ struct PetViewport {
         return hitTray(game, point.x, point.y);
     }
 
-    void draw(Graphics& g, const Game& game, const Motion& motion, NoodleVisuals& noodles, int hovered) const {
+    void draw(Graphics& g, const Game& game, const Motion& motion, NoodleVisuals& noodles, int hovered,
+              art::TrayLayer* trayLayer = nullptr, int rasterW = 0, int rasterH = 0) const {
         if (width <= 0 || height <= 0) return;
         const float sx = width / scene.width, sy = height / scene.height;
         {
             ScopedGraphicsState transform(g);
             g.ScaleTransform(sx, sy);
             g.TranslateTransform(float(scene.offsetX),float(scene.offsetY));
-            art::draw(g, game, motion, &noodles);
+            art::draw(g, game, motion, &noodles, character::selected(game), trayLayer, rasterW, rasterH);
         }
         if (!game.displayed(hovered)) return;
 

@@ -2,15 +2,46 @@
 #include "character_art.h"
 #include "serving_overlay.h"
 #include <optional>
+#if defined(CATSWOK_DIAG) && CATSWOK_DIAG
+#include <cstdlib>
+#include <map>
+#endif
 
 namespace art {
+// The tray shelf is around nine hundred small pieces drawn with a few thousand GDI+ calls
+// every frame, which measured as more than half of a frame at 140% scale. It only changes
+// when the player takes food out, drags a tray or a tray animates, so the unchanged frames
+// reuse one raster of the whole shelf instead of re-issuing every call.
+struct TrayLayer {
+#if defined(_WIN32)
+    std::unique_ptr<drawing::Bitmap> image;
+#endif
+    unsigned long long stamp = 0;
+    int width = 0, height = 0; // raster pixels of the surface this was built for
+};
+
+#if defined(CATSWOK_DIAG) && CATSWOK_DIAG
+// Temporary: lets a diagnostic build drop one layer at a time so the frame cost can be
+// attributed by process CPU time alone, without in-process timers (whose clock proved
+// unreliable on this machine).
+inline bool skipped(const char *layer) {
+    static std::map<const char *, bool> seen;
+    const auto found = seen.find(layer);
+    if (found != seen.end()) return found->second;
+    const bool value = std::getenv(layer) != nullptr;
+    seen[layer] = value;
+    return value;
+}
+#endif
+
 class SceneFrame {
     using IdleAction = kitchen::CatPose::IdleAction;
 
 public:
     SceneFrame(Graphics& graphics, const Game& game, const Motion& motion, NoodleVisuals* noodles,
-               const character::Skin& skin)
+               const character::Skin& skin, TrayLayer* trayLayer = nullptr, int rasterW = 0, int rasterH = 0)
         : graphics(graphics), game(game), motion(motion), noodles(noodles), skin(skin), layout(game),
+          trayLayer(trayLayer), rasterW(rasterW), rasterH(rasterH),
           idle(game.paused ? IdleAction::none : motion.cat.idleAction),
           idleWeight(game.paused ? 0 : motion.cat.idleWeight), idleTray(pokedTray()),
           spoonAge(float(motion.now - motion.scoopStart)), scooping(spoonAge >= 0 && spoonAge < .30f),
@@ -23,10 +54,22 @@ public:
         graphics.SetPixelOffsetMode(PixelOffsetModeHighQuality);
         graphics.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
         GraphicsPath face;
+#if defined(CATSWOK_DIAG) && CATSWOK_DIAG
+        if (!skipped("CATSWOK_SKIP_CAT"))
+#endif
         drawCharacter(face);
         drawKitchen(face);
+#if defined(CATSWOK_DIAG) && CATSWOK_DIAG
+        if (!skipped("CATSWOK_SKIP_PAN"))
+#endif
         drawSaucepan();
+#if defined(CATSWOK_DIAG) && CATSWOK_DIAG
+        if (!skipped("CATSWOK_SKIP_ARMS"))
+#endif
         drawArmsOverPot();
+#if defined(CATSWOK_DIAG) && CATSWOK_DIAG
+        if (skipped("CATSWOK_SKIP_OVERLAY")) return;
+#endif
         // The pot now sits where the progress panels are, so the panels paint over it.
         ScopedGraphicsState prompts(graphics);
         Matrix kitchenToScene;
@@ -61,6 +104,8 @@ private:
     const plugins::Entry& equipped(plugins::Kind kind)const{return (*game.registry)[game.inventory.slot(kind)];}
     const plugins::Entry& body()const{return equipped(plugins::Kind::character);}
     TrayLayout layout;
+    TrayLayer* trayLayer;
+    int rasterW, rasterH;
     IdleAction idle;
     float idleWeight;
     int idleTray;
@@ -85,12 +130,63 @@ private:
         }
         return nearestTray;
     }
-    void drawTrays() const {
+    void paintShelf(Graphics& target) const {
         for (int id : layout.order)
             if (game.displayed(id))
-                brickTray(graphics, layout.positions[id], id, game.biasedIngredient(id),game.biasChance,
+                brickTray(target, layout.positions[id], id, game.biasedIngredient(id),game.biasChance,
                      !scooping || id != motion.scoopKind, id == idleTray ? motion.cat.idleTap : 0,
                      false,false,motion.trayArrangements[id]);
+    }
+    // Everything the shelf raster depends on, packed into one value.
+    unsigned long long shelfStamp() const {
+        unsigned long long h = 1469598103934665603ull;
+        auto mix=[&](unsigned long long v){h^=v;h*=1099511628211ull;};
+        mix(unsigned(rasterW)); mix(unsigned(rasterH)); mix(unsigned(layout.page));
+        mix(reinterpret_cast<std::uintptr_t>(game.registry.get()));
+        for (int id : layout.order) {
+            if (!game.displayed(id)) continue;
+            mix(unsigned(id)); mix(game.biasedIngredient(id)?1u:0u); mix(unsigned(game.biasChance));
+            mix(motion.trayArrangements[id]);
+            const auto& p=layout.positions[id];
+            mix(unsigned(p.gx)+64u); mix(unsigned(p.gy)+64u); mix(unsigned(p.layer)); mix(unsigned(p.flipped));
+        }
+        return h;
+    }
+    void drawTrays() const {
+#if defined(_WIN32)
+        // A tray that is animating (scoop, idle poke) or a changed surface simply paints live:
+        // rebuilding the raster costs what the live path costs, and those frames are brief.
+        if (trayLayer && rasterW > 0 && rasterH > 0 && idleTray < 0 && !scooping) {
+            const unsigned long long stamp = shelfStamp();
+            if (!trayLayer->image || trayLayer->stamp != stamp ||
+                trayLayer->width != rasterW || trayLayer->height != rasterH) {
+                auto image = std::make_unique<drawing::Bitmap>(rasterW, rasterH, PixelFormat32bppPARGB);
+                if (image->GetLastStatus() == Ok) {
+                    Graphics sheet(image.get());
+                    sheet.SetSmoothingMode(SmoothingModeAntiAlias);
+                    sheet.SetPixelOffsetMode(PixelOffsetModeHighQuality);
+                    Matrix pose;
+                    graphics.GetTransform(&pose);
+                    sheet.SetTransform(&pose);
+                    paintShelf(sheet);
+                    sheet.Flush(FlushIntentionSync);
+                    trayLayer->image = std::move(image);
+                    trayLayer->stamp = stamp;
+                    trayLayer->width = rasterW;
+                    trayLayer->height = rasterH;
+                } else {
+                    paintShelf(graphics);
+                    return;
+                }
+            }
+            ScopedGraphicsState state(graphics);
+            graphics.ResetTransform();
+            graphics.DrawImage(trayLayer->image.get(), RectF(0,0,float(rasterW),float(rasterH)),
+                               0,0,float(rasterW),float(rasterH),UnitPixel);
+            return;
+        }
+#endif
+        paintShelf(graphics);
     }
     void drawCharacter(GraphicsPath& face) const {
         const HeadSurface head(motion, skin);
@@ -144,6 +240,9 @@ private:
         graphics.MultiplyTransform(&kitchenToScene);
         kitchenToScene.Invert();
         face.Transform(&kitchenToScene);
+#if defined(CATSWOK_DIAG) && CATSWOK_DIAG
+        if (!skipped("CATSWOK_SKIP_TRAYS"))
+#endif
         drawTrays();
         const auto& wokAppearance=equipped(plugins::Kind::wok);
         const Bowl bowl(motion, wokAppearance);
@@ -153,11 +252,17 @@ private:
         panPose.Rotate(pose.angle * 57.2957795f);
         panPose.Translate(-190, -218);
 
+#if defined(CATSWOK_DIAG) && CATSWOK_DIAG
+        if (!skipped("CATSWOK_SKIP_WOK"))
+#endif
         drawWok(bowl, wokAppearance, panPose);
         const float x = pose.center.x;
         const float y = pose.center.y + 28;
         // The arms go down whole, then the hood's near layer is painted over them, so the hem
         // keeps its own antialiased edge instead of the stair steps a clipped arm leaves.
+#if defined(CATSWOK_DIAG) && CATSWOK_DIAG
+        if (!skipped("CATSWOK_SKIP_FORELEGS"))
+#endif
         drawForelegs(bowl, pose, panPose, face, x, y);
         if (hood) {
             ScopedGraphicsState over(graphics);
@@ -173,10 +278,19 @@ private:
         GraphicsPath mouth;
         bowl.mouth(mouth);
         mouth.Transform(&panPose);
+#if defined(CATSWOK_DIAG) && CATSWOK_DIAG
+        if (!skipped("CATSWOK_SKIP_FOOD")) {
+#endif
         rice(graphics, motion, game, FoodLayer::exposed, noodles, &mouth);
         wrappedDumplings(graphics, motion, game, &mouth);
         drawSprinkles(x, y);
         rice(graphics, motion, game, FoodLayer::inAir, noodles);
+#if defined(CATSWOK_DIAG) && CATSWOK_DIAG
+        }
+#endif
+#if defined(CATSWOK_DIAG) && CATSWOK_DIAG
+        if (!skipped("CATSWOK_SKIP_CUES"))
+#endif
         drawWokCues(bowl, panPose, x, y);
     }
     // The soup pot sits beside the wok. A boiled dish is only judged when it leaves the wok;
@@ -504,8 +618,8 @@ private:
 };
 
 inline void draw(Graphics& graphics, const Game& game, const Motion& motion, NoodleVisuals* noodles,
-                 const character::Skin& skin) {
-    SceneFrame(graphics, game, motion, noodles, skin).draw();
+                 const character::Skin& skin, TrayLayer* trayLayer = nullptr, int rasterW = 0, int rasterH = 0) {
+    SceneFrame(graphics, game, motion, noodles, skin, trayLayer, rasterW, rasterH).draw();
 }
 inline void draw(Graphics& g,const Game& game,const Motion& motion,NoodleVisuals* noodles=nullptr){
     draw(g,game,motion,noodles,character::selected(game));
