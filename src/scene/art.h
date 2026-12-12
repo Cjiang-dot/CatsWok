@@ -1,6 +1,7 @@
 #pragma once
 #include "character_art.h"
 #include "serving_overlay.h"
+#include <optional>
 
 namespace art {
 class SceneFrame {
@@ -324,10 +325,19 @@ private:
         }
     }
     void drawWok(const Bowl& bowl, const plugins::Entry& wokAppearance, Matrix& panPose) const {
+        // A mesh pot is one mesh cut into an inside and a front slice with the food between
+        // them, so one build per frame serves both slices instead of one build per slice.
+        const bool meshPot = wokAppearance.mesh && wokAppearance.mesh->clips.empty();
+        std::optional<MeshDrawing> pot;
+        if (meshPot)
+            pot.emplace(wokMeshDrawing(wokAppearance, bowl.rimHeight, motion.springs[2]));
         {
-            ScopedGraphicsState pot(graphics);
+            ScopedGraphicsState state(graphics);
             graphics.MultiplyTransform(&panPose);
-            wokInterior(graphics, bowl, wokAppearance,motion.springs[2]);
+            if (meshPot)
+                pot->draw(graphics, catmesh::Pass::front, 0, wokAppearance.frontStart);
+            else
+                wokInterior(graphics, bowl, wokAppearance,motion.springs[2]);
         }
         GraphicsPath mouth;
         bowl.mouth(mouth);
@@ -335,7 +345,10 @@ private:
         rice(graphics, motion, game, FoodLayer::inWok, noodles, &mouth);
         ScopedGraphicsState front(graphics);
         graphics.MultiplyTransform(&panPose);
-        wokFront(graphics, bowl, wokAppearance,motion.springs[2]);
+        if (meshPot)
+            pot->draw(graphics, catmesh::Pass::front, wokAppearance.frontStart, INT_MAX);
+        else
+            wokFront(graphics, bowl, wokAppearance,motion.springs[2]);
     }
     void drawForelegs(const Bowl& bowl, const kitchen::WokPose& pose, Matrix& panPose, GraphicsPath& face,
                       float x, float y) const {

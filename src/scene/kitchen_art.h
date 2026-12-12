@@ -1023,10 +1023,33 @@ inline void projectWokPath(GraphicsPath& path,const Bowl& bowl,const svg_asset::
     });
 }
 
+// The SVG pot projects only its rim band: the body and the base keep their place, so a lower
+// pitch flattens the mouth without flattening the pot. Scaling the whole mesh did both at once.
+inline float projectWokY(float y,float rimHeight){
+    constexpr float rim=218.f,band=14.f;
+    const float k=rimHeight/40.f;
+    const float delta=(y-rim)*(k-1.f);
+    if(y<=rim)return y+delta;
+    if(y>=rim+band)return y;
+    const float t=(y-rim)/band;
+    return y+delta*(1.f-t*t*(3.f-2.f*t));
+}
+
+// A mesh pot is one mesh drawn in two slices that surround the food, so the caller builds it
+// once per frame and hands the same paths to both slices.
+inline MeshDrawing wokMeshDrawing(const plugins::Entry& e,float rimHeight,const catmesh::Motion& motion){
+    std::vector<int> parts(e.mesh->parts.size());
+    for(size_t i=0;i<parts.size();++i)parts[i]=int(i);
+    return MeshDrawing(*e.mesh,catmesh::V{},motion,false,catmesh::Pose{},std::vector<int>{},catmesh::V{},
+        CatExpression{},parts,
+        [rimHeight](catmesh::V,catmesh::V posed){
+            return PointF(float(posed.x),projectWokY(float(posed.y),rimHeight));
+        },false);
+}
+
 inline void meshWok(Graphics& g,const Bowl& bowl,const plugins::Entry& e,bool front,const catmesh::Motion& motion){
-    ScopedGraphicsState state(g);
-    g.TranslateTransform(0,218);g.ScaleTransform(1,bowl.rimHeight/40.f);g.TranslateTransform(0,-218);
-    MeshDrawing(*e.mesh,{},motion).draw(g,catmesh::Pass::front,front?e.frontStart:0,front?INT_MAX:e.frontStart);
+    const int begin=front?e.frontStart:0,end=front?INT_MAX:e.frontStart;
+    wokMeshDrawing(e,bowl.rimHeight,motion).draw(g,catmesh::Pass::front,begin,end);
 }
 inline void wokInterior(Graphics& g,const Bowl& bowl,const plugins::Entry& appearance,const catmesh::Motion& motion={}){
     if(appearance.mesh){meshWok(g,bowl,appearance,false,motion);return;}

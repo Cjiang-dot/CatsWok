@@ -263,7 +263,8 @@ class MeshDrawing {
     MeshDrawing(const catmesh::Model &m, catmesh::V angle, const catmesh::Motion &motion = {},
                 bool hideArms = false, const catmesh::Pose &pose = {},
                 const std::vector<int> &gaze = {}, catmesh::V gazeShift = {}, CatExpression expression = {},
-                const std::vector<int> &warpParts = {}, const VertexWarp &warp = {})
+                const std::vector<int> &warpParts = {}, const VertexWarp &warp = {},
+                bool smoothWarped = true)
         : model(m), frame(catmesh::evaluate(m, angle, motion, hideArms)), paths(m.parts.size()),
           boxes(m.parts.size()),expression(expression),faceCenter(float(pose.pivot.x+pose.dx)) {
         catmesh::applyPose(frame, pose);
@@ -301,7 +302,7 @@ class MeshDrawing {
                     b = std::max(b, y);
                     points.emplace_back(x, y);
                 }
-                if(deform)smoothOutline(path,points,p.paths[j].closed);
+                if(deform&&smoothWarped)smoothOutline(path,points,p.paths[j].closed);
                 else path.AddLines(points.data(), int(points.size()));
                 if (p.paths[j].closed)
                     path.CloseFigure();
