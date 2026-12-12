@@ -1023,16 +1023,21 @@ inline void projectWokPath(GraphicsPath& path,const Bowl& bowl,const svg_asset::
     });
 }
 
-// The SVG pot projects only its rim band: the body and the base keep their place, so a lower
-// pitch flattens the mouth without flattening the pot. Scaling the whole mesh did both at once.
-inline float projectWokY(float y,float rimHeight){
-    constexpr float rim=218.f,band=14.f;
-    const float k=rimHeight/40.f;
-    const float delta=(y-rim)*(k-1.f);
-    if(y<=rim)return y+delta;
-    if(y>=rim+band)return y;
-    const float t=(y-rim)/band;
-    return y+delta*(1.f-t*t*(3.f-2.f*t));
+// The SVG pot scales its whole rim ring with the mouth the food is clipped to, then eases the
+// wall back to its rest place, so the mouth follows the pitch while the body keeps its depth.
+// The rim has to follow the mouth exactly: when it did not, food at the front lip showed past
+// the pot on one pitch and stopped short of it on the other.
+inline float projectWokY(float x,float y,float rimHeight){
+    constexpr float rim=218.f,lipDrop=40.f,axis=190.f,radius=81.f,blend=26.f;
+    const float k=rimHeight/lipDrop;
+    const float dx=std::clamp((x-axis)/radius,-1.f,1.f);
+    // The front lip of the rest pot dips to `rim+lipDrop` at the centre and meets the rim plane
+    // at the sides, which is also where the scale below leaves the wall untouched.
+    const float lip=rim+lipDrop*std::sqrt(std::max(0.f,1.f-dx*dx));
+    const float scaled=rim+(y-rim)*k;
+    if(y<=lip)return scaled;
+    const float t=std::clamp((y-lip)/blend,0.f,1.f);
+    return scaled+(y-scaled)*(t*t*(3.f-2.f*t));
 }
 
 // A mesh pot is one mesh drawn in two slices that surround the food, so the caller builds it
@@ -1043,7 +1048,7 @@ inline MeshDrawing wokMeshDrawing(const plugins::Entry& e,float rimHeight,const 
     return MeshDrawing(*e.mesh,catmesh::V{},motion,false,catmesh::Pose{},std::vector<int>{},catmesh::V{},
         CatExpression{},parts,
         [rimHeight](catmesh::V,catmesh::V posed){
-            return PointF(float(posed.x),projectWokY(float(posed.y),rimHeight));
+            return PointF(float(posed.x),projectWokY(float(posed.x),float(posed.y),rimHeight));
         },false);
 }
 
