@@ -1,6 +1,7 @@
 #pragma once
 #include "character_art.h"
 #include "serving_overlay.h"
+#include <cstring>
 #include <optional>
 #if defined(CATSWOK_DIAG) && CATSWOK_DIAG
 #include <cstdlib>
@@ -9,15 +10,26 @@
 
 namespace art {
 // The tray shelf is around nine hundred small pieces drawn with a few thousand GDI+ calls
-// every frame, which measured as more than half of a frame at 140% scale. It only changes
-// when the player takes food out, drags a tray or a tray animates, so the unchanged frames
-// reuse one raster of the whole shelf instead of re-issuing every call.
-struct TrayLayer {
+// every frame, which measured as more than half of a frame at 140% scale. A tray only changes
+// when it is scooped from, poked or dragged, so every tray keeps its own little raster and the
+// shelf keeps one raster built from those: an unchanged frame costs a single blit, and a frame
+// where one tray animates repaints that one tray instead of the whole shelf.
+struct TraySprite {
 #if defined(_WIN32)
     std::unique_ptr<drawing::Bitmap> image;
 #endif
     unsigned long long stamp = 0;
-    int width = 0, height = 0; // raster pixels of the surface this was built for
+    int x = 0, y = 0, w = 0, h = 0; // device pixels of the surface this was built for
+};
+
+struct TrayLayer {
+#if defined(_WIN32)
+    std::unique_ptr<drawing::Bitmap> sheet;
+    std::vector<TraySprite> sprites;
+    bool broken = false; // an allocation failed: stop caching and paint live from now on
+#endif
+    unsigned long long stamp = 0; // the shelf raster's stamp
+    int width = 0, height = 0;    // raster pixels of the surface it was built for
 };
 
 #if defined(CATSWOK_DIAG) && CATSWOK_DIAG
@@ -130,60 +142,172 @@ private:
         }
         return nearestTray;
     }
+    bool spoonInside(int id) const { return !scooping || id != motion.scoopKind; }
+    float trayNudge(int id) const { return id == idleTray ? motion.cat.idleTap : 0.f; }
+    void paintTray(Graphics& target, int id) const {
+        brickTray(target, layout.positions[id], id, game.biasedIngredient(id), game.biasChance,
+                  spoonInside(id), trayNudge(id), false, false, motion.trayArrangements[id]);
+    }
     void paintShelf(Graphics& target) const {
         for (int id : layout.order)
-            if (game.displayed(id))
-                brickTray(target, layout.positions[id], id, game.biasedIngredient(id),game.biasChance,
-                     !scooping || id != motion.scoopKind, id == idleTray ? motion.cat.idleTap : 0,
-                     false,false,motion.trayArrangements[id]);
+            if (game.displayed(id)) paintTray(target, id);
     }
-    // Everything the shelf raster depends on, packed into one value.
+    // Everything one tray's sprite depends on, packed into one value.
+    unsigned long long trayStamp(int id) const {
+        unsigned long long h = 1469598103934665603ull;
+        auto mix=[&](unsigned long long v){h^=v;h*=1099511628211ull;};
+        mix(unsigned(rasterW)); mix(unsigned(rasterH)); mix(unsigned(id));
+        mix(reinterpret_cast<std::uintptr_t>(game.registry.get()));
+        mix(game.biasedIngredient(id)?1u:0u); mix(unsigned(game.biasChance));
+        mix(motion.trayArrangements[id]);
+        const auto& p=layout.positions[id];
+        mix(unsigned(p.gx)+64u); mix(unsigned(p.gy)+64u); mix(unsigned(p.layer)); mix(unsigned(p.flipped));
+        mix(spoonInside(id)?1u:0u);
+        const float nudge=trayNudge(id);
+        std::uint32_t bits=0;
+        std::memcpy(&bits,&nudge,sizeof bits);
+        mix(bits);
+        return h;
+    }
+    // Everything the shelf raster depends on: the trays themselves plus which ones show, in
+    // which order, and at what surface size.
     unsigned long long shelfStamp() const {
         unsigned long long h = 1469598103934665603ull;
         auto mix=[&](unsigned long long v){h^=v;h*=1099511628211ull;};
         mix(unsigned(rasterW)); mix(unsigned(rasterH)); mix(unsigned(layout.page));
-        mix(reinterpret_cast<std::uintptr_t>(game.registry.get()));
         for (int id : layout.order) {
             if (!game.displayed(id)) continue;
-            mix(unsigned(id)); mix(game.biasedIngredient(id)?1u:0u); mix(unsigned(game.biasChance));
-            mix(motion.trayArrangements[id]);
-            const auto& p=layout.positions[id];
-            mix(unsigned(p.gx)+64u); mix(unsigned(p.gy)+64u); mix(unsigned(p.layer)); mix(unsigned(p.flipped));
+            mix(unsigned(id)); mix(trayStamp(id));
         }
         return h;
     }
+    // The device-pixel rectangle one tray paints into, padded so the pile, the spoon and the
+    // bias dot above the back rim are never clipped by the sprite's own edge.
+    bool trayBox(int id, const Matrix& toDevice, Rect& box) const {
+        float x0=1e9f,y0=1e9f,x1=-1e9f,y1=-1e9f;
+        for (const auto& face : trayFaces(layout.positions[id]))
+            for (const auto& point : face) {
+                x0=std::min(x0,point.x); x1=std::max(x1,point.x);
+                y0=std::min(y0,point.y); y1=std::max(y1,point.y);
+            }
+        x0-=56.f; x1+=56.f; y0-=84.f; y1+=56.f;
+        // Map the padded box through the live transform by hand: the MinGW GDI+ header only
+        // offers the single-space TransformPoints overload.
+        REAL elements[6];
+        if (toDevice.GetElements(elements)!=Ok) return false;
+        const PointF corners[4]={
+            {elements[0]*x0+elements[2]*y0+elements[4],elements[1]*x0+elements[3]*y0+elements[5]},
+            {elements[0]*x1+elements[2]*y0+elements[4],elements[1]*x1+elements[3]*y0+elements[5]},
+            {elements[0]*x0+elements[2]*y1+elements[4],elements[1]*x0+elements[3]*y1+elements[5]},
+            {elements[0]*x1+elements[2]*y1+elements[4],elements[1]*x1+elements[3]*y1+elements[5]}};
+        float left=1e9f,top=1e9f,right=-1e9f,bottom=-1e9f;
+        for (const auto& corner : corners) {
+            left=std::min(left,corner.X); right=std::max(right,corner.X);
+            top=std::min(top,corner.Y); bottom=std::max(bottom,corner.Y);
+        }
+        const int l=int(std::floor(left))-1, t=int(std::floor(top))-1;
+        const int r=int(std::ceil(right))+1, b=int(std::ceil(bottom))+1;
+        if (r<=l || b<=t || r-l>8192 || b-t>8192) return false;
+        box=Rect(l,t,r-l,b-t);
+        return true;
+    }
+    bool buildSprite(TraySprite& sprite, int id, const Matrix& toDevice) const {
+        Rect box;
+        if (!trayBox(id,toDevice,box)) return false;
+        auto image=std::make_unique<drawing::Bitmap>(box.Width,box.Height,PixelFormat32bppPARGB);
+        if (image->GetLastStatus()!=Ok) return false;
+        {
+            Graphics spriteGraphics(image.get());
+            spriteGraphics.SetSmoothingMode(SmoothingModeAntiAlias);
+            spriteGraphics.SetPixelOffsetMode(PixelOffsetModeHighQuality);
+            // Same device transform as the live path, shifted by a whole number of pixels, so
+            // the sprite is the exact pixels the tray would have painted in place.
+            REAL elements[6];
+            if (toDevice.GetElements(elements)!=Ok) return false;
+            Matrix pose(elements[0],elements[1],elements[2],elements[3],elements[4],elements[5]);
+            pose.Translate(float(-box.X),float(-box.Y),MatrixOrderAppend);
+            spriteGraphics.SetTransform(&pose);
+            paintTray(spriteGraphics,id);
+            spriteGraphics.Flush(FlushIntentionSync);
+        }
+        sprite.image=std::move(image);
+        sprite.stamp=trayStamp(id);
+        sprite.x=box.X; sprite.y=box.Y; sprite.w=box.Width; sprite.h=box.Height;
+        return true;
+    }
+    bool composeShelf() const {
+        if (!trayLayer) return false;
+        if (!trayLayer->sheet || trayLayer->width!=rasterW || trayLayer->height!=rasterH) {
+            auto sheet=std::make_unique<drawing::Bitmap>(rasterW,rasterH,PixelFormat32bppPARGB);
+            if (sheet->GetLastStatus()!=Ok) return false;
+            trayLayer->sheet=std::move(sheet);
+            trayLayer->width=rasterW; trayLayer->height=rasterH;
+        }
+        Graphics sheet(trayLayer->sheet.get());
+        sheet.Clear(Color(0,0,0,0));
+        for (int id : layout.order) {
+            if (!game.displayed(id)) continue;
+            const auto& sprite=trayLayer->sprites[id];
+            if (!sprite.image) continue;
+            sheet.DrawImage(sprite.image.get(),RectF(float(sprite.x),float(sprite.y),float(sprite.w),float(sprite.h)),
+                            0,0,float(sprite.w),float(sprite.h),UnitPixel);
+        }
+        return true;
+    }
+    void blitShelf() const {
+        ScopedGraphicsState state(graphics);
+        graphics.ResetTransform();
+        graphics.DrawImage(trayLayer->sheet.get(), RectF(0,0,float(rasterW),float(rasterH)),
+                           0,0,float(rasterW),float(rasterH),UnitPixel);
+    }
+    void blitSprites() const {
+        ScopedGraphicsState state(graphics);
+        graphics.ResetTransform();
+        for (int id : layout.order) {
+            if (!game.displayed(id)) continue;
+            const auto& sprite=trayLayer->sprites[id];
+            if (!sprite.image) continue;
+            graphics.DrawImage(sprite.image.get(),RectF(float(sprite.x),float(sprite.y),float(sprite.w),float(sprite.h)),
+                               0,0,float(sprite.w),float(sprite.h),UnitPixel);
+        }
+    }
     void drawTrays() const {
 #if defined(_WIN32)
-        // A tray that is animating (scoop, idle poke) or a changed surface simply paints live:
-        // rebuilding the raster costs what the live path costs, and those frames are brief.
-        if (trayLayer && rasterW > 0 && rasterH > 0 && idleTray < 0 && !scooping) {
-            const unsigned long long stamp = shelfStamp();
-            if (!trayLayer->image || trayLayer->stamp != stamp ||
-                trayLayer->width != rasterW || trayLayer->height != rasterH) {
-                auto image = std::make_unique<drawing::Bitmap>(rasterW, rasterH, PixelFormat32bppPARGB);
-                if (image->GetLastStatus() == Ok) {
-                    Graphics sheet(image.get());
-                    sheet.SetSmoothingMode(SmoothingModeAntiAlias);
-                    sheet.SetPixelOffsetMode(PixelOffsetModeHighQuality);
-                    Matrix pose;
-                    graphics.GetTransform(&pose);
-                    sheet.SetTransform(&pose);
-                    paintShelf(sheet);
-                    sheet.Flush(FlushIntentionSync);
-                    trayLayer->image = std::move(image);
-                    trayLayer->stamp = stamp;
-                    trayLayer->width = rasterW;
-                    trayLayer->height = rasterH;
-                } else {
-                    paintShelf(graphics);
-                    return;
+        // A tray that animates (scoop, idle poke, drag) repaints only its own sprite, and the
+        // shelf raster is rebuilt from the sprites once the animation is over.
+        if (trayLayer && !trayLayer->broken && rasterW > 0 && rasterH > 0) {
+            Matrix toDevice;
+            graphics.GetTransform(&toDevice);
+            auto& sprites=trayLayer->sprites;
+            if (int(sprites.size())<ingredientCount()) sprites.resize(ingredientCount());
+            bool rebuilt=false;
+            for (int id : layout.order) {
+                if (!game.displayed(id)) continue;
+                auto& sprite=sprites[id];
+                Rect box;
+                const bool usable=trayBox(id,toDevice,box);
+                if (usable && (!sprite.image || sprite.stamp!=trayStamp(id) || sprite.x!=box.X ||
+                               sprite.y!=box.Y || sprite.w!=box.Width || sprite.h!=box.Height)) {
+                    if (!buildSprite(sprite,id,toDevice)) { trayLayer->broken=true; break; }
+                    rebuilt=true;
                 }
             }
-            ScopedGraphicsState state(graphics);
-            graphics.ResetTransform();
-            graphics.DrawImage(trayLayer->image.get(), RectF(0,0,float(rasterW),float(rasterH)),
-                               0,0,float(rasterW),float(rasterH),UnitPixel);
-            return;
+            if (!trayLayer->broken) {
+                if (rebuilt) {
+                    // Mid-animation frames skip the shelf raster: blitting the sprites straight
+                    // to the surface is cheaper than clearing and refilling the whole sheet.
+                    blitSprites();
+                    trayLayer->stamp=0;
+                } else {
+                    const unsigned long long stamp=shelfStamp();
+                    if (trayLayer->stamp!=stamp || !trayLayer->sheet) {
+                        if (!composeShelf()) { trayLayer->broken=true; paintShelf(graphics); return; }
+                        trayLayer->stamp=stamp;
+                    }
+                    blitShelf();
+                }
+                return;
+            }
         }
 #endif
         paintShelf(graphics);
