@@ -2,6 +2,7 @@
 #include "core/messages.h"
 #include "art.h"
 #include <vector>
+#include <algorithm>
 #include <cwctype>
 namespace backkitchen {
 using namespace drawing;
@@ -181,6 +182,17 @@ struct UI {
                     std::vector<PointF> points;
                     points.reserve(line.size());
                     for(const auto& v:line)points.push_back(PointF(float(v.x),float(v.y)));
+                    // Rings come out of the artwork in whatever direction each part was drawn:
+                    // the body runs clockwise and the head counter-clockwise, so one winding
+                    // fill cancels them where they overlap and punches the neck out. Force a
+                    // single direction so the silhouette stays solid.
+                    float twiceArea=0;
+                    for(size_t k=0;k<points.size();++k){
+                        const PointF& a=points[k];
+                        const PointF& b=points[(k+1)%points.size()];
+                        twiceArea+=a.X*b.Y-b.X*a.Y;
+                    }
+                    if(twiceArea>0)std::reverse(points.begin(),points.end());
                     // AddPolygon starts its own figure, so one part cannot trail a line back
                     // to the last point of the part before it.
                     path.AddPolygon(points.data(),INT(points.size()));
@@ -194,7 +206,9 @@ struct UI {
             art::seatedBody(path,neutral.cat,skin);
         }
         path.SetFillMode(FillModeWinding);
-        SolidBrush brush(Color(56,0x3A,0x34,0x2C));
+        // One flat fill of one flat colour: the ghost only has to say where the cat stands, so
+        // a single alpha over pure black keeps the body evenly pale instead of reading as ink.
+        SolidBrush brush(Color(44,0,0,0));
         g.FillPath(&brush,&path);
     }
     static void ghostWok(Graphics& g,const Game&){
