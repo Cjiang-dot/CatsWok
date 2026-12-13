@@ -178,6 +178,10 @@ int main(){
             const auto center=original.trays[id].center;
             const float x=board.x+center.x*board.scale,y=board.y+center.y*board.scale;
             require(ui.pointerDown(shop,x,y,820,650,2.0) && ui.selectedTrays==std::set<int>{id},"Editor misses the frontmost tray");
+            const float halfX=x+art::trayStepX*board.scale*.4f;
+            require(ui.pointerMove(shop,halfX,y,820,650,2.05) && ui.dragMoves.empty() &&
+                    ui.dragResidual.x>art::trayStepX*.2f && !ui.pointerMove(shop,halfX,y,820,650,2.06),
+                    "A sub-cell drag neither follows the pointer nor requests a repaint");
             bool moved=false;
             for(int dx:{-4,4,-2,2}){
                 auto target=original.positions[id];target.gx+=dx;target.gy-=dx;

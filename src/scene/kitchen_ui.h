@@ -37,6 +37,7 @@ struct UI {
     PointF pointerStart,sweepPoint;
     bool sweepingTrays=false;
     art::TrayMoves dragMoves;
+    kitchen::Vec dragResidual{};
     std::map<int,art::TraySettle> traySettles;
     double traySettleTime=0;
     std::uint32_t trayDragStep=0,traySettleFrame=0;
@@ -140,7 +141,7 @@ struct UI {
     static RectF alternateSoupToggle(int width){return {width-300.f,550,260,30};}
     bool trayEditor(const Game& game) const{return game.kitchenTab==5 && settingsPage==3;}
     bool trayMode(const Game& game) const{return trayBatch || trayEditor(game);}
-    void cancelPointer(){heldTray=dragTray=-1;holdConsumed=dragValid=sweepingTrays=false;dragMoves.clear();}
+    void cancelPointer(){heldTray=dragTray=-1;holdConsumed=dragValid=sweepingTrays=false;dragMoves.clear();dragResidual={};}
     void suppressTrayPress(){if(heldTray>=0 || dragTray>=0 || sweepingTrays){cancelPointer();holdConsumed=true;}}
     void openTrayEditor(Game& game){setTab(game,5);settingsPage=3;selectedTrays.clear();}
     bool exitTrayMode(const Game& game){
@@ -292,17 +293,21 @@ struct UI {
             ghostInk(g,game,board);
             g.TranslateTransform(board.x,board.y);g.ScaleTransform(board.scale,board.scale);
             if(game.ownsSaucepan())ghostSaucepan(g);
-            if(dragValid && !dragMoves.empty()){
+            // Draw the drag at its target even when the drop is blocked. Snapping a rejected
+            // tray back to its old cell made the box jump under the cursor mid-drag; the red
+            // outline now carries the warning while the box keeps following the pointer.
+            if(!dragMoves.empty()){
                 for(const auto& [id,p]:dragMoves)layout.positions[id]=p;
                 layout.sort();
             }
             for(int id:layout.order){
                 const auto settle=traySettles.find(id);
-                art::brickTray(g,layout.positions[id],id,false,game.biasChance,true,0,selectedTrays.count(id)!=0,false,0,
-                               settle!=traySettles.end()?&settle->second:nullptr,traySettleTime);
+                const bool dragging=dragMoves.count(id)!=0;
+                art::brickTray(g,layout.positions[id],id,false,game.biasChance,true,0,
+                               selectedTrays.count(id)!=0 || dragging,dragging && !dragValid,0,
+                               settle!=traySettles.end()?&settle->second:nullptr,traySettleTime,
+                               dragging?dragResidual:kitchen::Vec{});
             }
-            if(!dragValid)
-                for(const auto& [id,p]:dragMoves)art::brickTray(g,p,id,false,game.biasChance,true,0,true,true);
         }
         const bool selected=!selectedTrays.empty();
         std::wstring info=note;
@@ -455,13 +460,20 @@ struct UI {
         const auto delta=board.point(point)-board.point(start);
         const int dx=int(std::lround(delta.x/(2*art::trayStepX)+delta.y/(2*art::trayStepY)));
         const int dy=int(std::lround(delta.y/(2*art::trayStepY)-delta.x/(2*art::trayStepX)));
+        // Keeping the saved position on the grid makes placement deterministic, but a whole
+        // grid cell is ~20px: without the remainder the tray sits still while the cursor moves.
+        // Paint the sub-cell remainder and snap only the stored position.
+        const kitchen::Vec residual{delta.x-float(dx-dy)*art::trayStepX,delta.y-float(dx+dy)*art::trayStepY};
         art::TrayMoves moves;
         if(dx || dy)for(int id:selectedTrays){
             auto p=layout.positions[id];p.gx+=dx;p.gy+=dy;moves.emplace(id,p);
         }
         const bool within=inside(board.rect,point.X,point.Y);
-        const bool valid=within && (moves.empty() || layout.canMove(moves));
-        if(moves==dragMoves && valid==dragValid)return false;
+        // Visibility sampling scans every tray face. The layout cannot change between two events
+        // with the same target, so reuse the last verdict instead of rescanning on every pixel.
+        const bool valid=within && (moves.empty() || (moves!=dragMoves?layout.canMove(moves):dragValid));
+        if(moves==dragMoves && valid==dragValid &&
+           residual.x==dragResidual.x && residual.y==dragResidual.y)return false;
         if(valid && moves!=dragMoves){
             ++trayDragStep;
             for(int id:selectedTrays){
@@ -479,7 +491,7 @@ struct UI {
                 ++traySettleFrame;
             }
         }
-        dragValid=valid;dragMoves=std::move(moves);return true;
+        dragResidual=residual;dragValid=valid;dragMoves=std::move(moves);return true;
     }
     bool pointerUp(Game& game,float x,float y,int width,int height,double now){
         pointerMove(game,x,y,width,height,now);

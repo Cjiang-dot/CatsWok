@@ -178,8 +178,13 @@ struct TraySettle {
 
 inline void brickTray(Graphics& g,const TrayPosition& position,int id,bool biased,int chance,
                       bool spoonInside=true,float nudge=0,bool selected=false,bool invalid=false,
-                      std::uint32_t arrangement=0,const TraySettle* settle=nullptr,double now=0){
-    const auto faces=trayFaces(position);
+                      std::uint32_t arrangement=0,const TraySettle* settle=nullptr,double now=0,
+                      kitchen::Vec drawOffset={}){
+    // The layout editor keeps grid positions integral for hit testing and saves, but paints the
+    // sub-grid remainder of the pointer drag here so the tray tracks the cursor continuously.
+    // Only the drawing shifts; placement, painter order and the ingredient pile stay on the grid.
+    auto faces=trayFaces(position);
+    for(auto& face:faces)for(auto& point:face)point=point+drawOffset;
     auto path=[](GraphicsPath& out,const TrayFace& face){
         PointF points[4];
         for(int n=0;n<4;++n)points[n]={face[n].x,face[n].y};
