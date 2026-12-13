@@ -102,74 +102,36 @@ int main() {
         assert(bodyMoved < 1.5);
     }
     {
-        // Turning right is turning left mirrored. Every character's right-hand views are
-        // rebuilt from its left ones at load, so both turns have to cover the same shapes.
-        // One-sided parts borrow the opposite side's partner part, which only matches when
-        // the whole turning set is compared at once, not part by part.
-        struct Turns {
-            std::vector<V> left, right;
-        };
-        auto turns = [](const Model &model) {
-            Turns out;
-            const auto left = evaluate(model, {-1, 0}), right = evaluate(model, {1, 0});
-            for (size_t i = 0; i < model.parts.size(); ++i) {
-                bool moves = false;
-                for (auto &node : model.parts[i].nodes)
-                    for (int v : {2, 5, 8})
-                        moves |= node.pose[v].norm() > .5;
-                if (!moves)
-                    continue;
-                for (auto &line : left.shapes[i].lines)
-                    out.left.insert(out.left.end(), line.begin(), line.end());
-                for (auto &line : right.shapes[i].lines)
-                    out.right.insert(out.right.end(), line.begin(), line.end());
-            }
-            return out;
-        };
-        auto spread = [](const std::vector<V> &a, const std::vector<V> &b) {
-            double worst = 0;
-            for (auto p : a) {
-                double best = INFINITY;
-                for (auto q : b)
-                    best = std::min(best, (q - p).norm());
-                worst = std::max(worst, best);
-            }
-            return worst;
-        };
-        auto gap = [&](const std::vector<V> &a, const std::vector<V> &b) {
-            return std::max(spread(a, b), spread(b, a));
-        };
+        // Turning right is turning left mirrored, and the mirror is taken when the frame is
+        // sampled: every character is drawn from the left only. Both turns have to land on
+        // their twin exactly. Rebuilding the stored right-hand poses instead left the outlines
+        // a couple of pixels apart wherever the two grids disagreed - a triangle has no mirror
+        // to copy - and it added angle keys that changed the left turn itself.
         int checked = 0;
-        double totalBefore = 0, totalAfter = 0;
+        double worst = 0;
         for (auto id : {"core", "orange-white-cat", "blue-cream-cat", "alien-cat", "siamese-cat"})
             for (auto &[path, text] :
                  plugins::packageFiles(plugins::builtinDirectory() / (std::string(id) + ".catplugins")))
                 if (std::filesystem::path(path).extension() == ".catmesh" &&
                     std::filesystem::path(path).stem() == "character") {
-                    auto model = parse(text, Split::body);
-                    const auto base = turns(model);
-                    auto mirrored = model;
-                    mirrorTurns(mirrored);
-                    const auto built = turns(mirrored);
-                    assert(!base.left.empty() && !base.right.empty());
-                    std::vector<V> wasDown, nowDown;
-                    for (auto p : base.left)
-                        wasDown.push_back({2 * 191. - p.x, p.y});
-                    for (auto p : built.left)
-                        nowDown.push_back({2 * 191. - p.x, p.y});
-                    const double before = gap(wasDown, base.right), after = gap(nowDown, built.right);
-                    // Mirroring may not push the right turn away from the flipped left one, and
-                    // the leftover has to stay in hand-trace territory: a whisker a pixel and a
-                    // half out, not the six to nine pixels the two hand-drawn turns drifted by.
-                    assert(after < 5 && after <= before + .5);
-                    totalBefore += before;
-                    totalAfter += after;
-                    checked += int(nowDown.size());
+                    const auto model = parse(text, Split::body);
+                    const auto left = evaluate(model, {-1, 0}), right = evaluate(model, {1, 0});
+                    assert(left.shapes.size() == right.shapes.size());
+                    for (size_t i = 0; i < left.shapes.size(); ++i) {
+                        const auto &a = left.shapes[i].lines, &b = right.shapes[i].lines;
+                        assert(a.size() == b.size());
+                        for (size_t j = 0; j < a.size(); ++j) {
+                            assert(a[j].size() == b[j].size());
+                            for (size_t k = 0; k < a[j].size(); ++k) {
+                                worst = std::max(worst, (a[j][k] - V{2 * 191. - b[j][k].x, b[j][k].y}).norm());
+                                ++checked;
+                            }
+                        }
+                    }
                 }
-        // The five characters carry a thousand-odd outline points between them, and rebuilding
-        // the turns has to pull the whole cast tighter than the art shipped.
+        // Every outline point of the cast, and the two turns line up to the last decimal.
         assert(checked > 4000);
-        assert(totalAfter < totalBefore * .9);
+        assert(worst < 1e-9);
     }
     {
         // The santa hat is drawn, not meshed, so its chain and skinning are the whole physics

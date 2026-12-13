@@ -407,13 +407,10 @@ struct Assets {
                         "unsupported mesh slot");
         }
         if (e.kind == Kind::character) {
-            if (e.mesh) {
-                // The right turn is the left turn mirrored: the art is only drawn from the
-                // left, and a second hand-traced turn never lines up with it.
-                auto m = std::make_shared<catmesh::Model>(*e.mesh);
-                catmesh::mirrorTurns(*m);
-                e.mesh = m;
-            }
+            // The right turn is the left turn mirrored, and that happens when the frame is
+            // sampled (see catmesh::evaluate). Nothing is rewritten here: mirroring the stored
+            // poses leaves the two outlines a couple of pixels apart wherever the mesh grids
+            // disagree, and it adds angle keys that change how the left turn itself blends.
             if (!e.mesh) {
                 require(mode == "svg-rig", "expected svg-rig");
                 e.rig = get(rigs, path);
