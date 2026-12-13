@@ -19,11 +19,9 @@ struct CatPose {
     enum class IdleAction {none,pokeLeft,pokeRight,inspectWok,inspectSpatula};
     static constexpr double sleepAfter=90;
     PoseSpring yaw, pitch, roll, eyesX, eyesY, hunt, squash, nod, ear, lean;
-    // The ear hinge is dragged by the head, not kicked by an action. Feeding used to give the
-    // ears their own impulse on every key press, which read as one twitch per tap and had
-    // nothing to do with where the cat was actually looking. This spring instead follows how
-    // fast the head is turning, so sweeping the pointer around swings both ears and a turn
-    // towards an ingredient box carries them along for the ride.
+    // A second, much quieter spring: how far the ear tips trail a head that is turning fast.
+    // It is only a couple of pixels, just enough that a hard swivel does not look pinned on.
+    // The weight of the ears lives on `ear`, which is kicked by a key press and rings out.
     PoseSpring earSway;
     PoseSpring leftReach, rightReach;
     // Mesh cats read these instead of yaw and pitch. The same aim drives a stiffer,
@@ -85,8 +83,12 @@ struct CatPose {
         lastKey = now;
         excitement = std::min(1.f, excitement+.22f);
         squash.velocity = std::max(-2.5f, squash.velocity-1.3f);
-        // No ear impulse here any more: the ears answer to head motion only. A kick per press
-        // made every tap a separate twitch, which read as a glitch rather than as weight.
+        // The ears take one kick per press and then ring out on their own spring: the tips
+        // snap outwards and come back in two or three shrinking bounces - the weight of an
+        // ingredient landing in the bowl. Deliberately not tied to the head's turn, which the
+        // pointer drives all day long; dragging both ears along with every swivel read as the
+        // ears being on a string instead of attached to a skull.
+        ear.velocity = std::clamp(ear.velocity+ingredientSide*4.1f,-8.f,8.f);
         roll.velocity += ingredientSide*.6f;
     }
 
@@ -138,14 +140,15 @@ struct CatPose {
         squash.step(-h*.11f,dt,280,18);
         nod.step(h*10.5f+sleepy*5.f,dt,180,19);
         const float curiousEar=(idleAction==IdleAction::pokeLeft?-1.f:1.f)*idleTap*.08f;
-        ear.step(curiousEar,dt,320,16);
-        // How fast the head is sweeping, read off the same springs that turn the face. Pitching
-        // down to the box counts too, at half weight: the ears fall forward when the cat dips
-        // its nose. The clamp holds the lean at ten degrees - the frame leaves only a few points
-        // above the crown, and anything more used to push the tip out of the window - while the
-        // underdamped spring (zeta ~.55) lets the tips overshoot once and settle.
+        // A soft, heavy leaf rather than a flicked switch. Much less stiff than the rest of the
+        // body and damped to zeta ~.35, so one press starts the tip moving slowly, carries it
+        // past centre and lets it swing back three shrinking times over about a second and a
+        // half. Stiffer or better damped and the ear reads as a twitch instead of as weight.
+        ear.step(curiousEar,dt,150,8.6f);
+        // The trail, not the sway: a hard swivel drags the tips two or three pixels behind and
+        // no more. Feeding no longer routes through here at all.
         const float sweep=std::abs(fastYaw.velocity)+.45f*std::abs(fastPitch.velocity);
-        earSway.step(std::clamp(sweep*.13f,0.f,.18f),dt,300,19);
+        earSway.step(std::clamp(sweep*.016f,0.f,.032f),dt,300,19);
         leftReach.step(now-leftPour<.105 ? 1.f : 0.f,dt,1050,47);
         rightReach.step(now-rightPour<.105 ? 1.f : 0.f,dt,1050,47);
 
