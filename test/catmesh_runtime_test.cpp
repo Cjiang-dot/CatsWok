@@ -237,6 +237,24 @@ int main() {
                 at = end;
             }
             assert(named >= 2);
+            // The first two names are the head fill and outline. The colour layers drawn
+            // inside the ears are separate shapes: leave them out and the ear outline tips
+            // while its highlight stays put. Blue-cream has no separate inner-ear shape.
+            auto hasEarLayer = [&](const char *name) {
+                const std::string quoted = std::string("\"") + name + "\"";
+                const auto at = manifest.find(quoted, open);
+                return at != std::string::npos && at < close;
+            };
+            if (std::string(id) == "core") {
+                assert(hasEarLayer("shape_5") && hasEarLayer("ear-highlight-left"));
+            } else if (std::string(id) == "alien-cat") {
+                assert(hasEarLayer("shape_5") && hasEarLayer("shape_6"));
+            } else if (std::string(id) == "orange-white-cat") {
+                assert(hasEarLayer("shape_11") && hasEarLayer("shape_16"));
+            } else if (std::string(id) == "siamese-cat") {
+                assert(hasEarLayer("shape_5") && hasEarLayer("shape_6") &&
+                       hasEarLayer("shape_7") && hasEarLayer("shape_8"));
+            }
             if (std::string(id) == "alien-cat") {
                 // The antennae are ten standalone shapes, unlike the ears. Check every manifest
                 // name resolves to a drawable fill/ink part before the warp groups them by root.
