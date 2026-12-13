@@ -237,6 +237,27 @@ int main() {
                 at = end;
             }
             assert(named >= 2);
+            if (std::string(id) == "alien-cat") {
+                // The antennae are ten standalone shapes, unlike the ears. Check every manifest
+                // name resolves to a drawable fill/ink part before the warp groups them by root.
+                const auto antenna = manifest.find("\"antennaSway\"");
+                assert(antenna != std::string::npos);
+                const auto aopen = manifest.find('[', antenna), aclose = manifest.find(']', aopen);
+                assert(aopen != std::string::npos && aclose != std::string::npos);
+                int antennaNamed = 0;
+                for (auto at = aopen; (at = manifest.find('"', at + 1)) < aclose;) {
+                    const auto end = manifest.find('"', at + 1);
+                    assert(end != std::string::npos && end < aclose);
+                    const auto name = manifest.substr(at + 1, end - at - 1);
+                    const auto found = std::find(model.names.begin(), model.names.end(), name);
+                    assert(found != model.names.end());
+                    const auto role = model.parts[size_t(found - model.names.begin())].role;
+                    assert(role == 3 || role == 4);
+                    ++antennaNamed;
+                    at = end;
+                }
+                assert(antennaNamed == 10);
+            }
             ++cats;
         }
         assert(cats == 5);

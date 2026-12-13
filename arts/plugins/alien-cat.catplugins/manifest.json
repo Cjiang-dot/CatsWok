@@ -20,6 +20,7 @@
       "expressionInk": "#008449",
       "whiskerParts": ["shape_8", "shape_9", "shape_10", "shape_12", "shape_13", "shape_14"],
       "earSway": ["shape_3", "shape_4"],
+      "antennaSway": ["shape_15", "shape_16", "shape_17", "shape_18", "shape_19", "shape_20", "shape_21", "shape_22", "shape_23", "shape_24"],
       "armPalette": {
         "fill": "#AEF432",
         "stroke": "#70BC28",

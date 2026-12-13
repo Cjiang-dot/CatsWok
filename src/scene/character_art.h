@@ -438,6 +438,23 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
         HeadSurface earHead=h;
         std::vector<int> earParts=body.earOutlineParts;
         earParts.insert(earParts.end(),body.earSwayParts.begin(),body.earSwayParts.end());
+        std::vector<int> warpParts=earParts;
+        // Antennae are standalone shapes, so they do not need the ear's cheek gate. Measure
+        // each named part in rest space, split the pair at the face line, and hinge about the
+        // base of its own stalk rather than a hard-coded coordinate.
+        struct AntennaHinge {float minX,maxX,centerX,rootY,span;bool left;};
+        std::vector<AntennaHinge> antennae;
+        for(int part:body.antennaSwayParts){
+            if(part<0||part>=int(body.mesh->parts.size()))continue;
+            warpParts.push_back(part);
+            float l=INFINITY,t=INFINITY,r=-INFINITY,b=-INFINITY;
+            for(const auto& path:body.mesh->parts[part].paths)
+                for(const auto& pt:path.points){
+                    l=std::min(l,float(pt.x));r=std::max(r,float(pt.x));
+                    t=std::min(t,float(pt.y));b=std::max(b,float(pt.y));
+                }
+            if(l<=r&&t<=b)antennae.push_back({l,r,(l+r)*.5f,b,std::max(12.f,b-t),float((l+r)*.5f)<faceX});
+        }
         if(!earParts.empty()){
             const bool follow=!body.earOutlineParts.empty();
             // Use the mesh's live view springs so the ear tips follow the same turn as the face.
@@ -492,6 +509,24 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                 // Nothing on the cheek is ever named: both weights are exactly zero below the
                 // ear root, so the face is drawn where the mesh put it, with no spring, no
                 // bone and no blend to undo.
+                // Antennae live in their own shapes, so no cheek gate is needed: test their
+                // rest bounds first and hinge about the stalk base. They share the ear's spring
+                // but take a lighter gain, slower drift and shorter turn lag - a tip, not a wag.
+                for(const auto& a:antennae){
+                    if(float(rest.x)<a.minX-2.f||float(rest.x)>a.maxX+2.f)continue;
+                    const float along=(a.rootY-float(rest.y))/a.span;
+                    if(along<=0.f)break;
+                    float lift=std::clamp(along,0.f,1.f);
+                    lift=lift*lift*(3.f-2.f*lift);
+                    const float spring=h.pose.ear.value*.9f;
+                    const float drift=std::sin(float(earHead.now)*.61f+(a.left?1.9f:4.1f))*.018f;
+                    const float lag=std::clamp(-h.pose.fastYaw.velocity*.006f,-.025f,.025f);
+                    const float swing=std::clamp((spring+drift)*(a.left?1.f:-1.f)+lag,-.10f,.10f)*lift;
+                    const auto pivot=earHead.place(a.centerX-faceX,earHead.restY(a.rootY)-eyeY);
+                    const float ax=float(posed.x)-pivot.X,ay=float(posed.y)-pivot.Y;
+                    const float c=std::cos(swing),s=std::sin(swing);
+                    return PointF(pivot.X+ax*c-ay*s,pivot.Y+ax*s+ay*c);
+                }
                 if(weight==0.f&&hinge==0.f)return PointF(float(posed.x),float(posed.y));
                 PointF mixed{float(posed.x),float(posed.y)};
                 if(follow && weight>0.f){
@@ -518,7 +553,7 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
             };
         }
         auto worn = std::make_unique<MeshDrawing>(*body.mesh, angle, bodyMotion, !body.meshArms, pose,
-                                                  std::vector<int>{},catmesh::V{},expression,earParts,ears,
+                                                  std::vector<int>{},catmesh::V{},expression,warpParts,ears,
                                                   // No smoothing pass: it rebuilds the whole outline as
                                                   // one spline, so moving the ear would nudge the cheek
                                                   // by a pixel even where the weight is zero. The mesh

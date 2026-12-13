@@ -56,6 +56,9 @@ struct Entry {
     // ear root and leave the cheek alone. Kept apart from earOutlineParts because the rig
     // follow and the sway are separate features with separate switch-off points.
     std::vector<int> earSwayParts;
+    // Alien cat's antenna stalks and tip balls hinge at their own roots. Named in the
+    // manifest like the ears, because every character numbers its parts differently.
+    std::vector<int> antennaSwayParts;
     std::shared_ptr<const character::Skin> rig;
     std::shared_ptr<const catmesh::Model> mesh;
     std::shared_ptr<const NoodleProfile> noodles;

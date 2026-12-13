@@ -440,6 +440,10 @@ struct Assets {
                 e.earSwayParts = namedParts(j.at("earSway"));
                 require(!e.earSwayParts.empty(), "earSway needs a head outline");
             }
+            if (j.has("antennaSway")) {
+                e.antennaSwayParts = namedParts(j.at("antennaSway"));
+                require(!e.antennaSwayParts.empty(), "antennaSway needs antenna parts");
+            }
             if (j.boolean("editorViewBlend")) {
                 require(bool(e.mesh), "editorViewBlend needs a catmesh character");
                 auto m = std::make_shared<catmesh::Model>(*e.mesh);
