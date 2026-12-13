@@ -36,6 +36,10 @@ struct CatPose {
     unsigned idleSides=3,idleSequence=0;
     double idleStart=-100,nextIdle=8;
     float idleWeight=0,idleTap=0;
+    // Zero while the cat is awake, one once a butterfly has settled on its crown. It fades in
+    // slower than it fades out, because flying down and turning side-on takes longer than
+    // startling away.
+    float butterfly=0;
 
     void idleStep(double now,double activity,bool airborne){
         const double quiet=std::max(0.0,now-activity);
@@ -110,6 +114,10 @@ struct CatPose {
         }
         float idle = std::clamp(float((now-activity-sleepAfter)/18),0.f,1.f);
         sleepy += (idle-sleepy)*std::min(1.f,dt*(idle>sleepy?2.f:12.f));
+        // The butterfly only dares land once the cat is fully asleep and has stayed that way,
+        // and it leaves the moment the player does anything, so it doubles as a sleep cue.
+        const bool resting=sleepy>.97f && now-activity>sleepAfter+21 && idleAllowed && !airborne;
+        butterfly=std::clamp(butterfly+dt*(resting?1.f/3.f:-1.f/.55f),0.f,1.f);
         x *= 1.f-sleepy;
         y += (.45f-y)*sleepy;
         yaw.step(x,dt,88.f+h*75.f,14.5f+h*4.5f);

@@ -46,6 +46,96 @@ inline bool skipped(const char *layer) {
 }
 #endif
 
+// A butterfly lands on the cat's crown once it is deeply asleep, turns side-on as it settles,
+// then fans its wings slowly. Shapes, colours and timing are the v0.1.17 artwork, kept as-is so
+// what came back is the same insect and not a redraw.
+inline float butterflyPerchHeight(const plugins::Entry *hat) {
+    if (!hat)
+        return 70;
+    // Where each hat's crown line sits in scene coordinates, measured with
+    // .artifacts/probe/hats_top_probe.cpp, plus fourteen units for the butterfly's own half
+    // height, so it rests on the hat instead of hovering above it. A bare head perches highest.
+    struct Perch {
+        const char *slug;
+        float y;
+    };
+    static constexpr Perch perches[] = {
+        {"hat/pumpkin-cap", 30},       {"hat/pumpkin-cap-mesh", 30},  {"hat/apple-hood", 24},
+        {"hat/duck-hood", 23},         {"hat/chili-crown", 30},       {"hat/chili-crown-mesh", 75},
+        {"hat/scallion-hood", 32},     {"hat/scallion-hood-mesh", 32},
+        {"hat/crab-crown", 45},        {"hat/crab-crown-mesh", 45},   {"hat/recovery-cone", 51},
+        {"hat/recovery-cone-mesh", 51}, {"hat/straw-hat", 46},        {"hat/fried-egg", 55},
+    };
+    for (const auto &perch : perches) {
+        const std::string &id = hat->id;
+        const size_t length = std::strlen(perch.slug);
+        if (id.size() >= length && id.compare(id.size() - length, length, perch.slug) == 0)
+            return perch.y;
+    }
+    return 70;
+}
+
+inline void sleepingButterfly(Graphics &g, const HeadSurface &head, const Motion &m,
+                              const plugins::Entry *hat) {
+    const float t = m.cat.butterfly;
+    if (t <= 0)
+        return;
+    const PointF perch = head.rim(faceX, butterflyPerchHeight(hat));
+    // Fly in from the upper right along an arc, then swing from facing the viewer to side-on
+    // as the wings come to rest.
+    const float travel = 1 - t, ease = travel * travel * (3 - 2 * travel);
+    const float x = perch.X + 96 * ease, y = perch.Y - 6 - 35 * std::sin(travel * 3.14159265f) + 7 * ease;
+    const float flap = .28f + .72f * std::abs(std::sin(float(m.now) * 15));
+    float sideView = std::clamp((t - .60f) / .40f, 0.f, 1.f);
+    sideView = sideView * sideView * (3 - 2 * sideView);
+    const auto blend = [&](float ax, float ay, float bx, float by) {
+        return PointF{ax + (bx - ax) * sideView, ay + (by - ay) * sideView};
+    };
+    ScopedGraphicsState state(g);
+    g.TranslateTransform(x, y);
+    g.RotateTransform(-12 * travel + 90 * sideView);
+    g.ScaleTransform(1.25f, 1.25f);
+    // Both wing silhouettes share the thorax anchor throughout the turn.
+    const PointF root{0, 0};
+    for (int side : {-1, 1}) {
+        const float wingOffset = side < 0 ? 2.5f : 0.f;
+        const float flutter = t >= .999f ? .45f * std::sin(float(m.now) * 2.3f) : 0.f;
+        GraphicsPath wings;
+        const auto top = blend(side * 12 * flap, -12, -11 + wingOffset + flutter, -12);
+        const auto waist = blend(side * 11 * flap, 1, -10, 1);
+        const auto bottom = blend(side * 8 * flap, 11, -8 + wingOffset, 11);
+        wings.AddBezier(root, blend(side * 3 * flap, -8, -3, -8), blend(side * 8 * flap, -15, -7 + wingOffset + flutter, -15), top);
+        wings.AddBezier(top, blend(side * 22 * flap, -14, -21 + wingOffset + flutter, -14), blend(side * 18 * flap, -2, -18 + wingOffset, -2), waist);
+        wings.AddBezier(waist, blend(side * 17 * flap, 3, -17 + wingOffset, 3), blend(side * 16 * flap, 13, -16 + wingOffset, 13), bottom);
+        wings.AddBezier(bottom, blend(side * 3 * flap, 14, -3, 14), blend(side * flap, 4, -1, 4), root);
+        shape(g, wings, side < 0 ? 0xE9A044 : 0xFFBF54, 0x805432, 1.3f);
+        const auto veinB = blend(side * 10 * flap, -7, -10 + wingOffset, -7);
+        line(g, 0xCF8737, 1, root.X, root.Y, veinB.X, veinB.Y);
+        const auto hindVein = blend(side * 7 * flap, 7, -7 + wingOffset, 7);
+        line(g, 0xCF8737, .8f, root.X, root.Y, hindVein.X, hindVein.Y);
+    }
+    const PointF tip{0, -6};
+    GraphicsPath abdomen;
+    abdomen.AddBezier(-1.6f, 1.f, -2.f, 5.f, -1.2f, 11.f, 0.f, 12.f);
+    abdomen.AddBezier(0.f, 12.f, 1.2f, 11.f, 2.f, 5.f, 1.6f, 1.f);
+    abdomen.CloseFigure();
+    shape(g, abdomen, 0x534251, 0x534251, .5f);
+    line(g, 0x534251, 3.8f, 0, 2, 0, -3.5f);
+    line(g, 0x534251, 2.6f, 0, -3.5f, tip.X, tip.Y);
+    SolidBrush butterflyHead(rgb(0x534251));
+    g.FillEllipse(&butterflyHead, tip.X - 1.6f, tip.Y - 1.6f, 3.2f, 3.2f);
+    const PointF a{-4, -11}, b{4, -11};
+    line(g, 0x534251, .9f, tip.X, tip.Y, a.X, a.Y);
+    line(g, 0x534251, .9f, tip.X, tip.Y, b.X, b.Y);
+    // The original passed 0..1 where the helper expects 0..255, so these two abdomen lines
+    // never showed. Drawn at a readable weight they only appear in the side-on view.
+    if (sideView > 0) {
+        const BYTE alpha = static_cast<BYTE>(120 * sideView);
+        line(g, 0x534251, 1, 1, 0, 4, 2, alpha);
+        line(g, 0x534251, 1, -2, -2, 4, -3, alpha);
+    }
+}
+
 class SceneFrame {
     using IdleAction = kitchen::CatPose::IdleAction;
 
@@ -85,6 +175,14 @@ public:
         if (!skipped("CATSWOK_SKIP_ARMS"))
 #endif
         drawArmsOverPot();
+        // The butterfly is the topmost thing in the scene. Headwear paints a near layer over the
+        // cat, the forelegs and the pot go on afterwards, and any of them could reach the crown,
+        // so it is drawn last instead of with the cat.
+        if (!game.paused) {
+            const HeadSurface head(motion, skin);
+            const auto hat = game.inventory.slot(plugins::Kind::hat);
+            sleepingButterfly(graphics, head, motion, hat == plugins::invalid ? nullptr : &(*game.registry)[hat]);
+        }
 #if defined(CATSWOK_DIAG) && CATSWOK_DIAG
         if (skipped("CATSWOK_SKIP_OVERLAY")) return;
 #endif
@@ -333,11 +431,11 @@ private:
         hoodPose.Translate(skin.points[character::seat].x, skin.points[character::seat].y);
         hoodPose.Scale(1.f + .022f * brace, 1.f - .033f * brace);
         hoodPose.Translate(-skin.points[character::seat].x, -skin.points[character::seat].y);
+        const auto hat = game.inventory.slot(plugins::Kind::hat);
+        const plugins::Entry *worn = hat == plugins::invalid ? nullptr : &(*game.registry)[hat];
         {
             ScopedGraphicsState bracing(graphics);
             graphics.MultiplyTransform(&hoodPose);
-            auto hat=game.inventory.slot(plugins::Kind::hat);
-            const plugins::Entry* worn=hat==plugins::invalid?nullptr:&(*game.registry)[hat];
             hoodBacking = worn ? worn->frontBacking : -1;
             overHat = body().overHat;
             bodyDrawing.reset();

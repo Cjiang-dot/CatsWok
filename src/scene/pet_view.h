@@ -31,6 +31,15 @@ public:
         envelope_.left = std::min(envelope_.left, head.left);
         envelope_.right = std::max(envelope_.right, head.right);
         envelope_.bottom = std::max(envelope_.bottom, head.bottom);
+        // The sleeping butterfly hovers above the crown and out to one side, higher and further
+        // out than any ear flick, so the frame grows while it is around and keeps that room
+        // instead of clipping its wings on the window edge.
+        if (motion.cat.butterfly > 0) {
+            const auto *headwear = hat == plugins::invalid ? nullptr : &(*game.registry)[hat];
+            const auto perch = HeadSurface(motion, skin).rim(kitchen::faceX, butterflyPerchHeight(headwear));
+            envelope_.top = std::min(envelope_.top, perch.Y - 62.f);
+            envelope_.right = std::max(envelope_.right, perch.X + 122.f);
+        }
         // The standard frame allows a four-point ear flick above its top edge.
         const float top = envelope_.top == 0 ? -4.f : envelope_.top;
         if (head.top < top) envelope_.top = head.top;
