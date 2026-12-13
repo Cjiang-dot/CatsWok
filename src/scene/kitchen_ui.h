@@ -81,8 +81,13 @@ struct UI {
                     out.push_back({Kind::item,i});
         }else if(game.kitchenTab==3){
             if(shelfFor(wardrobe)==plugins::Kind::hat)out.push_back({Kind::base,wardrobe});
-            for(auto h:game.registry->of(shelfFor(wardrobe)))
-                if((*game.registry)[h].mesh)out.push_back({Kind::item,int(h)});
+            for(auto h:game.registry->of(shelfFor(wardrobe))){
+                const auto& entry=(*game.registry)[h];
+                // The santa hat is intentionally svg-pair so its droop can swing without a
+                // mesh; the usual mesh-only wardrobe filter would hide it entirely.
+                if(entry.mesh || (entry.kind==plugins::Kind::hat && entry.style==plugins::Style::santa))
+                    out.push_back({Kind::item,int(h)});
+            }
         }
         return out;
     }
