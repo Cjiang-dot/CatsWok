@@ -201,8 +201,8 @@ struct Motion {
                     // phase: 1.85 rad/s at rest, up to ~4.7 while the wok is being banged. The
                     // amplitudes put the tip back on the old +/-7 unit arc once the three
                     // joints add up, so the tail reads the same as it did before the mesh.
-                    target = drive * b.drive * 16 + std::sin(tail + b.phase) * (4.2 + tailSwing * 2.2) +
-                             std::sin(tail * 1.3 + b.phase) * (1.4 + tailSwing * .9);
+                    target = drive * b.drive * 16 + std::sin(tail + b.phase) * (2.2 + tailSwing * 1.1) +
+                             std::sin(tail * 1.3 + b.phase) * (.7 + tailSwing * .45);
                 if (b.parent >= 0)
                     target -= states[b.parent].speed * .05;
                 s.speed = std::clamp(s.speed + ((target - s.angle) * b.stiffness - s.speed * b.damping) * h, -7200.,
@@ -543,6 +543,27 @@ inline Frame evaluate(const Model &m, V angle, const Motion &motion = {}, bool h
                 }
                 line.push_back(project(bent + at * (1 - held)));
             }
+            if (!path.skinned || line.size() < 5)
+                continue;
+            // Share the bend between neighbours. Blending bones can only hand over so
+            // smoothly between three straight segments; two averaging passes over the
+            // displacement (never over the rest shape) erase the last facets the joints leave
+            // behind. A still tail has zero displacement, so a static pose is bit-identical.
+            size_t lo = line.size(), hi = 0;
+            for (size_t j = 0; j < path.skin.size(); ++j)
+                if (!path.skin[j].empty()) {
+                    if (lo == line.size())
+                        lo = j;
+                    hi = j;
+                }
+            if (hi <= lo + 2)
+                continue;
+            std::vector<V> disp(line.size());
+            for (size_t j = lo; j <= hi && j < line.size(); ++j)
+                disp[j] = line[j] - project(path.points[j]);
+            for (int pass = 0; pass < 2; ++pass)
+                for (size_t j = lo + 1; j < hi && j + 1 < line.size(); ++j)
+                    line[j] = project(path.points[j]) + (disp[j] * .5 + (disp[j - 1] + disp[j + 1]) * .25);
         }
     }
     std::stable_sort(out.order.begin(), out.order.end(),
@@ -812,7 +833,11 @@ inline void readGeometry(Part &p, const J &j, const Index &bones, const std::vec
         }
         path.skinned = true;
         path.skin.assign(path.points.size(), {});
-        const double blend = std::max(4., span * .08), root = span * .22;
+        // Weights have to overlap generously: three straight bones cannot trace an arc, so a
+        // narrow falloff leaves most points on a single bone and the outline bends in facets
+        // at the joints. A wide smoothstep window keeps every tail point blended from two or
+        // three bones, which is what makes the curve read as one continuous bend.
+        const double blend = std::max(6., span * .34), root = span * .22;
         // Measure along the outline instead of dropping every point onto the chain. The
         // tail comes back on its far side, where a plain projection snaps between joints
         // and would crease the outline; the outline's own arc length stays continuous.
@@ -841,7 +866,9 @@ inline void readGeometry(Part &p, const J &j, const Index &bones, const std::vec
             double sum = 0;
             for (size_t i = 0; i < tailBones.size(); ++i) {
                 const double half = length[i] * .5, d = std::abs(u - (start[i] + half)) - half;
-                const double w = d <= 0 ? 1. : std::max(0., 1 - d / blend);
+                // Smoothstep instead of a linear ramp: a linear falloff has a kink in its
+                // slope where the window closes, and that kink shows up as a crease.
+                const double w = d <= 0 ? 1. : smooth(1 - d / blend);
                 if (w <= 0)
                     continue;
                 bones_.push_back({tailBones[i], w});
