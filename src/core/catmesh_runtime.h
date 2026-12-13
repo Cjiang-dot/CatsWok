@@ -968,6 +968,143 @@ inline void measure(Model &m) {
         }
     }
 }
+// The cat is drawn from its left turn. A hand-traced right turn never quite mirrors it: the
+// far cheek comes out a few pixels narrow, the far ear sits a little too far in, and matching
+// the two sides by eye is hopeless. Rebuild every +x view sample from the -x one, through the
+// node each point mirrors onto, so turning right *is* turning left flipped about the face
+// line. The twin is whichever shape covers the mirrored outline: the part itself for the head
+// and the masks, the other ear or the other eye for shapes that only exist on one side.
+// Anything without a twin - the body, with its tail on one side - is left alone, and it
+// carries no view offsets of its own.
+inline void mirrorTurns(Model &m, double axis = 191) {
+    // For each node of `from`, the node of `to` it lands on once the face is flipped, and how
+    // far off the closest one is. Real twins stay under a pixel apart.
+    auto mapTo = [&](const Part &from, const Part &to) {
+        const size_t n = from.nodes.size();
+        std::vector<int> map(n, 0);
+        double worst = 0;
+        for (size_t i = 0; i < n; ++i) {
+            const V want{2 * axis - from.nodes[i].rest.x, from.nodes[i].rest.y};
+            double best = INFINITY;
+            for (size_t j = 0; j < to.nodes.size(); ++j)
+                if (const double d = (to.nodes[j].rest - want).norm(); d < best) {
+                    best = d;
+                    map[i] = int(j);
+                }
+            worst = std::max(worst, best);
+        }
+        // A closed outline lists its nodes in order, so its mirror is the same list read
+        // backwards from some offset. That pairing is one to one; nearest-neighbour matching
+        // is not - two nodes can claim the same partner - and the repeats leave a couple of
+        // pixels of wobble in an outline that should land square on its twin.
+        if (to.nodes.size() != n || n < 4)
+            return std::pair{map, worst};
+        std::vector<int> reversed(n, 0);
+        double best = INFINITY;
+        for (size_t s = 0; s < n; ++s) {
+            double error = 0;
+            for (size_t j = 0; j < n && error < best; ++j) {
+                const auto &at = to.nodes[(s + n - j) % n].rest;
+                error = std::max(error, (from.nodes[j].rest - V{2 * axis - at.x, at.y}).norm());
+            }
+            if (error < best) {
+                best = error;
+                for (size_t j = 0; j < n; ++j)
+                    reversed[j] = int((s + n - j) % n);
+            }
+        }
+        // The one-to-one pairing wins whenever it fits at all, even when nearest-neighbour
+        // comes out a hair closer: repeating a partner is what leaves the wobble.
+        if (best <= 1.5)
+            return std::pair{reversed, best};
+        return std::pair{map, worst};
+    };
+    auto flipped = [](V v) { return V{-v.x, v.y}; };
+    for (auto &p : m.parts) {
+        const size_t n = p.nodes.size();
+        if (n < 3)
+            continue;
+        // A part that never moves between views has nothing to mirror, and no twin worth
+        // looking for either.
+        bool moves = false;
+        for (auto &node : p.nodes)
+            for (int v : {0, 3, 6})
+                moves |= node.pose[v].norm() > .5;
+        if (!moves)
+            continue;
+        // Its own left views are the reference whenever the outline is symmetric, which is
+        // what the head and the masks are. Only a shape that lives on one side of the face
+        // borrows from the shape across the line.
+        const auto [own, ownError] = mapTo(p, p);
+        const Part *twin = &p;
+        std::vector<int> onto = own;
+        if (ownError > 1.5) {
+            twin = nullptr;
+            double worst = 1.5;
+            for (auto &q : m.parts) {
+                if (&q == &p || q.nodes.size() != n)
+                    continue;
+                auto [map, error] = mapTo(p, q);
+                if (error < worst) {
+                    worst = error;
+                    twin = &q;
+                    onto = std::move(map);
+                }
+            }
+            if (!twin)
+                continue;
+        }
+        auto mirrorOffsets = [&](const std::vector<V> &src, const std::vector<int> &map) {
+            std::vector<V> out(src.size());
+            for (size_t j = 0; j < src.size() && j < map.size(); ++j)
+                out[j] = flipped(src[size_t(map[j])]);
+            return out;
+        };
+        auto mirrorKey = [&](const Key &k, const std::vector<int> &map) {
+            Key out = k;
+            out.offsets = mirrorOffsets(k.offsets, map);
+            out.projection = flipped(k.projection);
+            return out;
+        };
+        // Node offsets: views 2, 5 and 8 are the right turns, 0, 3 and 6 their left twins.
+        for (int v : {2, 5, 8})
+            for (size_t j = 0; j < n; ++j)
+                p.nodes[j].pose[v] = flipped(twin->nodes[size_t(onto[j])].pose[v - 2]);
+        // Angle keys: a correction stored at a left angle has to exist at the mirrored right
+        // angle too, or the right turn blends straight past it.
+        auto seek = [](V a, const std::vector<V> &within) {
+            for (size_t i = 0; i < within.size(); ++i)
+                if ((within[i] - a).norm() < .0001)
+                    return i;
+            return size_t(-1);
+        };
+        std::vector<V> angles;
+        std::vector<Key> keys;
+        for (size_t i = 0; i < p.angles.size(); ++i) {
+            const V a = p.angles[i];
+            angles.push_back(a);
+            const size_t source = a.x > .0001 ? seek({-a.x, a.y}, twin->angles) : size_t(-1);
+            keys.push_back(source == size_t(-1) ? p.keys[i]
+                                                : mirrorKey(twin->keys[source], twin == &p ? own : onto));
+        }
+        // A left correction with no right twin of its own gets one, mirrored off itself.
+        for (size_t i = 0, end = angles.size(); i < end; ++i) {
+            const V a = angles[i];
+            if (a.x > -.0001 || seek({-a.x, a.y}, angles) != size_t(-1))
+                continue;
+            if (seek(a, twin->angles) == size_t(-1) && ownError > 1.5)
+                continue;
+            angles.push_back({-a.x, a.y});
+            keys.push_back(mirrorKey(p.keys[i], own));
+        }
+        p.angles = angles;
+        p.keys = keys;
+        if (!p.faces.empty())
+            p.faces = triangulate(p.angles);
+    }
+    m.bounds = character::Bounds{};
+    measure(m);
+}
 inline Model parse(std::string_view text, Split mode = Split::body) {
     require(text.size() <= 8 * 1024 * 1024, "mesh exceeds 8 MiB");
     auto root = json_min::parse(text);

@@ -407,6 +407,13 @@ struct Assets {
                         "unsupported mesh slot");
         }
         if (e.kind == Kind::character) {
+            if (e.mesh) {
+                // The right turn is the left turn mirrored: the art is only drawn from the
+                // left, and a second hand-traced turn never lines up with it.
+                auto m = std::make_shared<catmesh::Model>(*e.mesh);
+                catmesh::mirrorTurns(*m);
+                e.mesh = m;
+            }
             if (!e.mesh) {
                 require(mode == "svg-rig", "expected svg-rig");
                 e.rig = get(rigs, path);
