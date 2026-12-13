@@ -146,6 +146,9 @@ struct Bone {
     int parent = -1;
     Transform local, rest;
     bool active = false;
+    // Bones named tail* form the cat's tail chain. They follow the pose's own tail phase
+    // instead of the fixed idle rate, so banging the wok and hunting speed the sway up.
+    bool tail = false;
     double stiffness = 0, damping = 0, limit = 0, drive = 0, phase = 0;
 };
 struct Spring {
@@ -155,6 +158,9 @@ struct Motion {
     std::vector<Spring> states;
     V last;
     bool started = false;
+    // Phase and extra swing for tail bones, fed from the cat pose each frame. Hats, woks and
+    // spatulas leave both at zero and keep the fixed idle below, so nothing else changes.
+    double tail = 0, tailSwing = 0;
     void step(const std::vector<Bone> &bones, V angle, double dt, double time, V acceleration = {},
               bool jumped = false) {
         if (states.size() != bones.size()) {
@@ -179,6 +185,13 @@ struct Motion {
                 double drive = cross(velocity, b.rest.rotate({1, 0}));
                 double target = drive * b.drive * 16 + std::sin(time * .9 + b.phase * .5) * 2.4 +
                                 std::sin(time * 2.3 + b.phase) * std::min(1., velocity.norm() / 1.5) * 1.6;
+                if (b.tail)
+                    // Same two frequencies the vector cat drew its tail with, at the pose's
+                    // phase: 1.85 rad/s at rest, up to ~4.7 while the wok is being banged. The
+                    // amplitudes put the tip back on the old +/-7 unit arc once the three
+                    // joints add up, so the tail reads the same as it did before the mesh.
+                    target = drive * b.drive * 16 + std::sin(tail + b.phase) * (4.2 + tailSwing * 2.2) +
+                             std::sin(tail * 1.3 + b.phase) * (1.4 + tailSwing * .9);
                 if (b.parent >= 0)
                     target -= states[b.parent].speed * .05;
                 s.speed = std::clamp(s.speed + ((target - s.angle) * b.stiffness - s.speed * b.damping) * h, -7200.,
@@ -569,6 +582,7 @@ inline Index readBones(Model &m, const J::Array &bones) {
         for (unsigned char c : id)
             hash = (hash ^ c) * 16777619u;
         b.phase = (hash % 6283) / 1000.;
+        b.tail = id.rfind("tail", 0) == 0;
         int i = int(m.bones.size());
         ids[id] = i;
         m.bones.push_back(b);
@@ -576,6 +590,12 @@ inline Index readBones(Model &m, const J::Array &bones) {
     };
     for (auto &j : bones)
         visit(idOf(j));
+    // Spread the chain's phases in declaration order so the bend travels from root to tip
+    // instead of every joint wobbling on its own hash.
+    int joint = 0;
+    for (auto &b : m.bones)
+        if (b.tail)
+            b.phase = double(joint++) * .6;
     return ids;
 }
 inline void readClips(Model &m, const J::Array &clips, const Index &ids) {

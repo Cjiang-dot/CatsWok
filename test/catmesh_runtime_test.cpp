@@ -63,5 +63,40 @@ int main() {
                 }
         assert(count == 22);
     }
+    {
+        // The tail chain has to leave the rest pose alone and then actually swing. Anything
+        // upstream of the tail must stay put, so a shared body vertex is checked too.
+        std::string text;
+        for (auto &[path, body] : plugins::packageFiles(plugins::builtinDirectory() / "core.catplugins"))
+            if (path.find("black-cat/character.catmesh") != std::string::npos)
+                text = body;
+        assert(!text.empty());
+        auto model = parse(text);
+        assert(model.bones.size() == 3 && model.bones[0].tail);
+        auto rest = evaluate(model, {0, 0});
+        Motion motion;
+        double moved = 0, bodyMoved = 0;
+        for (int i = 0; i < 180; ++i) {
+            const double step = .0166;
+            motion.tail = i * step * 1.85;
+            motion.step(model.bones, {0, 0}, step, i * step);
+            auto frame = evaluate(model, {0, 0}, motion);
+            auto &body = frame.shapes[0].lines;
+            auto &base = rest.shapes[0].lines;
+            assert(body.size() == base.size());
+            for (size_t l = 0; l < body.size(); ++l)
+                for (size_t p = 0; p < body[l].size(); ++p) {
+                    const double d = std::hypot(double(body[l][p].x) - base[l][p].x,
+                                                double(body[l][p].y) - base[l][p].y);
+                    moved = std::max(moved, d);
+                    if (base[l][p].x < 230)
+                        bodyMoved = std::max(bodyMoved, d);
+                }
+        }
+        // Half a unit of shear at the root is the smooth hand-off into the body; the hips
+        // themselves have to stay put, which is why the body-side limit is loose but finite.
+        assert(moved > 4 && moved < 24);
+        assert(bodyMoved < 1.5);
+    }
     std::cout << "Mesh pose, passes and springs passed\n";
 }

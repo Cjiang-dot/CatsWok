@@ -122,7 +122,12 @@ struct Motion {
             if(springOwners[i]!=slots[i]){springs[i]={};springOwners[i]=slots[i];}
             if(slots[i]==plugins::invalid)continue;
             auto& mesh=plugins::content()[slots[i]].mesh;
-            if(mesh)springs[i].step(mesh->bones,{cat.fastYaw.value,cat.fastPitch.value},dt,now,{acceleration.x,acceleration.y});
+            if(!mesh)continue;
+            // The tail chain reads the pose's own phase, so it keeps the rhythm the vector
+            // cat had: slower when sleepy, faster while the wok is banged, wider when hunting.
+            springs[i].tail=cat.tailPhase;
+            springs[i].tailSwing=std::min(1.f,cat.hunt.value+cat.excitement*.6f);
+            springs[i].step(mesh->bones,{cat.fastYaw.value,cat.fastPitch.value},dt,now,{acceleration.x,acceleration.y});
         }
     }
     CatPose cat;
