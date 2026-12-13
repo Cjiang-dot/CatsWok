@@ -223,7 +223,7 @@ inline character::Bounds equipmentBounds(const Game& game,const character::Skin&
             const auto b=entry.mesh->bounds;
             character::include(window,{b.left,b.top},0);
             character::include(window,{b.right,b.bottom},0);
-        }else if(entry.kind==plugins::Kind::hat && entry.style==plugins::Style::plain){
+        }else if(entry.kind==plugins::Kind::hat && (entry.style==plugins::Style::plain||entry.style==plugins::Style::santa)){
             for(auto image:{&entry.art,&entry.back})
                 if(*image)character::include(window,{faceX,eyeY},image->hatRadius()+12);
         }

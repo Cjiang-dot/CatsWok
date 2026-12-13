@@ -1218,6 +1218,16 @@
       "front": "assets/svg/accessories/crab-crown.svg"
     },
     {
+      "id": "santa-hat",
+      "name": "hat.santa-hat",
+      "price": 200,
+      "description": "hat.santa-hat.description",
+      "mode": "svg-pair",
+      "slot": "hat",
+      "style": "santa",
+      "front": "assets/svg/accessories/santa-hat.svg"
+    },
+    {
       "id": "recovery-cone-mesh",
       "name": "hat.recovery-cone-mesh",
       "asset": "assets/hat/recovery-cone/hat.catmesh",

@@ -65,6 +65,7 @@ inline float butterflyPerchHeight(const plugins::Entry *hat) {
         {"hat/scallion-hood", 32},     {"hat/scallion-hood-mesh", 32},
         {"hat/crab-crown", 45},        {"hat/crab-crown-mesh", 45},   {"hat/recovery-cone", 51},
         {"hat/recovery-cone-mesh", 51}, {"hat/straw-hat", 46},        {"hat/fried-egg", 55},
+        {"hat/santa-hat", 10},
     };
     for (const auto &perch : perches) {
         const std::string &id = hat->id;

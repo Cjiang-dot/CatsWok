@@ -538,7 +538,8 @@ struct Assets {
                                                               {"cone", Style::cone},
                                                               {"scallion", Style::scallion},
                                                               {"chili", Style::chili},
-                                                              {"crab", Style::crab}});
+                                                              {"crab", Style::crab},
+                                                              {"santa", Style::santa}});
                 }
             }
         } else if (e.kind == Kind::ingredient) {

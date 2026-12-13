@@ -13,7 +13,7 @@ enum class Kind { character, hat, wok, spatula, ingredient, staple, prop };
 enum class Prop { box, tray, locked, sweat, sparkle, handle, spoon, count };
 inline constexpr const char *propIds[] = {"foam-box",        "ingredient-tray", "locked-dish", "sweat-drop",
                                           "receipt-sparkle", "wok-handle",      "spoon-plain"};
-enum class Style { plain, pumpkin, fish, cone, scallion, chili, crab };
+enum class Style { plain, pumpkin, fish, cone, scallion, chili, crab, santa };
 enum class Physical { solid, wet, powder };
 enum class Wet { liquid, paste, oil, lard };
 enum class Base { rigid, strand, ribbon };
