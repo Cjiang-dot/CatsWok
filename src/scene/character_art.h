@@ -542,8 +542,12 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                 // the kick in one frame - so the gain is per spring unit, not per degree.
                 constexpr float perUnit=2.4f, idle=.028f;
                 const float lag=std::clamp(-h.pose.fastYaw.velocity*.012f,-.05f,.05f);
-                const float swing=(h.pose.ear.value*perUnit+lag+
-                                   std::sin(float(earHead.now)*.73f+(left?.9f:2.6f))*idle)*hinge;
+                // The two ears are a mirrored pair: a positive spring has to open both outwards,
+                // or the pair leans the same way and reads as the whole head tilting. The lag of
+                // a head turn is not mirrored - both ears trail the same way.
+                const float flick=(h.pose.ear.value*perUnit+
+                                   std::sin(float(earHead.now)*.73f+(left?.9f:2.6f))*idle)*(left?1.f:-1.f);
+                const float swing=std::clamp(flick,-.26f,.26f)*hinge+lag*hinge;
                 // The hinge itself: place() works in offsets from the face centre, the skin
                 // stores absolute points, so the root has to be brought back to that frame.
                 const auto pivot=earHead.place(earHead.restX(root.x)-faceX,earHead.restY(root.y)-eyeY);

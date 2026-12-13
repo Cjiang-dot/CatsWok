@@ -290,16 +290,21 @@ class MeshDrawing {
                 const bool shift = gazes(i);
                 for (size_t k=0;k<shape.lines[j].size();++k) {
                     const auto v=shape.lines[j][k];
-                    const auto vertex=deform?warp(p.paths[j].points[k],v):PointF(float(v.x),float(v.y));
+                    const auto rest=p.paths[j].points[k];
+                    const auto vertex=deform?warp(rest,v):PointF(float(v.x),float(v.y));
                     float x=vertex.X,y=vertex.Y;
                     if (shift) {
                         x += float(gazeShift.x);
                         y += float(gazeShift.y);
                     }
-                    l = std::min(l, x);
-                    t = std::min(t, y);
-                    r = std::max(r, x);
-                    b = std::max(b, y);
+                    // The fill's gradient is mapped through this box, so a warp must not move it:
+                    // an ear sway would rescale a soft-shaded coat and repaint the whole head.
+                    // Keep the box on the undeformed shape; only the outline follows the warp.
+                    const float bx=deform?float(rest.x):x, by=deform?float(rest.y):y;
+                    l = std::min(l, bx);
+                    t = std::min(t, by);
+                    r = std::max(r, bx);
+                    b = std::max(b, by);
                     points.emplace_back(x, y);
                 }
                 if(deform&&smoothWarped)smoothOutline(path,points,p.paths[j].closed);
