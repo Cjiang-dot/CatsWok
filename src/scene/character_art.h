@@ -503,7 +503,7 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                 const float half=span*.62f;
                 const float outside=std::clamp((across-half*.95f)/(half*.35f),0.f,1.f);
                 const float inside=1.f-outside*outside*(3.f-2.f*outside);
-                float lift=std::clamp((along-.10f)/.30f,0.f,1.f);
+                float lift=std::clamp((along-.07f)/.62f,0.f,1.f);
                 lift=lift*lift*(3.f-2.f*lift);
                 const float hinge=inside*lift;
                 // Nothing on the cheek is ever named: both weights are exactly zero below the
@@ -518,10 +518,10 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                     if(along<=0.f)break;
                     float lift=std::clamp(along,0.f,1.f);
                     lift=lift*lift*(3.f-2.f*lift);
-                    const float spring=h.pose.ear.value*.9f;
+                    const float spring=h.pose.earSway.value*.55f;
                     const float drift=std::sin(float(earHead.now)*.61f+(a.left?1.9f:4.1f))*.018f;
-                    const float lag=std::clamp(-h.pose.fastYaw.velocity*.006f,-.025f,.025f);
-                    const float swing=std::clamp((spring+drift)*(a.left?1.f:-1.f)+lag,-.10f,.10f)*lift;
+                    // The stalks trail together with the ears; only the slow drift is mirrored.
+                    const float swing=std::clamp(spring+drift*(a.left?1.f:-1.f),-.14f,.14f)*lift;
                     const auto pivot=earHead.place(a.centerX-faceX,earHead.restY(a.rootY)-eyeY);
                     const float ax=float(posed.x)-pivot.X,ay=float(posed.y)-pivot.Y;
                     const float c=std::cos(swing),s=std::sin(swing);
@@ -534,26 +534,27 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                     mixed={mixed.X+(projected.X-mixed.X)*weight,mixed.Y+(projected.Y-mixed.Y)*weight};
                 }
                 if(hinge==0.f)return mixed;
-                // One hinge at the ear root, turning by the pose's own ear spring - the spring
-                // the cat already twitches when an ingredient is poked in and when food lands -
-                // plus a slow drift so a completely still cat is not frozen, plus a small lag
-                // against a turning head: the tip trails the face for a moment and settles.
-                // The spring only peaks around 0.06 after a poke - the damping eats most of
-                // the kick in one frame - so the gain is per spring unit, not per degree.
-                constexpr float perUnit=2.4f, idle=.028f;
-                const float lag=std::clamp(-h.pose.fastYaw.velocity*.012f,-.05f,.05f);
-                // The two ears are a mirrored pair: a positive spring has to open both outwards,
-                // or the pair leans the same way and reads as the whole head tilting. The lag of
-                // a head turn is not mirrored - both ears trail the same way.
-                const float flick=(h.pose.ear.value*perUnit+
-                                   std::sin(float(earHead.now)*.73f+(left?.9f:2.6f))*idle)*(left?1.f:-1.f);
-                const float swing=std::clamp(flick,-.26f,.26f)*hinge+lag*hinge;
-                // The hinge itself: place() works in offsets from the face centre, the skin
-                // stores absolute points, so the root has to be brought back to that frame.
-                const auto pivot=earHead.place(earHead.restX(root.x)-faceX,earHead.restY(root.y)-eyeY);
-                const float ax=mixed.X-pivot.X,ay=mixed.Y-pivot.Y;
-                const float c=std::cos(swing),s=std::sin(swing);
-                return PointF(pivot.X+ax*c-ay*s,pivot.Y+ax*s+ay*c);
+                // One hinge at the ear root, and one input: how fast the head is sweeping. The
+                // sway is the trailing angle the pose's earSway spring has already smoothed, and
+                // it is the same for both ears - the pair trails together, which is what a turn
+                // looks like. The breath and the idle scratch are mirrored instead: those open
+                // the two ears outwards, and the scratch is the only thing left on the old ear
+                // spring now that a key press no longer kicks it.
+                constexpr float idle=.020f;
+                const float sway=std::clamp(h.pose.earSway.value,0.f,.18f)*hinge;
+                const float breath=(h.pose.ear.value*1.2f+
+                                    std::sin(float(earHead.now)*.73f+(left?.9f:2.6f))*idle)*(left?1.f:-1.f);
+                const float lean=sway+std::clamp(breath,-.14f,.14f)*hinge;
+                // A lean, not a rotation in the picture plane. Rotating about the ear root threw
+                // the tips upwards once the head was turned - the mesh projection and the head
+                // model disagree about where the root lands, so the hinge slid off its centre and
+                // translated the whole ear - and the frame allows only a few points above the
+                // crown before the window edge cuts the tip flat. The lean holds its direction,
+                // keeps the ear the same height, and stays inside the frame at every turn. Only
+                // the sway tilts down with it; the breath stays level, so a resting ear never
+                // dips towards the cheek.
+                constexpr float reach=56.f, tilt=.30f;
+                return PointF(mixed.X+lean*reach,mixed.Y+sway*reach*tilt);
             };
         }
         auto worn = std::make_unique<MeshDrawing>(*body.mesh, angle, bodyMotion, !body.meshArms, pose,

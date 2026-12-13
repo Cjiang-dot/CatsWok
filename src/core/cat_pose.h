@@ -19,6 +19,12 @@ struct CatPose {
     enum class IdleAction {none,pokeLeft,pokeRight,inspectWok,inspectSpatula};
     static constexpr double sleepAfter=90;
     PoseSpring yaw, pitch, roll, eyesX, eyesY, hunt, squash, nod, ear, lean;
+    // The ear hinge is dragged by the head, not kicked by an action. Feeding used to give the
+    // ears their own impulse on every key press, which read as one twitch per tap and had
+    // nothing to do with where the cat was actually looking. This spring instead follows how
+    // fast the head is turning, so sweeping the pointer around swings both ears and a turn
+    // towards an ingredient box carries them along for the ride.
+    PoseSpring earSway;
     PoseSpring leftReach, rightReach;
     // Mesh cats read these instead of yaw and pitch. The same aim drives a stiffer,
     // slightly underdamped pair, so a mesh head starts turning sooner and settles with
@@ -79,7 +85,8 @@ struct CatPose {
         lastKey = now;
         excitement = std::min(1.f, excitement+.22f);
         squash.velocity = std::max(-2.5f, squash.velocity-1.3f);
-        ear.velocity = std::clamp(ear.velocity+ingredientSide*3.8f,-8.f,8.f);
+        // No ear impulse here any more: the ears answer to head motion only. A kick per press
+        // made every tap a separate twitch, which read as a glitch rather than as weight.
         roll.velocity += ingredientSide*.6f;
     }
 
@@ -132,6 +139,13 @@ struct CatPose {
         nod.step(h*10.5f+sleepy*5.f,dt,180,19);
         const float curiousEar=(idleAction==IdleAction::pokeLeft?-1.f:1.f)*idleTap*.08f;
         ear.step(curiousEar,dt,320,16);
+        // How fast the head is sweeping, read off the same springs that turn the face. Pitching
+        // down to the box counts too, at half weight: the ears fall forward when the cat dips
+        // its nose. The clamp holds the lean at ten degrees - the frame leaves only a few points
+        // above the crown, and anything more used to push the tip out of the window - while the
+        // underdamped spring (zeta ~.55) lets the tips overshoot once and settle.
+        const float sweep=std::abs(fastYaw.velocity)+.45f*std::abs(fastPitch.velocity);
+        earSway.step(std::clamp(sweep*.13f,0.f,.18f),dt,300,19);
         leftReach.step(now-leftPour<.105 ? 1.f : 0.f,dt,1050,47);
         rightReach.step(now-rightPour<.105 ? 1.f : 0.f,dt,1050,47);
 
