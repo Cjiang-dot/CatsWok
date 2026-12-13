@@ -3,6 +3,8 @@
 #include "art.h"
 #include <vector>
 #include <algorithm>
+#include <cmath>
+#include <memory>
 #include <cwctype>
 namespace backkitchen {
 using namespace drawing;
@@ -165,11 +167,28 @@ struct UI {
         const float scale=std::min(rect.Width/(right-left),rect.Height/(bottom-top));
         return {rect,rect.X+(rect.Width-(right+left)*scale)/2,rect.Y+(rect.Height-(bottom+top)*scale)/2,scale};
     }
-    // Flat grey silhouettes of what the trays will cover in the kitchen. They only position
-    // things: nothing here is hit-tested, stored, or allowed to block a placement.
-    static void ghostCat(Graphics& g,const Game& game){
+    // Flat silhouette of what the trays will cover in the kitchen. It only positions things:
+    // nothing here is hit-tested, stored, or allowed to block a placement. The cat and the wok
+    // in front of it go into one path and one fill, so their overlap keeps a single tint
+    // instead of doubling up into a darker patch.
+    static void addGhostRing(GraphicsPath& path,std::vector<PointF>& points){
+        if(points.size()<3)return;
+        // Rings come out of the artwork in whatever direction each part was drawn: the body runs
+        // clockwise and the head counter-clockwise, so one winding fill cancels them where they
+        // overlap and punches the neck out. Force a single direction so the shape stays solid.
+        float twiceArea=0;
+        for(size_t k=0;k<points.size();++k){
+            const PointF& a=points[k];
+            const PointF& b=points[(k+1)%points.size()];
+            twiceArea+=a.X*b.Y-b.X*a.Y;
+        }
+        if(twiceArea>0)std::reverse(points.begin(),points.end());
+        // AddPolygon starts its own figure, so one part cannot trail a line back to the last
+        // point of the part before it.
+        path.AddPolygon(points.data(),INT(points.size()));
+    }
+    static void ghostCat(GraphicsPath& path,const Game& game){
         const auto& body=(*game.registry)[game.inventory.slot(plugins::Kind::character)];
-        GraphicsPath path;
         if(body.mesh){
             const auto frame=catmesh::evaluate(*body.mesh,{0,0},catmesh::Motion{},false);
             for(size_t i=0;i<frame.shapes.size() && i<body.mesh->parts.size();++i){
@@ -178,24 +197,10 @@ struct UI {
                 // would flood the page grey.
                 if(!shape.visible || body.mesh->parts[i].role!=3)continue;
                 for(const auto& line:shape.lines){
-                    if(line.size()<3)continue;
                     std::vector<PointF> points;
                     points.reserve(line.size());
                     for(const auto& v:line)points.push_back(PointF(float(v.x),float(v.y)));
-                    // Rings come out of the artwork in whatever direction each part was drawn:
-                    // the body runs clockwise and the head counter-clockwise, so one winding
-                    // fill cancels them where they overlap and punches the neck out. Force a
-                    // single direction so the silhouette stays solid.
-                    float twiceArea=0;
-                    for(size_t k=0;k<points.size();++k){
-                        const PointF& a=points[k];
-                        const PointF& b=points[(k+1)%points.size()];
-                        twiceArea+=a.X*b.Y-b.X*a.Y;
-                    }
-                    if(twiceArea>0)std::reverse(points.begin(),points.end());
-                    // AddPolygon starts its own figure, so one part cannot trail a line back
-                    // to the last point of the part before it.
-                    path.AddPolygon(points.data(),INT(points.size()));
+                    addGhostRing(path,points);
                 }
             }
         }else{
@@ -205,21 +210,67 @@ struct UI {
             head.outline(path);
             art::seatedBody(path,neutral.cat,skin);
         }
-        path.SetFillMode(FillModeWinding);
-        // One flat fill of one flat colour: the ghost only has to say where the cat stands, so
-        // a single alpha over pure black keeps the body evenly pale instead of reading as ink.
-        SolidBrush brush(Color(44,0,0,0));
-        g.FillPath(&brush,&path);
     }
-    static void ghostWok(Graphics& g,const Game&){
+    static void ghostWok(GraphicsPath& path){
         const auto pose=kitchen::Motion{}.wokPose();
-        // The rim footprint, not Bowl::mouth: that path adds a tall rectangle for clipping
-        // food and would shadow the whole page.
-        art::ScopedGraphicsState state(g);
-        g.TranslateTransform(pose.center.x,pose.center.y);
-        g.RotateTransform(pose.angle*57.2957795f);
-        SolidBrush brush(Color(36,0x3A,0x34,0x2C));
-        g.FillEllipse(&brush,-124.f,-52.f,248.f,104.f);
+        // The wok's own footprint rather than Bowl::mouth: that path adds a tall rectangle for
+        // clipping food and would shadow the whole page. Drawn low and wide so its weight sits at
+        // the cat's paws the way the wok does in the kitchen; the rim is a flat superellipse
+        // instead of a circle so the shoulders stay soft where the shape leaves the cat.
+        constexpr float drop=41.f,rx=104.f,rimRise=16.f,bowlDrop=46.f,segment=6.2831853f/64.f;
+        const float cs=std::cos(pose.angle),sn=std::sin(pose.angle);
+        std::vector<PointF> ring;
+        ring.reserve(64);
+        for(int i=0;i<64;++i){
+            const float t=segment*float(i),c=std::cos(t),s=std::sin(t);
+            const float run=std::max(0.f,1.f-std::pow(std::fabs(c),6.f));
+            const float x=c*rx,y=s<0?-rimRise*std::pow(run,.1666667f):bowlDrop*s;
+            ring.push_back(PointF(pose.center.x+x*cs-y*sn,pose.center.y+drop+x*sn+y*cs));
+        }
+        addGhostRing(path,ring);
+    }
+    // The cat and the wok go down as one opaque mask and come back as one flat tint: a single
+    // fill keeps their overlap even instead of stacking two alphas into a darker patch, and the
+    // thin seam stroke closes the hairline gaps where separate parts only just touch. The mask is
+    // cached because this page repaints with the window.
+    static void ghostInk(Graphics& page,const Game& game,const TrayBoard& board){
+        const int w=std::max(1,int(std::ceil(board.rect.Width)));
+        const int h=std::max(1,int(std::ceil(board.rect.Height)));
+        struct Cache{
+            std::unique_ptr<Bitmap> image;
+            const void* character=nullptr;
+            int width=0,height=0;
+        };
+        // Deliberately leaked: a static Bitmap would be destroyed after GDI+ shuts down.
+        static Cache& cache=*new Cache;
+        const auto& body=(*game.registry)[game.inventory.slot(plugins::Kind::character)];
+        const void* character=body.mesh?(const void*)&*body.mesh:(const void*)&*body.rig;
+        if(!cache.image || cache.character!=character || cache.width!=w || cache.height!=h){
+            cache.image.reset(new Bitmap(w,h,PixelFormat32bppPARGB));
+            cache.character=character;cache.width=w;cache.height=h;
+            Graphics mask(cache.image.get());
+            mask.Clear(Color(0,0,0,0));
+            mask.SetSmoothingMode(SmoothingModeAntiAlias);
+            mask.TranslateTransform(board.x-board.rect.X,board.y-board.rect.Y);
+            mask.ScaleTransform(board.scale,board.scale);
+            GraphicsPath ghost;
+            ghostCat(ghost,game);
+            ghostWok(ghost);
+            ghost.SetFillMode(FillModeWinding);
+            SolidBrush opaque(Color(255,0,0,0));
+            mask.FillPath(&opaque,&ghost);
+            Pen seam(Color(255,0,0,0),3.2f);
+            seam.SetLineJoin(LineJoinRound);
+            mask.DrawPath(&seam,&ghost);
+        }
+        ColorMatrix tint{};
+        tint.m[0][0]=tint.m[1][1]=tint.m[2][2]=1.f;
+        tint.m[3][3]=44.f/255.f;
+        ImageAttributes attributes;
+        attributes.SetColorMatrix(&tint);
+        art::ScopedGraphicsState state(page);
+        page.DrawImage(cache.image.get(),RectF(board.rect.X,board.rect.Y,float(w),float(h)),
+                       0.f,0.f,float(w),float(h),UnitPixel,&attributes);
     }
     static void ghostSaucepan(Graphics& g){
         const float w=art::saucepanWidth,h=art::saucepanHeight;
@@ -233,11 +284,9 @@ struct UI {
         art::roundBox(g,0xEDE4CF,board.rect.X,board.rect.Y,board.rect.Width,board.rect.Height,12);
         {
             art::ScopedGraphicsState canvas(g);g.SetClip(board.rect,CombineModeIntersect);
+            ghostInk(g,game,board);
             g.TranslateTransform(board.x,board.y);g.ScaleTransform(board.scale,board.scale);
             if(game.ownsSaucepan())ghostSaucepan(g);
-            ghostCat(g,game);
-            // The wok sits in front of the cat in the kitchen, so its ghost goes over the cat's.
-            ghostWok(g,game);
             if(dragValid && !dragMoves.empty()){
                 for(const auto& [id,p]:dragMoves)layout.positions[id]=p;
                 layout.sort();
