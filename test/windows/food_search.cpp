@@ -83,7 +83,7 @@ int main(){
             require(!app.session.game.displayed(seasoning),"Native short press does not toggle the tray");
             app.controls.kitchen.openTrayEditor(app.session.game);
             const art::TrayLayout layout(app.session.game);
-            const auto board=backkitchen::UI::trayBoard(layout,820);
+            const auto board=backkitchen::UI::trayBoard(layout,820,app.session.game);
             const int front=layout.order.back();
             const auto center=layout.trays[front].center;
             const LPARAM trayPoint=MAKELPARAM(int(board.x+center.x*board.scale),int(board.y+center.y*board.scale));

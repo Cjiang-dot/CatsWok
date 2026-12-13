@@ -148,24 +148,82 @@ struct UI {
         float x,y,scale;
         kitchen::Vec point(PointF p) const{return {(p.X-x)/scale,(p.Y-y)/scale};}
     };
-    static TrayBoard trayBoard(const art::TrayLayout& layout,int width){
+    // The canvas also frames the ghost cat and pots drawn under the trays, so the view keeps
+    // them whole. That brings the scale close to 1:1, which makes the trays the same size here
+    // as they are in the kitchen.
+    static TrayBoard trayBoard(const art::TrayLayout& layout,int width,const Game& game){
         const RectF rect{30,209,width-60.f,356};
         float left=-125,right=625,top=52,bottom=294;
         for(int id:layout.order)for(const auto& face:art::trayFaces(layout.positions[id]))for(auto p:face){
             left=std::min(left,p.x-14);right=std::max(right,p.x+14);
             top=std::min(top,p.y-12);bottom=std::max(bottom,p.y+12);
         }
+        left=std::min(left,-150.f);right=std::max(right,620.f);
+        top=std::min(top,8.f);bottom=std::max(bottom,302.f);
+        if(game.ownsSaucepan())bottom=std::max(bottom,368.f);
         const float scale=std::min(rect.Width/(right-left),rect.Height/(bottom-top));
         return {rect,rect.X+(rect.Width-(right+left)*scale)/2,rect.Y+(rect.Height-(bottom+top)*scale)/2,scale};
     }
+    // Flat grey silhouettes of what the trays will cover in the kitchen. They only position
+    // things: nothing here is hit-tested, stored, or allowed to block a placement.
+    static void ghostCat(Graphics& g,const Game& game){
+        const auto& body=(*game.registry)[game.inventory.slot(plugins::Kind::character)];
+        GraphicsPath path;
+        if(body.mesh){
+            const auto frame=catmesh::evaluate(*body.mesh,{0,0},catmesh::Motion{},false);
+            for(size_t i=0;i<frame.shapes.size() && i<body.mesh->parts.size();++i){
+                const auto& shape=frame.shapes[i];
+                // Fill parts only: the clip and mask shapes are whole-canvas rectangles and
+                // would flood the page grey.
+                if(!shape.visible || body.mesh->parts[i].role!=3)continue;
+                for(const auto& line:shape.lines){
+                    if(line.size()<3)continue;
+                    std::vector<PointF> points;
+                    points.reserve(line.size());
+                    for(const auto& v:line)points.push_back(PointF(float(v.x),float(v.y)));
+                    // AddPolygon starts its own figure, so one part cannot trail a line back
+                    // to the last point of the part before it.
+                    path.AddPolygon(points.data(),INT(points.size()));
+                }
+            }
+        }else{
+            const character::Skin& skin=body.rig?*body.rig:character::active();
+            kitchen::Motion neutral;
+            art::HeadSurface head(neutral,skin);
+            head.outline(path);
+            art::seatedBody(path,neutral.cat,skin);
+        }
+        path.SetFillMode(FillModeWinding);
+        SolidBrush brush(Color(56,0x3A,0x34,0x2C));
+        g.FillPath(&brush,&path);
+    }
+    static void ghostWok(Graphics& g,const Game&){
+        const auto pose=kitchen::Motion{}.wokPose();
+        // The rim footprint, not Bowl::mouth: that path adds a tall rectangle for clipping
+        // food and would shadow the whole page.
+        art::ScopedGraphicsState state(g);
+        g.TranslateTransform(pose.center.x,pose.center.y);
+        g.RotateTransform(pose.angle*57.2957795f);
+        SolidBrush brush(Color(36,0x3A,0x34,0x2C));
+        g.FillEllipse(&brush,-124.f,-52.f,248.f,104.f);
+    }
+    static void ghostSaucepan(Graphics& g){
+        const float w=art::saucepanWidth,h=art::saucepanHeight;
+        SolidBrush brush(Color(32,0x3A,0x34,0x2C));
+        g.FillEllipse(&brush,art::saucepanSpot.x-w/2,art::saucepanSpot.y-h/2,w,h);
+    }
     void paintTrayEditor(Graphics& g,const Game& game,int width){
         art::TrayLayout layout(game);
-        const auto board=trayBoard(layout,width);
+        const auto board=trayBoard(layout,width,game);
         text(g,msg::trayLayoutHelp.wide(),32,178,width-64.f,12,0x67563F,false,24);
         art::roundBox(g,0xEDE4CF,board.rect.X,board.rect.Y,board.rect.Width,board.rect.Height,12);
         {
             art::ScopedGraphicsState canvas(g);g.SetClip(board.rect,CombineModeIntersect);
             g.TranslateTransform(board.x,board.y);g.ScaleTransform(board.scale,board.scale);
+            if(game.ownsSaucepan())ghostSaucepan(g);
+            ghostCat(g,game);
+            // The wok sits in front of the cat in the kitchen, so its ghost goes over the cat's.
+            ghostWok(g,game);
             if(dragValid && !dragMoves.empty()){
                 for(const auto& [id,p]:dragMoves)layout.positions[id]=p;
                 layout.sort();
@@ -220,7 +278,7 @@ struct UI {
         if(!trayEditor(game) || dragTray>=0)return false;
         const art::TrayLayout layout(game);
         const auto point=settingsPoint(x,y,width,height);
-        const auto board=trayBoard(layout,width);
+        const auto board=trayBoard(layout,width,game);
         if(!inside(board.rect,point.X,point.Y))return false;
         const int id=layout.hit(board.point(point));
         if(id<0)selectedTrays.clear();
@@ -232,7 +290,7 @@ struct UI {
         if(trayEditor(game)){
             const art::TrayLayout layout(game);
             const auto point=settingsPoint(x,y,width,height);
-            const auto board=trayBoard(layout,width);
+            const auto board=trayBoard(layout,width,game);
             if(!inside(board.rect,point.X,point.Y))return false;
             dragTray=layout.hit(board.point(point));
             if(!selectedTrays.count(dragTray)){
@@ -323,7 +381,7 @@ struct UI {
         if(dragTray<0 || !trayEditor(game))return false;
         const art::TrayLayout layout(game);
         if(!layout.visible[dragTray]){cancelPointer();return true;}
-        const auto board=trayBoard(layout,width);
+        const auto board=trayBoard(layout,width,game);
         const auto point=settingsPoint(x,y,width,height);
         const auto start=settingsPoint(pointerStart.X,pointerStart.Y,width,height);
         const auto delta=board.point(point)-board.point(start);

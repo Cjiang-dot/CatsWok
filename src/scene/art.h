@@ -66,6 +66,12 @@ public:
         graphics.SetPixelOffsetMode(PixelOffsetModeHighQuality);
         graphics.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
         GraphicsPath face;
+        // The shelf goes down first so the cat covers any tray the player parks on top of it.
+        // It still paints under the kitchen transform, so its sprites stay in device pixels.
+#if defined(CATSWOK_DIAG) && CATSWOK_DIAG
+        if (!skipped("CATSWOK_SKIP_TRAYS"))
+#endif
+        drawShelf();
 #if defined(CATSWOK_DIAG) && CATSWOK_DIAG
         if (!skipped("CATSWOK_SKIP_CAT"))
 #endif
@@ -312,6 +318,14 @@ private:
 #endif
         paintShelf(graphics);
     }
+    // Trays under their own kitchen transform, drawn before the cat so the cat stays on top.
+    void drawShelf() const {
+        ScopedGraphicsState state(graphics);
+        Matrix kitchenToScene;
+        kitchenTransform(kitchenToScene);
+        graphics.MultiplyTransform(&kitchenToScene);
+        drawTrays();
+    }
     void drawCharacter(GraphicsPath& face) const {
         const HeadSurface head(motion, skin);
         head.outline(face);
@@ -364,10 +378,6 @@ private:
         graphics.MultiplyTransform(&kitchenToScene);
         kitchenToScene.Invert();
         face.Transform(&kitchenToScene);
-#if defined(CATSWOK_DIAG) && CATSWOK_DIAG
-        if (!skipped("CATSWOK_SKIP_TRAYS"))
-#endif
-        drawTrays();
         const auto& wokAppearance=equipped(plugins::Kind::wok);
         const Bowl bowl(motion, wokAppearance);
         const auto pose = motion.wokPose();

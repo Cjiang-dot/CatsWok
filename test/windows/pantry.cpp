@@ -168,7 +168,7 @@ int main(){
             ui.openTrayEditor(shop);
             const art::TrayLayout original(shop);
             const int id=original.order.back();
-            const auto board=backkitchen::UI::trayBoard(original,820);
+            const auto board=backkitchen::UI::trayBoard(original,820,shop);
             const auto center=original.trays[id].center;
             const float x=board.x+center.x*board.scale,y=board.y+center.y*board.scale;
             require(ui.pointerDown(shop,x,y,820,650,2.0) && ui.selectedTrays==std::set<int>{id},"Editor misses the frontmost tray");
@@ -196,7 +196,7 @@ int main(){
             }
             require(moved,"Could not find an open drop position");
             const art::TrayLayout afterSingle(shop);
-            const auto groupBoard=backkitchen::UI::trayBoard(afterSingle,820);
+            const auto groupBoard=backkitchen::UI::trayBoard(afterSingle,820,shop);
             const auto centerNow=afterSingle.trays[id].center;
             const float groupX=groupBoard.x+centerNow.x*groupBoard.scale,groupY=groupBoard.y+centerNow.y*groupBoard.scale;
             int secondTray=-1;
