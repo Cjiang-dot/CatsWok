@@ -163,10 +163,19 @@ struct Motion {
     // Phase and extra swing for tail bones, fed from the cat pose each frame. Hats, woks and
     // spatulas leave both at zero and keep the fixed idle below, so nothing else changes.
     double tail = 0, tailSwing = 0;
+    // Non-tail physics bones are the apple-leaf chain. The old 16x velocity gain and 2.4/1.6
+    // degree idles made its four segments whip around and wobble out of order. Scaled down
+    // here so the leaf drifts; tail bones keep their own branch and are untouched by these.
+    static constexpr double leafGain = 6., leafIdleSlow = 1.4, leafIdleFast = .9;
     void step(const std::vector<Bone> &bones, V angle, double dt, double time, V acceleration = {},
               bool jumped = false) {
         if (states.size() != bones.size()) {
             states.assign(bones.size(), {});
+            // Seed the idle sine so a freshly equipped leaf starts mid-sway instead of
+            // creeping up from zero, which reads as the animation replaying from the start.
+            for (size_t i = 0; i < bones.size(); ++i)
+                if (bones[i].active && !bones[i].tail)
+                    states[i].angle = std::sin(time * .9 + bones[i].phase * .5) * leafIdleSlow;
             started = false;
         }
         V delta = started && !jumped ? angle - last : V{};
@@ -185,8 +194,8 @@ struct Motion {
                     continue;
                 auto &s = states[i];
                 double drive = cross(velocity, b.rest.rotate({1, 0}));
-                double target = drive * b.drive * 16 + std::sin(time * .9 + b.phase * .5) * 2.4 +
-                                std::sin(time * 2.3 + b.phase) * std::min(1., velocity.norm() / 1.5) * 1.6;
+                double target = drive * b.drive * leafGain + std::sin(time * .9 + b.phase * .5) * leafIdleSlow +
+                                std::sin(time * 2.3 + b.phase) * std::min(1., velocity.norm() / 1.5) * leafIdleFast;
                 if (b.tail)
                     // Same two frequencies the vector cat drew its tail with, at the pose's
                     // phase: 1.85 rad/s at rest, up to ~4.7 while the wok is being banged. The
@@ -620,6 +629,13 @@ inline Index readBones(Model &m, const J::Array &bones) {
     for (auto &b : m.bones)
         if (b.tail)
             b.phase = double(joint++) * .6;
+    // Active non-tail physics bones are the apple-leaf chain. Give them the same root-to-tip
+    // progression; hashed phases made the four segments wobble independently and read as
+    // noise instead of one continuous bend.
+    int leafJoint = 0;
+    for (auto &b : m.bones)
+        if (b.active && !b.tail)
+            b.phase = double(leafJoint++) * .6;
     return ids;
 }
 inline void readClips(Model &m, const J::Array &clips, const Index &ids) {
