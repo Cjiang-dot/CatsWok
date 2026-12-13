@@ -145,6 +145,8 @@ constexpr double rad = 3.141592653589793 / 180.;
 struct Bone {
     int parent = -1;
     Transform local, rest;
+    // Segment length, kept so the tail chain can be measured in rest space.
+    double length = 0;
     bool active = false;
     // Bones named tail* form the cat's tail chain. They follow the pose's own tail phase
     // instead of the fixed idle rate, so banging the wok and hunting speed the sway up.
@@ -245,6 +247,12 @@ struct Path {
     bool closed = false;
     std::vector<V> points;
     std::vector<Binding> bindings;
+    // A path that sits on bones follows the chain itself: skin[j] lists the bones and
+    // weights for point j, and an empty list leaves that point welded to the rest pose.
+    // The outline's triangle grid cannot do this job, because it stitches slivers from
+    // the tail clean across the back and would hand body points a share of the swing.
+    bool skinned = false;
+    std::vector<std::vector<std::pair<int, double>>> skin;
 };
 struct Key {
     bool set = false, visible = true, hasVisible = false, hasOrder = false, hasProjection = false;
@@ -509,8 +517,23 @@ inline Frame evaluate(const Model &m, V angle, const Motion &motion = {}, bool h
         for (auto &path : p.paths) {
             auto &line = s.lines.emplace_back();
             line.reserve(path.points.size());
-            for (size_t j = 0; j < path.points.size(); ++j)
-                line.push_back(project(path.points[j]) + path.bindings[j].apply(offsets));
+            for (size_t j = 0; j < path.points.size(); ++j) {
+                if (!path.skinned) {
+                    line.push_back(project(path.points[j]) + path.bindings[j].apply(offsets));
+                    continue;
+                }
+                // A skinned point rides the bone chain straight from rest space, so no
+                // share of the tail swing can leak into the body through the grid.
+                const V at = path.points[j];
+                V bent{};
+                double held = 0;
+                for (auto [k, w] : path.skin[j]) {
+                    const auto &b = m.bones[k];
+                    bent = bent + (world[k].origin + Transform{{}, world[k].angle - b.rest.angle}.rotate(at - b.rest.origin)) * w;
+                    held += w;
+                }
+                line.push_back(project(bent + at * (1 - held)));
+            }
         }
     }
     std::stable_sort(out.order.begin(), out.order.end(),
@@ -569,6 +592,7 @@ inline Index readBones(Model &m, const J::Array &bones) {
         if (!j.text("parent").empty())
             b.parent = visit(j.text("parent"));
         b.local = {point(j.at("position")), j.at("rotation").real() * rad};
+        b.length = j.get("length").null() ? 0 : bounded(j.at("length"), 0, 100000);
         b.rest = b.parent < 0 ? b.local : m.bones[b.parent].rest.child(b.local);
         if (!j.get("physics").null()) {
             auto &ph = j.at("physics");
@@ -634,7 +658,8 @@ inline void readClips(Model &m, const J::Array &clips, const Index &ids) {
         visit(int(i), 1);
 }
 
-inline void readGeometry(Part &p, const J &j, const Index &bones, int clips, int64_t &work) {
+inline void readGeometry(Part &p, const J &j, const Index &bones, const std::vector<Bone> &boneList, int clips,
+                         int64_t &work) {
     p.visible = j.boolean("visible", true);
     p.binding = int(j.at("binding").integer(0, 5));
     auto &s = j.at("style");
@@ -690,6 +715,128 @@ inline void readGeometry(Part &p, const J &j, const Index &bones, int clips, int
             p.nodes[i].weights.emplace_back(lookup(bones, w.at("bone").str()), weight);
         }
         require(p.nodes[i].weights.empty() || std::abs(total - 1) < .0002, "bad weight sum");
+    }
+    // The outline runs out along one side of the tail and back along the other, but the
+    // control nodes only sit on the outer side. Everything from the tail root to the
+    // shoulder therefore shares one coarse strip, and the barycentric binding hands the
+    // back of the body a share of every swing. Points on the tail ride the bone chain
+    // directly instead, so the body stays put.
+    std::vector<int> tailBones;
+    bool carriesTail = false;
+    for (size_t k = 0; k < boneList.size(); ++k)
+        if (boneList[k].tail)
+            tailBones.push_back(int(k));
+    for (auto &n : p.nodes)
+        for (auto [k, w] : n.weights)
+            carriesTail |= boneList[k].tail;
+    if (carriesTail && tailBones.size() >= 2 && !p.paths.empty()) {
+        auto &path = p.paths[0];
+        std::vector<double> start(tailBones.size()), length(tailBones.size());
+        double span = 0;
+        for (size_t i = 0; i < tailBones.size(); ++i) {
+            start[i] = span;
+            length[i] = boneList[tailBones[i]].length;
+            span += length[i];
+        }
+        // The nodes that carry the tail are drawn along the middle of it, so they make a
+        // better ruler than the straight bone segments do.
+        std::vector<V> chain;
+        for (auto &n : p.nodes) {
+            bool on = false;
+            for (auto [k, w] : n.weights)
+                on |= boneList[k].tail;
+            if (on)
+                chain.push_back(n.rest);
+        }
+        auto nearest = [&](V q, double &u) {
+            double best = INFINITY, along = 0, walked = 0;
+            for (size_t i = 0; i + 1 < chain.size(); ++i) {
+                const V head = chain[i], arm = chain[i + 1] - head;
+                const double len2 = arm.x * arm.x + arm.y * arm.y;
+                const double len = std::sqrt(len2);
+                const double t = len2 > 0 ? std::clamp(((q.x - head.x) * arm.x + (q.y - head.y) * arm.y) / len2, 0., 1.)
+                                          : 0.;
+                const double d = (q - (head + arm * t)).norm();
+                if (d < best) {
+                    best = d;
+                    along = walked + t * len;
+                }
+                walked += len;
+            }
+            u = walked > 0 ? along / walked * span : 0;
+            return best;
+        };
+        std::vector<double> gap;
+        for (auto &q : path.points) {
+            double u = 0;
+            gap.push_back(nearest(q, u));
+        }
+        // The tail leaves the outline at its root, wanders off and comes back. Walk the
+        // stretch that sits on the chain, then follow the far side down to the point
+        // where it rejoins the body.
+        size_t first = 0;
+        while (first + 1 < gap.size() && gap[first] >= 2.)
+            ++first;
+        size_t ride = first;
+        while (ride + 1 < gap.size() && gap[ride + 1] < 2.)
+            ++ride;
+        size_t stop = ride;
+        if (ride + 1 < gap.size()) {
+            size_t peak = gap.size();
+            for (size_t i = ride; i + 1 < gap.size(); ++i)
+                if (gap[i] >= 2. && gap[i] >= gap[i + 1]) {
+                    peak = i;
+                    break;
+                }
+            for (size_t i = peak + 1; i + 1 < gap.size() && peak < gap.size(); ++i)
+                if (gap[i] <= gap[i - 1] && gap[i] < gap[i + 1]) {
+                    stop = i;
+                    break;
+                }
+        }
+        path.skinned = true;
+        path.skin.assign(path.points.size(), {});
+        const double blend = std::max(4., span * .08), root = span * .22;
+        // Measure along the outline instead of dropping every point onto the chain. The
+        // tail comes back on its far side, where a plain projection snaps between joints
+        // and would crease the outline; the outline's own arc length stays continuous.
+        std::vector<double> arc(path.points.size(), 0);
+        for (size_t i = first + 1; i < path.points.size(); ++i)
+            arc[i] = arc[i - 1] + (path.points[i] - path.points[i - 1]).norm();
+        size_t tip = first;
+        double tipU = 0;
+        for (size_t i = first; i <= stop && i < path.points.size(); ++i) {
+            double u = 0;
+            nearest(path.points[i], u);
+            if (u > tipU) {
+                tipU = u;
+                tip = i;
+            }
+        }
+        const double back = std::max(1e-6, arc[tip] - arc[first]), forth = std::max(1e-6, arc[stop] - arc[tip]);
+        for (size_t j = first; j <= stop && j < path.points.size(); ++j) {
+            const double u = j <= tip ? tipU * (arc[j] - arc[first]) / back : tipU * (1 - (arc[j] - arc[tip]) / forth);
+            // The first stretch of the tail stays welded to the body so the root does not
+            // tear away from the hips.
+            const double grip = smooth(u / root);
+            if (grip <= 0)
+                continue;
+            std::vector<std::pair<int, double>> bones_;
+            double sum = 0;
+            for (size_t i = 0; i < tailBones.size(); ++i) {
+                const double half = length[i] * .5, d = std::abs(u - (start[i] + half)) - half;
+                const double w = d <= 0 ? 1. : std::max(0., 1 - d / blend);
+                if (w <= 0)
+                    continue;
+                bones_.push_back({tailBones[i], w});
+                sum += w;
+            }
+            if (sum <= 0)
+                continue;
+            for (auto &e : bones_)
+                e.second = e.second / sum * grip;
+            path.skin[j] = bones_;
+        }
     }
     bool interpolate = false;
     for (auto &v : j.at("angleKeys").list(0, 128)) {
@@ -805,7 +952,7 @@ inline Model parse(std::string_view text, Split mode = Split::body) {
             p.parent = lookup(ids, j.text("parent"));
             require(m.parts[p.parent].role == 5, "expected group parent");
         }
-        readGeometry(p, j, bones, int(m.clips.size()), work);
+        readGeometry(p, j, bones, m.bones, int(m.clips.size()), work);
     }
     for (auto &p : m.parts) {
         size_t count = 0;
