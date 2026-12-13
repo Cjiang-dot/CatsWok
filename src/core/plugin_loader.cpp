@@ -434,6 +434,12 @@ struct Assets {
             };
             if (j.has("whiskerParts"))
                 e.whiskerParts = namedParts(j.at("whiskerParts"));
+            // Which shapes own an ear: the head fill and its outline. Named here rather than
+            // guessed from the part list, because every cat numbers them differently.
+            if (j.has("earSway")) {
+                e.earSwayParts = namedParts(j.at("earSway"));
+                require(!e.earSwayParts.empty(), "earSway needs a head outline");
+            }
             if (j.boolean("editorViewBlend")) {
                 require(bool(e.mesh), "editorViewBlend needs a catmesh character");
                 auto m = std::make_shared<catmesh::Model>(*e.mesh);

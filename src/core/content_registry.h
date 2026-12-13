@@ -52,6 +52,10 @@ struct Entry {
     std::vector<int> whiskerParts;
     // The head fill and outline that follow the original rig around the ears.
     std::vector<int> earOutlineParts;
+    // The same head fill and outline, this time for the ear sway alone: they hinge at the
+    // ear root and leave the cheek alone. Kept apart from earOutlineParts because the rig
+    // follow and the sway are separate features with separate switch-off points.
+    std::vector<int> earSwayParts;
     std::shared_ptr<const character::Skin> rig;
     std::shared_ptr<const catmesh::Model> mesh;
     std::shared_ptr<const NoodleProfile> noodles;

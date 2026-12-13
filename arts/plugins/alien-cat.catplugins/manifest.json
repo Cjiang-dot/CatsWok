@@ -19,6 +19,7 @@
       "armMode": "builtin-ik",
       "expressionInk": "#008449",
       "whiskerParts": ["shape_8", "shape_9", "shape_10", "shape_12", "shape_13", "shape_14"],
+      "earSway": ["shape_3", "shape_4"],
       "armPalette": {
         "fill": "#AEF432",
         "stroke": "#70BC28",

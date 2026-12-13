@@ -86,8 +86,14 @@ int main(){
             for(auto entry:items){
                 if(entry.kind==backkitchen::Kind::base)
                     require(group==int(plugins::Kind::hat),"A legacy default is visible in a mesh shelf");
-                else
-                    require(bool((*shop.registry)[backkitchen::UI::handle(shop,entry)].mesh),"A legacy SVG is visible in the wardrobe");
+                else {
+                    // The santa hat is the one shelf entry drawn from its own SVG: only its
+                    // droop is skinned, the cone and the band stay artwork. Every other entry
+                    // has to be a mesh, so a stray legacy asset still fails here.
+                    const auto &item=(*shop.registry)[backkitchen::UI::handle(shop,entry)];
+                    require(bool(item.mesh)||item.style==plugins::Style::santa,
+                            "A legacy SVG is visible in the wardrobe");
+                }
             }
             if(group==int(plugins::Kind::hat))
                 require(items.front().kind==backkitchen::Kind::base,"The no-hat choice is absent");

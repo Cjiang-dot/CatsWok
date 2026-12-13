@@ -9,12 +9,15 @@ struct HeadProjection {
     const kitchen::CatPose& pose;
     bool heavy, straining;
     float yaw, cy, sy, cp, sp, cr, sr, dx, dy;
+    // The clock the mesh ear rig reads for its slow idle drift. The vector cat never asks:
+    // its ears already swing on the pose's own spring inside rim().
+    double now;
     explicit HeadProjection(const Motion& m) : pose(m.cat),heavy(m.isHeavy()),straining(m.straining()),yaw(pose.yaw.value*.64f),
         cy(std::cos(yaw)), sy(std::sin(yaw)), cp(std::cos(pose.pitch.value*.38f)),
         sp(std::sin(pose.pitch.value*.38f)), cr(std::cos(pose.roll.value*.68f)),
         sr(std::sin(pose.roll.value*.68f)), dx(pose.lean.value+pose.yaw.value*5.f),
         dy(pose.nod.value+pose.pitch.value*4.8f+float(std::sin(m.now*2.1))*1.6f
-           -m.bracePulse()*(5.f+3.f*float(std::sin((m.now-m.lastEffort)*64)))) {}
+           -m.bracePulse()*(5.f+3.f*float(std::sin((m.now-m.lastEffort)*64)))), now(m.now) {}
 
     Point place(float x,float y) const {
         return {faceX+dx+x*cr-y*sr, eyeY+dy+x*sr+y*cr+y*pose.squash.value*.12f};

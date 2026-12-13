@@ -430,7 +430,10 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
         if(effort>0||expression.closed)pose.eyeClose=pose.eyeGrow=pose.eyeAimX=pose.eyeAimY=0;
         MeshDrawing::VertexWarp ears;
         HeadSurface earHead=h;
-        if(!body.earOutlineParts.empty()){
+        std::vector<int> earParts=body.earOutlineParts;
+        earParts.insert(earParts.end(),body.earSwayParts.begin(),body.earSwayParts.end());
+        if(!earParts.empty()){
+            const bool follow=!body.earOutlineParts.empty();
             // Use the mesh's live view springs so the ear tips follow the same turn as the face.
             earHead.yaw=float(angle.x)*.64f;
             earHead.cy=std::cos(earHead.yaw);earHead.sy=std::sin(earHead.yaw);
@@ -450,17 +453,51 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                 const auto end=sk.points[left?character::earTipL:character::earTipR];
                 const float base=earHead.restY(root.y),tip=earHead.restY(end.y);
                 const float span=std::max(24.f,std::abs(base-tip));
+                // Two weights, on purpose. The rig follow has to fade in over a wide band or
+                // its seam shows. The sway must not: it is one hinge, so it starts at zero on
+                // the root itself and reaches full within a short step above it - a wide band
+                // would turn the ear 40% at the root and 100% at the tip, which reads as the
+                // ear being stretched rather than tipped.
                 const float seam=base+span*.28f;
+                const float held=std::clamp((base+2.f-float(rest.y))/(span*.16f),0.f,1.f);
                 float weight=std::clamp((seam-float(rest.y))/(seam-(base-span*.36f)),0.f,1.f);
                 weight=weight*weight*(3.f-2.f*weight);
+                const float hinge=held*held*(3.f-2.f*held);
+                // Nothing on the cheek is ever named: both weights are exactly zero below the
+                // ear root, so the face is drawn where the mesh put it, with no spring, no
+                // bone and no blend to undo.
                 if(weight==0.f)return PointF(float(posed.x),float(posed.y));
-                const auto projected=earHead.artRim(float(rest.x),float(rest.y));
-                return PointF(float(posed.x)+(projected.X-float(posed.x))*weight,
-                              float(posed.y)+(projected.Y-float(posed.y))*weight);
+                PointF mixed{float(posed.x),float(posed.y)};
+                if(follow && weight>0.f){
+                    const auto projected=earHead.artRim(float(rest.x),float(rest.y));
+                    mixed={mixed.X+(projected.X-mixed.X)*weight,mixed.Y+(projected.Y-mixed.Y)*weight};
+                }
+                if(hinge==0.f)return mixed;
+                // One hinge at the ear root, turning by the pose's own ear spring - the spring
+                // the cat already twitches when an ingredient is poked in and when food lands -
+                // plus a slow drift so a completely still cat is not frozen, plus a small lag
+                // against a turning head: the tip trails the face for a moment and settles.
+                // The spring only peaks around 0.06 after a poke - the damping eats most of
+                // the kick in one frame - so the gain is per spring unit, not per degree.
+                constexpr float perUnit=1.f, idle=.045f;
+                const float lag=std::clamp(-h.pose.fastYaw.velocity*.012f,-.05f,.05f);
+                const float swing=(h.pose.ear.value*perUnit+lag+
+                                   std::sin(float(earHead.now)*.73f+(left?.9f:2.6f))*idle)*hinge;
+                // The hinge itself: place() works in offsets from the face centre, the skin
+                // stores absolute points, so the root has to be brought back to that frame.
+                const auto pivot=earHead.place(earHead.restX(root.x)-faceX,earHead.restY(root.y)-eyeY);
+                const float ax=mixed.X-pivot.X,ay=mixed.Y-pivot.Y;
+                const float c=std::cos(swing),s=std::sin(swing);
+                return PointF(pivot.X+ax*c-ay*s,pivot.Y+ax*s+ay*c);
             };
         }
         auto worn = std::make_unique<MeshDrawing>(*body.mesh, angle, bodyMotion, !body.meshArms, pose,
-                                                  std::vector<int>{},catmesh::V{},expression,body.earOutlineParts,ears);
+                                                  std::vector<int>{},catmesh::V{},expression,earParts,ears,
+                                                  // No smoothing pass: it rebuilds the whole outline as
+                                                  // one spline, so moving the ear would nudge the cheek
+                                                  // by a pixel even where the weight is zero. The mesh
+                                                  // draws polylines everywhere else anyway.
+                                                  false);
         worn->draw(g, catmesh::Pass::front, 0, INT_MAX, headClip);
         if(!body.earOutlineParts.empty() && std::abs(earHead.sy)>.001f){
             ScopedGraphicsState inside(g);

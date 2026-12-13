@@ -96,9 +96,9 @@ int main() {
         }
         // Half a unit of shear at the root is the smooth hand-off into the body; the hips
         // themselves have to stay put, which is why the body-side limit is loose but finite.
-        // The tip ceiling is the whole point of the last two rounds: 7.96 read as a wag, so
-        // the gain and amplitudes were cut until it travels five and a half units.
-        assert(moved > 4 && moved < 6);
+        // The tip ceiling is the whole point of the last three rounds: 7.96 read as a wag,
+        // then 5.56 still did; the target was halved again so the tip stays under three units.
+        assert(moved > 2 && moved < 3);
         assert(bodyMoved < 1.5);
     }
     {
@@ -196,6 +196,46 @@ int main() {
         for (auto &state : still.states)
             state.angle = 20;
         assert((santa::apply(at, still) - at).norm() > 1);
+    }
+    {
+        // Ears are not their own shapes: each cat's ears live inside the one head outline that
+        // also draws the cheeks, so the sway only exists because the manifest names that
+        // outline. A cat that forgets the line keeps frozen ears with no error anywhere, which
+        // is the silent fallback this test is here to catch. The named shapes also have to be
+        // the head fill and its ink, not a cheek patch or an eye.
+        int cats = 0;
+        for (auto id : {"core", "orange-white-cat", "blue-cream-cat", "alien-cat", "siamese-cat"}) {
+            std::string manifest, mesh;
+            for (auto &[path, text] :
+                 plugins::packageFiles(plugins::builtinDirectory() / (std::string(id) + ".catplugins"))) {
+                const std::filesystem::path file(path);
+                if (file.filename() == "manifest.json")
+                    manifest = text;
+                else if (file.extension() == ".catmesh" && file.stem() == "character")
+                    mesh = text;
+            }
+            assert(!manifest.empty() && !mesh.empty());
+            auto model = parse(mesh, Split::body);
+            const auto line = manifest.find("\"earSway\"");
+            assert(line != std::string::npos);
+            const auto open = manifest.find('[', line), close = manifest.find(']', open);
+            assert(open != std::string::npos && close != std::string::npos);
+            int named = 0;
+            for (auto at = open; (at = manifest.find('"', at + 1)) < close;) {
+                const auto end = manifest.find('"', at + 1);
+                assert(end != std::string::npos && end < close);
+                const auto name = manifest.substr(at + 1, end - at - 1);
+                const auto found = std::find(model.names.begin(), model.names.end(), name);
+                assert(found != model.names.end());
+                const auto role = model.parts[size_t(found - model.names.begin())].role;
+                assert(role == 3 || role == 4);
+                ++named;
+                at = end;
+            }
+            assert(named >= 2);
+            ++cats;
+        }
+        assert(cats == 5);
     }
     std::cout << "Mesh pose, passes and springs passed\n";
 }

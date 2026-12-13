@@ -1021,6 +1021,7 @@
       "armMode": "builtin-ik",
       "expressionInk": "#FFE1A5",
       "whiskerParts": ["shape_9", "shape_10", "shape_11", "shape_15", "shape_16", "shape_17"],
+      "earSway": ["shape_3", "shape_4"],
       "editorViewBlend": true,
       "armPalette": {
         "fill": "#1C181E",

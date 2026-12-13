@@ -18,6 +18,7 @@
       "mode": "catmesh",
       "armMode": "builtin-ik",
       "expressionInk": "#2A2320",
+      "earSway": ["shape_4", "shape_5"],
       "armPalette": {
         "fill": "#FFEAB7",
         "stroke": "#201E29",
