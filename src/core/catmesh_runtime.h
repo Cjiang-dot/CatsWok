@@ -199,10 +199,11 @@ struct Motion {
                 if (b.tail)
                     // Same two frequencies the vector cat drew its tail with, at the pose's
                     // phase: 1.85 rad/s at rest, up to ~4.7 while the wok is being banged. The
-                    // amplitudes put the tip back on the old +/-7 unit arc once the three
-                    // joints add up, so the tail reads the same as it did before the mesh.
-                    target = drive * b.drive * 16 + std::sin(tail + b.phase) * (2.2 + tailSwing * 1.1) +
-                             std::sin(tail * 1.3 + b.phase) * (.7 + tailSwing * .45);
+                    // tail swings further than a leaf just by being longer, so it keeps its own
+                    // pair of frequencies but takes the leaf's speed gain and 70% of the arc it
+                    // used to travel - a seven unit tip read as a wag, not a breath.
+                    target = drive * b.drive * 6 + std::sin(tail + b.phase) * (1.54 + tailSwing * .77) +
+                             std::sin(tail * 1.3 + b.phase) * (.49 + tailSwing * .315);
                 if (b.parent >= 0)
                     target -= states[b.parent].speed * .05;
                 s.speed = std::clamp(s.speed + ((target - s.angle) * b.stiffness - s.speed * b.damping) * h, -7200.,

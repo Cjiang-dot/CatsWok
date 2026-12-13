@@ -1,4 +1,5 @@
 #include "core/catmesh_runtime.h"
+#include "core/santa_rig.h"
 #include "core/plugin_loader.h"
 #include <cassert>
 #include <filesystem>
@@ -95,7 +96,9 @@ int main() {
         }
         // Half a unit of shear at the root is the smooth hand-off into the body; the hips
         // themselves have to stay put, which is why the body-side limit is loose but finite.
-        assert(moved > 4 && moved < 24);
+        // The tip ceiling is the whole point of the last two rounds: 7.96 read as a wag, so
+        // the gain and amplitudes were cut until it travels five and a half units.
+        assert(moved > 4 && moved < 6);
         assert(bodyMoved < 1.5);
     }
     {
@@ -167,6 +170,32 @@ int main() {
         // the turns has to pull the whole cast tighter than the art shipped.
         assert(checked > 4000);
         assert(totalAfter < totalBefore * .9);
+    }
+    {
+        // The santa hat is drawn, not meshed, so its chain and skinning are the whole physics
+        // contract: three swinging joints that leave the hat tip alone and carry the pompom
+        // on the last one, and a still chain that has to be a no-op.
+        const auto &chain = santa::chain();
+        assert(chain.size() == 3);
+        for (auto &bone : chain)
+            assert(bone.active && !bone.tail && bone.stiffness > 0 && bone.limit > 0);
+        double w[3];
+        santa::weights({44.5, 3}, w);
+        assert(w[0] > .9);
+        santa::weights({61.5, 72}, w);
+        assert(w[2] > .9);
+        santa::weights({52, 20}, w);
+        double sum = 0;
+        for (double v : w)
+            sum += v;
+        assert(std::abs(sum - 1) < 1e-9);
+        Motion still;
+        still.states.assign(3, {});
+        const V at{60, 40};
+        assert((santa::apply(at, still) - at).norm() < 1e-9);
+        for (auto &state : still.states)
+            state.angle = 20;
+        assert((santa::apply(at, still) - at).norm() > 1);
     }
     std::cout << "Mesh pose, passes and springs passed\n";
 }

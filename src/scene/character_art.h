@@ -399,6 +399,17 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
             g.RotateTransform(std::atan2(h.sr,h.cr)*57.29578f);
             image(g,front?hat->art:hat->back,255,200);break;
         }
+        case Style::santa:
+            if(front)svg_asset::renderProjected(g,*asset,[&](std::size_t layer,std::size_t,std::size_t,float x,float y){
+                // Layers 3/4/5 are the pompom, the drooping tail and its outline; the cone and
+                // the fur band stay rigid on the head. The droop swings on `santa::chain()`,
+                // which the hat's own spring steps just like a mesh hat's bones. A redrawn hat
+                // with a different layer count is left alone rather than deformed blind.
+                if(asset->count!=6||layer<3)return h.project(x,y,22.f);
+                const auto swung=santa::apply({x,y},hatMotion);
+                return h.project(float(swung.x),float(swung.y),22.f);
+            });
+            break;
         default:if(front)svg_asset::renderProjected(g,*asset,[&](std::size_t layer,std::size_t,std::size_t,float x,float y){
             const float depth=hat->style==Style::chili&&layer==1?25.f:hat->style==Style::crab&&layer+1==asset->count?27.f:22.f;
             return h.project(x,y,depth);

@@ -6,6 +6,7 @@
 #include "cat_pose.h"
 #include "food_catalog.h"
 #include "catmesh_runtime.h"
+#include "santa_rig.h"
 
 namespace kitchen {
 struct Vec {
@@ -121,13 +122,19 @@ struct Motion {
         for(int i=0;i<4;++i){
             if(springOwners[i]!=slots[i]){springs[i]={};springOwners[i]=slots[i];}
             if(slots[i]==plugins::invalid)continue;
-            auto& mesh=plugins::content()[slots[i]].mesh;
-            if(!mesh)continue;
+            const auto& entry=plugins::content()[slots[i]];
+            const std::vector<catmesh::Bone>*chain=entry.mesh?&entry.mesh->bones:nullptr;
+            // The santa hat is drawn as an SVG, but its droop and pompom still swing on a
+            // chain. Those joints live with the art, so they are stepped here like any other
+            // hat's bones and the renderer skins the drawn layers with the result.
+            if(!chain&&entry.kind==plugins::Kind::hat&&entry.style==plugins::Style::santa)
+                chain=&santa::chain();
+            if(!chain)continue;
             // The tail chain reads the pose's own phase, so it keeps the rhythm the vector
             // cat had: slower when sleepy, faster while the wok is banged, wider when hunting.
             springs[i].tail=cat.tailPhase;
             springs[i].tailSwing=std::min(1.f,cat.hunt.value+cat.excitement*.6f);
-            springs[i].step(mesh->bones,{cat.fastYaw.value,cat.fastPitch.value},dt,now,{acceleration.x,acceleration.y});
+            springs[i].step(*chain,{cat.fastYaw.value,cat.fastPitch.value},dt,now,{acceleration.x,acceleration.y});
         }
     }
     CatPose cat;
