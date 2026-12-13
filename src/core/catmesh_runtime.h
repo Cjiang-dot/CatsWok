@@ -151,6 +151,9 @@ struct Bone {
     // Bones named tail* form the cat's tail chain. They follow the pose's own tail phase
     // instead of the fixed idle rate, so banging the wok and hunting speed the sway up.
     bool tail = false;
+    // The santa hat borrows this spring solver but hangs from its tip: it has no idle
+    // flutter, only the lag of a real head turn, so it returns to the drawn droop at rest.
+    bool hat = false;
     double stiffness = 0, damping = 0, limit = 0, drive = 0, phase = 0;
 };
 struct Spring {
@@ -174,7 +177,7 @@ struct Motion {
             // Seed the idle sine so a freshly equipped leaf starts mid-sway instead of
             // creeping up from zero, which reads as the animation replaying from the start.
             for (size_t i = 0; i < bones.size(); ++i)
-                if (bones[i].active && !bones[i].tail)
+                if (bones[i].active && !bones[i].tail && !bones[i].hat)
                     states[i].angle = std::sin(time * .9 + bones[i].phase * .5) * leafIdleSlow;
             started = false;
         }
@@ -204,6 +207,10 @@ struct Motion {
                     // travels under three units and reads as a breath rather than a wag.
                     target = drive * b.drive * 3 + std::sin(tail + b.phase) * (.77 + tailSwing * .385) +
                              std::sin(tail * 1.3 + b.phase) * (.245 + tailSwing * .1575);
+                else if (b.hat)
+                    // A hat's droop hangs from its tip and follows the head, with no idle
+                    // flutter of its own. Without a turn it settles back to the drawn pose.
+                    target = drive * b.drive * leafGain;
                 if (b.parent >= 0)
                     target -= states[b.parent].speed * .05;
                 s.speed = std::clamp(s.speed + ((target - s.angle) * b.stiffness - s.speed * b.damping) * h, -7200.,

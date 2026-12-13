@@ -2,6 +2,7 @@
 #include "art_primitives.h"
 #include "layout.h"
 #include "catmesh_art.h"
+#include <cmath>
 
 namespace art {
 // Per-character artwork is imported in scene coordinates. Accessories use the original
@@ -401,13 +402,18 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
         }
         case Style::santa:
             if(front)svg_asset::renderProjected(g,*asset,[&](std::size_t layer,std::size_t,std::size_t,float x,float y){
-                // Layers 3/4/5 are the pompom, the drooping tail and its outline; the cone and
-                // the fur band stay rigid on the head. The droop swings on `santa::chain()`,
-                // which the hat's own spring steps just like a mesh hat's bones. A redrawn hat
-                // with a different layer count is left alone rather than deformed blind.
-                if(asset->count!=6||layer<3)return h.project(x,y,22.f);
-                const auto swung=santa::apply({x,y},hatMotion);
-                return h.project(float(swung.x),float(swung.y),22.f);
+                // A flat card at one depth turns into a pancake when the head yaws. Give the
+                // cone a rounded front and the droop a shallower one, so the side view gains
+                // thickness. At zero pitch z drops out of the projection, leaving the front
+                // view and the existing head offsets unchanged.
+                if(asset->count!=6)return h.project(x,y,22.f);
+                catmesh::V at{x,y};
+                if(layer>=3)at=santa::apply(at,hatMotion);
+                const float u=layer<3?(at.x-2.f)/50.f:(at.x-61.f)/24.f;
+                const float v=layer<3?(at.y-38.f)/48.f:(at.y-55.f)/34.f;
+                const float bulge=layer<3?24.f:10.f;
+                const float z=22.f+bulge*std::sqrt(std::max(0.f,1.f-u*u-v*v));
+                return h.project(float(at.x),float(at.y),z);
             });
             break;
         default:if(front)svg_asset::renderProjected(g,*asset,[&](std::size_t layer,std::size_t,std::size_t,float x,float y){
@@ -459,14 +465,34 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                 // would turn the ear 40% at the root and 100% at the tip, which reads as the
                 // ear being stretched rather than tipped.
                 const float seam=base+span*.28f;
-                const float held=std::clamp((base+2.f-float(rest.y))/(span*.16f),0.f,1.f);
                 float weight=std::clamp((seam-float(rest.y))/(seam-(base-span*.36f)),0.f,1.f);
                 weight=weight*weight*(3.f-2.f*weight);
-                const float hinge=held*held*(3.f-2.f*held);
+                // The sway cannot be gated by height alone. An ear shares its part with the whole
+                // head outline, so the forehead between the ears and the back of the skull sit at
+                // the very same rows: a row test rotated the entire crown, and because the crown
+                // is split down the middle it also turned half of it each way, which tore the
+                // skull's stroke. Gate it on the ear's own axis instead. Along the root-to-tip
+                // line the forehead only reaches a tenth of the way - it is far to the side of
+                // both ears - while every point of the ear itself is past a third. Sideways, the
+                // widest point of an ear is about two thirds of the ear's height from its axis.
+                const float rootX=earHead.restX(root.x),rootY=earHead.restY(root.y);
+                const float tipX=earHead.restX(end.x),tipY=earHead.restY(end.y);
+                const float dx=tipX-rootX,dy=tipY-rootY;
+                const float length=std::max(1.f,std::sqrt(dx*dx+dy*dy));
+                const float ux=dx/length,uy=dy/length;
+                const float rx=float(rest.x)-rootX,ry=float(rest.y)-rootY;
+                const float along=(rx*ux+ry*uy)/length;
+                const float across=std::abs(rx*uy-ry*ux);
+                const float half=span*.62f;
+                const float outside=std::clamp((across-half*.95f)/(half*.35f),0.f,1.f);
+                const float inside=1.f-outside*outside*(3.f-2.f*outside);
+                float lift=std::clamp((along-.10f)/.30f,0.f,1.f);
+                lift=lift*lift*(3.f-2.f*lift);
+                const float hinge=inside*lift;
                 // Nothing on the cheek is ever named: both weights are exactly zero below the
                 // ear root, so the face is drawn where the mesh put it, with no spring, no
                 // bone and no blend to undo.
-                if(weight==0.f)return PointF(float(posed.x),float(posed.y));
+                if(weight==0.f&&hinge==0.f)return PointF(float(posed.x),float(posed.y));
                 PointF mixed{float(posed.x),float(posed.y)};
                 if(follow && weight>0.f){
                     const auto projected=earHead.artRim(float(rest.x),float(rest.y));
@@ -479,7 +505,7 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                 // against a turning head: the tip trails the face for a moment and settles.
                 // The spring only peaks around 0.06 after a poke - the damping eats most of
                 // the kick in one frame - so the gain is per spring unit, not per degree.
-                constexpr float perUnit=1.f, idle=.045f;
+                constexpr float perUnit=2.4f, idle=.028f;
                 const float lag=std::clamp(-h.pose.fastYaw.velocity*.012f,-.05f,.05f);
                 const float swing=(h.pose.ear.value*perUnit+lag+
                                    std::sin(float(earHead.now)*.73f+(left?.9f:2.6f))*idle)*hinge;

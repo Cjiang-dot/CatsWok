@@ -178,7 +178,11 @@ int main() {
         const auto &chain = santa::chain();
         assert(chain.size() == 3);
         for (auto &bone : chain)
-            assert(bone.active && !bone.tail && bone.stiffness > 0 && bone.limit > 0);
+            assert(bone.active && bone.hat && !bone.tail && bone.stiffness > 0 && bone.limit > 0);
+        Motion idleHat;
+        idleHat.step(chain, {}, .016, 12.);
+        for (auto &state : idleHat.states)
+            assert(std::abs(state.angle) < 1e-9);
         double w[3];
         santa::weights({44.5, 3}, w);
         assert(w[0] > .9);

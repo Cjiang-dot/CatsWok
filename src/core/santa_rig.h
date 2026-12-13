@@ -17,10 +17,10 @@ inline constexpr catmesh::V joints[3] = {{44.5, 3}, {60, 30}, {68, 56}};
 inline constexpr double centers[3] = {.15, .55, 1.};
 inline constexpr double span = .45;
 inline const std::vector<catmesh::Bone> &chain() {
-    // Physics from the fourth-seven round, already softened to the leaf's gain by
-    // Motion::step (these bones are not the tail's, so they take leafGain and the 1.4/.9
-    // idle). The drive is deliberately a third of that sketch: at full strength a head snap
-    // swung the pompom a fifth of the hat's width, which read as a flag, not a hat.
+    // The solver's hat branch shares the leaf's speed gain but drops its 1.4/.9 idle:
+    // a hat droops from its tip and only lags a moving head, then settles back to the
+    // drawn shape. The drive stays soft so a head snap swings the pompom a fraction of
+    // the hat's width, like cloth, not a flag.
     static const std::vector<catmesh::Bone> bones = [] {
         const double physics[3][4] = {{120, 12, 28, .3}, {60, 2.8, 14, .18}, {34, 2.2, 24, .28}};
         std::vector<catmesh::Bone> chain(3);
@@ -34,6 +34,7 @@ inline const std::vector<catmesh::Bone> &chain() {
             bone.local = bone.rest;
             bone.length = along.norm();
             bone.active = true;
+            bone.hat = true;
             bone.stiffness = physics[i][0];
             bone.damping = physics[i][1];
             bone.limit = physics[i][2];
