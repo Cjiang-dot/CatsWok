@@ -120,7 +120,7 @@ inline void earHighlight(Graphics& g,const HeadSurface& head,float yaw,bool alte
 }
 
 inline void cat(Graphics& g,bool orange,bool paused,const HeadSurface& head,GraphicsPath& facePath,
-                const GraphicsPath* headClip,unsigned expressionInk){
+                const Region* headClip,unsigned expressionInk){
     const auto& skin=head.skin;const auto& bodyLayer=skin.paints[character::body]->layers[0];
     const auto& headLayer=skin.paints[character::head]->layers[0];
     GraphicsPath bodyPath;seatedBody(bodyPath,head.pose,skin);
@@ -454,11 +454,22 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
     accessory(false);
     // The hood follows the wearer's head. Keep the ears inside its outline while the
     // shoulders, forelegs and tail can extend freely past the hem.
-    GraphicsPath hoodShape;
+    std::unique_ptr<Region> earsClip;
     const bool coversEars = hood && hood->hasPart(hat->earMask);
-    if (coversEars)
-        hood->silhouette(hoodShape);
-    const auto* headClip = coversEars ? &hoodShape : nullptr;
+    if (coversEars) {
+        GraphicsPath painted;
+        hood->silhouette(painted);
+        earsClip = std::make_unique<Region>(&painted);
+        // A hood wraps the whole head, so its own painted silhouette already holds the face
+        // and the clip only trims what pokes past it. A hat that sits on top paints only its
+        // crown and brim: the face below the hem is still the wearer's, so keep the area
+        // swept out beneath the hat too. What the clip then removes is only what rises past
+        // it - the ears - instead of slicing the face off at the brim.
+        const PointF cheek(float(pose.pivot.x + pose.dx), float(pose.pivot.y + 30 + pose.dy));
+        if (!earsClip->IsVisible(cheek))
+            hood->dropBelow(*earsClip, 400.f);
+    }
+    const auto* headClip = earsClip.get();
     std::unique_ptr<MeshDrawing> worn;
     if (body.mesh) {
         const float effort=h.heavy && !paused?(h.straining?4.8f:4.f):0.f;
