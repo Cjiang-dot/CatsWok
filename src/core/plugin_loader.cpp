@@ -393,15 +393,19 @@ struct Assets {
                 require(split == "auto-preview" || split == "front-only" || split == "back-only" ||
                             split == "groups",
                         "invalid layerSplit");
+                auto m = std::make_shared<catmesh::Model>(*e.mesh);
                 if (split != "auto-preview") {
-                    auto m = std::make_shared<catmesh::Model>(*e.mesh);
                     for (auto &p : m->parts)
                         if (!p.preview)
                             p.pass = (split == "back-only" || (split == "groups" && p.groupBack))
                                          ? catmesh::Pass::behind
                                          : catmesh::Pass::front;
-                    e.mesh = m;
                 }
+                // A hat carries the artist's own nine views the same way a body does, and its
+                // brim and weave are not symmetrical. Reflecting the left turn would swing the
+                // hat to the wrong side of the head instead of turning it.
+                m->authoredViews = true;
+                e.mesh = m;
             } else
                 require(e.kind == Kind::character || e.kind == Kind::wok || e.kind == Kind::spatula,
                         "unsupported mesh slot");
