@@ -478,9 +478,10 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
         for(int part:body.earSwayParts)
             if(part>=0&&part<int(namedEar.size()))namedEar[part]=1;
         // The stalk, two outlines and ball of each antenna share one bend.
-        struct Antenna {float top=INFINITY, root=-INFINITY;};
+        struct Antenna {float tip=INFINITY, root=-INFINITY;};
         std::array<Antenna,2> antennae;
         std::vector<int> antennaSide(body.mesh->parts.size(),-1);
+        std::vector<float> antennaTop(body.mesh->parts.size());
         std::vector<float> antennaBottom(body.mesh->parts.size());
         for(int part:body.antennaSwayParts){
             if(part<0||part>=int(body.mesh->parts.size()))continue;
@@ -494,10 +495,18 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
             if(l<=r && t<=b){
                 const int side = l+r < 2*faceX ? 0 : 1;
                 antennaSide[part]=side;
+                antennaTop[part]=t;
                 antennaBottom[part]=b;
-                antennae[side].top=std::min(antennae[side].top,t);
                 antennae[side].root=std::max(antennae[side].root,b);
             }
+        }
+        // Use the stalk's own endpoints. The ball can be wide relative to a short
+        // stalk, and needs the same movement as the top of the stalk at every angle.
+        for(int part:body.antennaSwayParts){
+            if(part<0 || part>=int(antennaSide.size()) || antennaSide[part]<0)continue;
+            auto &stalk=antennae[antennaSide[part]];
+            if(antennaBottom[part]>=stalk.root-1.f)
+                stalk.tip=std::min(stalk.tip,antennaTop[part]);
         }
         if(!warpParts.empty()){
             const bool follow=!body.earOutlineParts.empty();
@@ -511,8 +520,8 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                 const int antenna = antennaSide[part];
                 if (antenna >= 0) {
                     const auto &stalk = antennae[antenna];
-                    const float length = std::max(12.f, (stalk.root-stalk.top)*.8f);
-                    const bool ball = antennaBottom[part] < stalk.root-length*.55f;
+                    const float length = std::max(1.f, stalk.root-stalk.tip);
+                    const bool ball = antennaBottom[part] < stalk.root-1.f;
                     const float height = ball ? 1.f : std::clamp((stalk.root-float(rest.y))/length,0.f,1.f);
                     // The lower joint pivots from the head. The upper joint inherits
                     // that motion and adds the delayed bend to the part above it.
