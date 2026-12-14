@@ -541,18 +541,32 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                 // whole head leaning) and the spring brings them back with a couple of shrinking
                 // bounces. The head trail is added on top, same direction for both, small enough
                 // to read as weight rather than as being pulled on a string.
-                constexpr float idle=.008f;
-                const float kick=h.pose.ear.value*.35f*(left?1.f:-1.f);
-                const float trail=std::clamp(h.pose.earSway.value*.5f,-.015f,.015f);
+                // Two segments on one root hinge. The base of the ear turns with the head; the
+                // tip is a second, softer segment that arrives a few frames late. `lag` is only
+                // the difference between them, so a steady turn still draws one clean arc and
+                // only the start and the stop of a turn open the ear into a slight S - the
+                // layered delay is what a single hinge could never have. Both segments share a
+                // direction (the pair leans one way together, the way ears on one skull do);
+                // only the breath is mirrored, since it opens the pair outwards.
+                constexpr float idle=.014f;
+                const float turnBase=std::clamp(h.pose.earSway.value,-.15f,.15f);
+                const float lag=std::clamp(h.pose.earTip.value-turnBase,-.07f,.07f);
                 const float breath=std::sin(float(earHead.now)*.73f+(left?.9f:2.6f))*idle*(left?1.f:-1.f);
+                // The idle scratch is the only thing left on `ear`, and it stays tiny: a cat
+                // flicking one ear while it dozes, not a fourth input to the head physics.
+                const float scratch=std::clamp(h.pose.ear.value,-.12f,.12f)*.5f*(left?1.f:-1.f);
+                float late=std::clamp((along-.28f)/.56f,0.f,1.f);
+                late=late*late*(3.f-2.f*late);
                 // A bend, not a slide and not one rigid rotation. Every point turns about the ear
                 // root by the hinge weight at that point, so the tip swings the full angle, the
                 // root does not move at all and the rows in between follow a smooth arc - the way
                 // a leaf or a ribbon bends. The travel is taken in rest space, from the point's
                 // own offset to the root, and only the resulting delta is added to the drawn
                 // point: projecting a moving pivot was what used to translate the whole ear and
-                // push the tip out of the frame. Limit consecutive kicks to a small bend.
-                const float bend=std::clamp(kick+trail+breath,-.084f,.084f)*hinge;
+                // push the tip out of the frame. The cap is a safety net for a hand shaking the
+                // pointer, not the working range - a full turn peaks near .15 rad, about eight
+                // pixels at the tip.
+                const float bend=std::clamp(turnBase+breath+scratch+lag*late,-.18f,.18f)*hinge;
                 const float px=float(rest.x)-rootX,py=float(rest.y)-rootY;
                 const float c=std::cos(bend),s=std::sin(bend);
                 return PointF(mixed.X+px*c-py*s-px,mixed.Y+px*s+py*c-py);

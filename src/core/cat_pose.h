@@ -19,10 +19,12 @@ struct CatPose {
     enum class IdleAction {none,pokeLeft,pokeRight,inspectWok,inspectSpatula};
     static constexpr double sleepAfter=90;
     PoseSpring yaw, pitch, roll, eyesX, eyesY, hunt, squash, nod, ear, lean;
-    // A second, much quieter spring: how far the ear tips trail a head that is turning fast.
-    // It is only a couple of pixels, just enough that a hard swivel does not look pinned on.
-    // The weight of the ears lives on `ear`, which is kicked by a key press and rings out.
-    PoseSpring earSway;
+    // The ears are attached to the skull, so what moves them is the head, never a key press.
+    // `earSway` is the base of the ear trailing the head's own turn: a signed angle that
+    // lags a swivel and settles. `earTip` is the upper segment of the same ear, softer and
+    // slower, so the tip arrives a few frames after the base and eases past it - the layered
+    // delay that makes a real ear look soft. `ear` is left for the idle scratch only.
+    PoseSpring earSway, earTip;
     PoseSpring leftReach, rightReach;
     // Mesh cats read these instead of yaw and pitch. The same aim drives a stiffer,
     // slightly underdamped pair, so a mesh head starts turning sooner and settles with
@@ -83,12 +85,9 @@ struct CatPose {
         lastKey = now;
         excitement = std::min(1.f, excitement+.22f);
         squash.velocity = std::max(-2.5f, squash.velocity-1.3f);
-        // The ears take one kick per press and then ring out on their own spring: the tips
-        // snap outwards and come back in two or three shrinking bounces - the weight of an
-        // ingredient landing in the bowl. Deliberately not tied to the head's turn, which the
-        // pointer drives all day long; dragging both ears along with every swivel read as the
-        // ears being on a string instead of attached to a skull.
-        ear.velocity = std::clamp(ear.velocity+ingredientSide*4.1f,-8.f,8.f);
+        // No ear kick from a press. A key feeds the cat; the head turns to the box afterwards,
+        // and that turn is what carries the ears. Feeding straight into the ears made every tap
+        // a separate twitch with no relation to where the cat was looking.
         roll.velocity += ingredientSide*.6f;
     }
 
@@ -145,10 +144,20 @@ struct CatPose {
         // past centre and lets it swing back three shrinking times over about a second and a
         // half. Stiffer or better damped and the ear reads as a twitch instead of as weight.
         ear.step(curiousEar,dt,150,8.6f);
-        // The trail, not the sway: a hard swivel drags the tips two or three pixels behind and
-        // no more. Feeding no longer routes through here at all.
-        const float sweep=std::abs(fastYaw.velocity)+.45f*std::abs(fastPitch.velocity);
-        earSway.step(std::clamp(sweep*.016f,0.f,.032f),dt,300,19);
+        // Physics, not a trigger. The base of the ear is dragged by the head's own angular
+        // speed: it leans while the head is turning and swings back as the head arrives, damped
+        // to zeta ~.66 so it overshoots at most once. `tanh` is the soft ceiling - a flick and a
+        // violent flick both settle near .105 rad rather than folding the ear over, which is
+        // what the unbounded gain used to do. Small pointer drifts stay under a couple of
+        // pixels; a full turn towards a box is what actually swings them.
+        const float turn=-fastYaw.velocity;
+        earSway.step(std::tanh(turn*.70f)*.15f,dt,230,20);
+        // The upper segment trails the base through its own soft spring: about seventy
+        // milliseconds behind, zeta ~.50 so it eases past and returns. A steady turn leaves the
+        // two at the same angle; what it adds is the moment a turn starts and the moment it
+        // stops, where the tip keeps going for a few frames after the base has turned. That
+        // delay is the whole of the "soft".
+        earTip.step(earSway.value,dt,90,9);
         leftReach.step(now-leftPour<.105 ? 1.f : 0.f,dt,1050,47);
         rightReach.step(now-rightPour<.105 ? 1.f : 0.f,dt,1050,47);
 
