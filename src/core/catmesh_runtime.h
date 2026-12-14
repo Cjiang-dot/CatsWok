@@ -30,6 +30,11 @@ inline double smooth(double t) {
 inline V grid(int i) {
     return {double(i % 3 - 1), double(i / 3 - 1)};
 }
+// The mesh is traced once, for the left turn; a right turn reuses it reflected about the face
+// centreline. The axis is named because the sampler has to reflect with the outline: a coat's
+// shading is stored in the same rest space, and a gradient that keeps its traced side is what
+// draws a siamese ear patch on the ear it was traced on and a step at the root of the other.
+inline constexpr double mirrorAxis = 191.;
 struct Cell {
     int i, nearest;
     V at;
@@ -326,6 +331,12 @@ struct Frame {
     Cell cell;
     std::vector<Shape> shapes;
     std::vector<int> order;
+    // A right turn is the stored left turn reflected about the centreline, decided once here.
+    // Everything downstream that reads rest geometry - a paint box, a gradient direction - has
+    // to reflect with it, so the decision travels with the frame instead of being re-derived
+    // from the angle at each call site. `character` says whether a planted torso was exempt:
+    // a character's body does not turn with its head, so its parts keep the unreflected sample.
+    bool mirrored = false, character = false;
 };
 // Secondary pose layered over the nine-view blend. The vector cat gets these head
 // springs from its projection; a mesh only stores view samples, so the same motion
@@ -471,14 +482,22 @@ inline Frame evaluate(const Model &m, V angle, const Motion &motion = {}, bool h
         Frame f = evaluateSide(m, {-angle.x, angle.y}, motion, hideArms);
         const bool character = std::any_of(m.bones.begin(), m.bones.end(), [](const Bone &b){ return b.tail; });
         for (auto &s : f.shapes) {
-            if (character && fixedTorso(m.parts[s.part])) continue;
+            if (character && fixedTorso(m.parts[s.part]))
+                continue;
             for (auto &line : s.lines)
                 for (auto &v : line)
-                    v.x = 2 * 191 - v.x;
+                    v.x = 2 * mirrorAxis - v.x;
         }
+        f.mirrored = true;
+        f.character = character;
         return f;
     }
     return evaluateSide(m, angle, motion, hideArms);
+}
+// Whether this part's geometry came out of evaluate() reflected. A character's planted body is
+// sampled unreflected, so its parts must not flip their paint either.
+inline bool mirroredPart(const Model &m, const Frame &f, int part) {
+    return f.mirrored && !(f.character && fixedTorso(m.parts[part]));
 }
 inline Frame evaluateSide(const Model &m, V angle, const Motion &motion, bool hideArms) {
     // The nine stored views cover -1 to 1. A stiffer follow spring overshoots its aim a

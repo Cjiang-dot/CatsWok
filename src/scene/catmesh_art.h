@@ -75,8 +75,16 @@ inline Color tinted(uint32_t source, uint32_t base, uint32_t tint, double alpha)
     return Color(BYTE(std::round((source >> 24) * alpha)), channel(16), channel(8), channel(0));
 }
 inline void paintMesh(Graphics &g, GraphicsPath &path, const catmesh::Part &p, const catmesh::Cell &cell,
-                      RectF box,unsigned monochrome=svg_asset::none) {
+                      RectF box,unsigned monochrome=svg_asset::none,bool mirrored=false) {
     auto sample = p.captured ? cell.sample(p.paints, catmesh::blend) : catmesh::Paint{};
+    // `box` arrives in drawn space, so a reflected shape only needs the paint inside it turned
+    // over: the spot at u of the box is read at 1-u. Without this the shading keeps the side it
+    // was traced on, and a right turn draws the siamese ear patch on the ear the left turn
+    // drew it on - a colour step at the other ear's root that no outline follows.
+    if (mirrored) {
+        sample.start.x = 1 - sample.start.x;
+        sample.end.x = 1 - sample.end.x;
+    }
     auto base = p.captured ? p.paints[4].stops.front().color : 0xff000000u;
     auto first = p.captured ? sample.stops.front().color : base;
     auto ink=[&](uint32_t source,uint32_t declared){
@@ -284,7 +292,8 @@ class MeshDrawing {
     void paint(Graphics &g, int i,unsigned monochrome=svg_asset::none) const {
         auto &p = model.parts[i];
         int c = frame.shapes[i].clip;
-        auto draw = [&] { paintMesh(g,*paths[i],p,frame.cell,boxes[i],monochrome); };
+        const bool mirrored=catmesh::mirroredPart(model,frame,i);
+        auto draw = [&] { paintMesh(g,*paths[i],p,frame.cell,boxes[i],monochrome,mirrored); };
         if (c < 0 || model.clips[c].simple) {
             if (simpleClip(g, model, paths, c))
                 draw();
@@ -321,6 +330,7 @@ class MeshDrawing {
             path.SetFillMode(p.winding ? FillModeWinding : FillModeAlternate);
             float l = INFINITY, t = INFINITY, r = -INFINITY, b = -INFINITY;
             const bool deform = warp && std::find(warpParts.begin(),warpParts.end(),i)!=warpParts.end();
+            const bool mirrored = catmesh::mirroredPart(m, frame, i);
             for (size_t j = 0; j < shape.lines.size(); ++j) {
                 path.StartFigure();
                 std::vector<PointF> points;
@@ -337,7 +347,9 @@ class MeshDrawing {
                     // The fill's gradient is mapped through this box, so a warp must not move it:
                     // an ear sway would rescale a soft-shaded coat and repaint the whole head.
                     // Keep the box on the undeformed shape; only the outline follows the warp.
-                    const float bx=deform?float(rest.x):x, by=deform?float(rest.y):y;
+                    // A reflected frame draws that shape at 2*axis-x, so the rest-space box has
+                    // to come across with it or the paint would map to the side it came from.
+                    const float bx=deform?float(mirrored?2*catmesh::mirrorAxis-rest.x:rest.x):x, by=deform?float(rest.y):y;
                     l = std::min(l, bx);
                     t = std::min(t, by);
                     r = std::max(r, bx);
@@ -381,7 +393,8 @@ class MeshDrawing {
             const int i=layer.part;
             const auto& p=model.parts[i];
             if(p.pass==pass && i>=begin && i<end && p.role!=6 && frame.shapes[i].visible)
-                paintMesh(g,*layer.path,p,frame.cell,boxes[i]);
+                paintMesh(g,*layer.path,p,frame.cell,boxes[i],svg_asset::none,
+                          catmesh::mirroredPart(model,frame,i));
         }
         for (int i : frame.order) {
             auto &p = model.parts[i];
