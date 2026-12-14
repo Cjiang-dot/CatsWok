@@ -514,7 +514,13 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                 const float half=span*.62f;
                 const float outside=std::clamp((across-half*.95f)/(half*.35f),0.f,1.f);
                 const float inside=1.f-outside*outside*(3.f-2.f*outside);
-                float lift=std::clamp((along-.07f)/.62f,0.f,1.f);
+                // A ribbon leaves its root where it is by construction, so `lift` no longer has
+                // to fade the angle in across the whole ear the way a rigid turn needed. Its one
+                // remaining job is to say where the ear ends and the skull begins: reach one just
+                // above the seam and stay there. A wide fade would hand every row a different
+                // share of the bend, and the row where that share climbs fastest is the row that
+                // creases.
+                float lift=std::clamp((along-.10f)/.16f,0.f,1.f);
                 lift=lift*lift*(3.f-2.f*lift);
                 const float hinge=(namedEar[size_t(part)]?1.f:inside)*lift;
                 // Nothing on the cheek is ever named: both weights are exactly zero below the
@@ -558,26 +564,52 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                 // only the breath is mirrored, since it opens the pair outwards.
                 constexpr float idle=.014f;
                 const float turnBase=std::clamp(h.pose.earSway.value,-.15f,.15f);
-                const float lag=std::clamp(h.pose.earTip.value-turnBase,-.07f,.07f);
+                const float lag=std::clamp(h.pose.earTip.value-turnBase,-.05f,.05f);
                 const float breath=std::sin(float(earHead.now)*.73f+(left?.9f:2.6f))*idle*(left?1.f:-1.f);
                 // The idle scratch is the only thing left on `ear`, and it stays tiny: a cat
                 // flicking one ear while it dozes, not a fourth input to the head physics.
                 const float scratch=std::clamp(h.pose.ear.value,-.12f,.12f)*.5f*(left?1.f:-1.f);
-                float late=std::clamp((along-.28f)/.56f,0.f,1.f);
+                // The tip's delay rides the top of the ear only. Spread over the whole length it
+                // reached into the middle of the curve and the ear read as bent twice; kept above
+                // the halfway point it reads as the tip still arriving after the base has
+                // stopped - which is the whole of the delay.
+                float late=std::clamp((along-.42f)/.50f,0.f,1.f);
                 late=late*late*(3.f-2.f*late);
-                // A bend, not a slide and not one rigid rotation. Every point turns about the ear
-                // root by the hinge weight at that point, so the tip swings the full angle, the
-                // root does not move at all and the rows in between follow a smooth arc - the way
-                // a leaf or a ribbon bends. The travel is taken in rest space, from the point's
-                // own offset to the root, and only the resulting delta is added to the drawn
-                // point: projecting a moving pivot was what used to translate the whole ear and
-                // push the tip out of the frame. The cap is a safety net for a hand shaking the
-                // pointer, not the working range - a full turn peaks near .15 rad, about eight
-                // pixels at the tip.
-                const float bend=std::clamp(turnBase+breath+scratch+lag*late,-.18f,.18f)*hinge;
-                const float px=float(rest.x)-rootX,py=float(rest.y)-rootY;
-                const float c=std::cos(bend),s=std::sin(bend);
-                return PointF(mixed.X+px*c-py*s-px,mixed.Y+px*s+py*c-py);
+                // A bend, not a slide and not a fan. Turning every vertex about the same root by
+                // its own share of one angle is a fan: neighbouring rows land at different angles,
+                // so the strip is stretched along its length and sheared across it, and the row
+                // where the share climbs fastest reads as a crease. A strip that actually bends
+                // keeps its spine length and keeps every cross-section square to the spine. `phi`
+                // is how far the strip has turned at a fraction of the way from root to tip; the
+                // spine is the integral of its tangent, and a point at signed sideways offset
+                // rides the normal there. No stretch, no shear, no crease - a leaf, not a hinge.
+                // The gain makes up for what the arc takes away: a fan moves the tip by the full
+                // angle times the ear length, a bend by about half of it, and the ears have to
+                // travel the same eight pixels either way.
+                constexpr float gain=1.3f;
+                const float bend=std::clamp(turnBase+breath+scratch+lag*late,-.18f,.18f)*gain;
+                const float sideways=rx*uy-ry*ux;
+                const auto phi=[&](float u){
+                    const float k=std::clamp(u,0.f,1.f);
+                    return bend*(k*k*(3.f-2.f*k));
+                };
+                constexpr int segments=4;
+                float cx=0.f,cy=0.f;
+                for(int i=0;i<segments;++i){
+                    const float u0=along*float(i)/segments,u1=along*float(i+1)/segments;
+                    const float mid=phi((u0+u1)*.5f);
+                    cx+=std::cos(mid)*(u1-u0);
+                    cy+=std::sin(mid)*(u1-u0);
+                }
+                const float turnEnd=phi(along);
+                const float localX=(cx-along)*length-sideways*std::sin(turnEnd);
+                const float localY=cy*length+sideways*(std::cos(turnEnd)-1.f);
+                // The travel is taken in rest space, from the point's own offset to the ear axis,
+                // and only the resulting delta is added to the drawn point: projecting a moving
+                // pivot was what used to translate the whole ear and push the tip out of the
+                // frame. The cap is a safety net for a hand shaking the pointer, not the working
+                // range.
+                return PointF(mixed.X+(localX*ux-localY*uy)*hinge,mixed.Y+(localX*uy+localY*ux)*hinge);
             };
         }
         auto worn = std::make_unique<MeshDrawing>(*body.mesh, angle, bodyMotion, !body.meshArms, pose,
