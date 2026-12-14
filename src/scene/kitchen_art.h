@@ -1067,7 +1067,7 @@ inline MeshDrawing wokMeshDrawing(const plugins::Entry& e,float rimHeight,const 
     for(size_t i=0;i<parts.size();++i)parts[i]=int(i);
     return MeshDrawing(*e.mesh,catmesh::V{},motion,false,catmesh::Pose{},std::vector<int>{},catmesh::V{},
         CatExpression{},parts,
-        [rimHeight](catmesh::V,catmesh::V posed){
+        [rimHeight](int,catmesh::V,catmesh::V posed){
             return PointF(float(posed.x),projectWokY(float(posed.x),float(posed.y),rimHeight));
         },true);
 }

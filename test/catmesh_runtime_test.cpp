@@ -102,11 +102,7 @@ int main() {
         assert(bodyMoved < 1.5);
     }
     {
-        // Turning right is turning left mirrored, and the mirror is taken when the frame is
-        // sampled: every character is drawn from the left only. Both turns have to land on
-        // their twin exactly. Rebuilding the stored right-hand poses instead left the outlines
-        // a couple of pixels apart wherever the two grids disagreed - a triangle has no mirror
-        // to copy - and it added angle keys that changed the left turn itself.
+        // Head outlines mirror exactly while the hips and tail keep their coordinates.
         int checked = 0;
         double worst = 0;
         for (auto id : {"core", "orange-white-cat", "blue-cream-cat", "alien-cat", "siamese-cat"})
@@ -123,7 +119,9 @@ int main() {
                         for (size_t j = 0; j < a.size(); ++j) {
                             assert(a[j].size() == b[j].size());
                             for (size_t k = 0; k < a[j].size(); ++k) {
-                                worst = std::max(worst, (a[j][k] - V{2 * 191. - b[j][k].x, b[j][k].y}).norm());
+                                const auto point = b[j][k];
+                                const auto expected = fixedTorso(model.parts[i]) ? point : V{382.-point.x,point.y};
+                                worst = std::max(worst, (a[j][k] - expected).norm());
                                 ++checked;
                             }
                         }
@@ -132,6 +130,18 @@ int main() {
         // Every outline point of the cast, and the two turns line up to the last decimal.
         assert(checked > 4000);
         assert(worst < 1e-9);
+        for (int fps : {30,60,120}) {
+            Motion motion;
+            for(int i=0;i<fps;++i) motion.turnTail(i%2?.08:-.08,1./fps);
+            assert(motion.tailSide==1);
+            for(int i=0;i<fps*3;++i) {
+                const double before=motion.tailSide;
+                motion.turnTail(i<fps || (i>fps+6 && i<fps+10) ? .8 : -.8,1./fps);
+                assert(std::abs(motion.tailSide-before)<7./fps);
+                if(i==fps-1)assert(motion.tailSide<-.99);
+            }
+            assert(motion.tailSide>.99);
+        }
     }
     {
         // The santa hat is drawn, not meshed, so its chain and skinning are the whole physics

@@ -166,6 +166,17 @@ struct Motion {
     // Phase and extra swing for tail bones, fed from the cat pose each frame. Hats, woks and
     // spatulas leave both at zero and keep the fixed idle below, so nothing else changes.
     double tail = 0, tailSwing = 0;
+    // Keep the last side through small changes of gaze. The critically damped
+    // response preserves velocity even when the player reverses mid-sweep.
+    double tailSide = 1, tailSpeed = 0, tailGoal = 1;
+    void turnTail(double yaw, double dt) {
+        if (yaw > .14) tailGoal = -1;
+        if (yaw < -.14) tailGoal = 1;
+        const double error = tailSide - tailGoal;
+        const double rate = tailSpeed + 9 * error, decay = std::exp(-9 * dt);
+        tailSide = tailGoal + (error + rate * dt) * decay;
+        tailSpeed = (tailSpeed - 9 * rate * dt) * decay;
+    }
     // Non-tail physics bones are the apple-leaf chain. The old 16x velocity gain and 2.4/1.6
     // degree idles made its four segments whip around and wobble out of order. Scaled down
     // here so the leaf drifts; tail bones keep their own branch and are untouched by these.
@@ -442,18 +453,29 @@ inline V baseProjection(const Part &p, V angle, V point, bool editorViewBlend) {
     return surface(p.binding, angle, point) + (editorViewBlend ? cell.offset(changes) : cell.curved(changes));
 }
 inline Frame evaluateSide(const Model &m, V angle, const Motion &motion, bool hideArms);
-// The art is only drawn from the left. A right turn is that same turn seen in a mirror, so
-// sample the left turn and flip it. Storing a second, hand-traced turn instead leaves the
-// outlines a couple of pixels apart wherever the two grids disagree, and no amount of
-// mirroring the stored poses can repair a triangle that has no mirror. Sampling it this way
-// makes every vertex, neighbour blend, angle correction and clip land exactly on its twin.
+// A character's head turns independently of its planted body and arm layers.
+inline bool fixedTorso(const Part &part) {
+    if (part.arm) return true;
+    bool torso = false;
+    for (const auto &path : part.paths) {
+        if (path.skinned) return true;
+        for (auto point : path.points) {
+            if (point.y < 121) return false;
+            torso |= point.y >= 195;
+        }
+    }
+    return torso;
+}
 inline Frame evaluate(const Model &m, V angle, const Motion &motion = {}, bool hideArms = false) {
     if (angle.x > 1e-6) {
         Frame f = evaluateSide(m, {-angle.x, angle.y}, motion, hideArms);
-        for (auto &s : f.shapes)
+        const bool character = std::any_of(m.bones.begin(), m.bones.end(), [](const Bone &b){ return b.tail; });
+        for (auto &s : f.shapes) {
+            if (character && fixedTorso(m.parts[s.part])) continue;
             for (auto &line : s.lines)
                 for (auto &v : line)
                     v.x = 2 * 191 - v.x;
+        }
         return f;
     }
     return evaluateSide(m, angle, motion, hideArms);

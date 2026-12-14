@@ -133,6 +133,7 @@ struct Motion {
             // The tail chain reads the pose's own phase, so it keeps the rhythm the vector
             // cat had: slower when sleepy, faster while the wok is banged, wider when hunting.
             springs[i].tail=cat.tailPhase;
+            if(entry.kind==plugins::Kind::character) springs[i].turnTail(cat.fastYaw.value,dt);
             springs[i].tailSwing=std::min(1.f,cat.hunt.value+cat.excitement*.6f);
             springs[i].step(*chain,{cat.fastYaw.value,cat.fastPitch.value},dt,now,{acceleration.x,acceleration.y});
         }

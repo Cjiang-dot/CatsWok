@@ -207,6 +207,43 @@ class MeshDrawing {
     const catmesh::Model &model;
     catmesh::Frame frame;
     MeshPaths paths;
+    struct TailLayer {
+        int part;
+        std::unique_ptr<GraphicsPath> path;
+    };
+    std::vector<TailLayer> tailLayers;
+    void separateTail(int part, std::vector<PointF>& points, const catmesh::Motion& motion) {
+        // The built-in coats, strokes and masks share the same hip landmark.
+        // The short coat returns directly to the shoulder without a curled tip.
+        const bool shortTail=points.size()==72;
+        if(!shortTail && points.size()!=104 && points.size()!=105)return;
+        constexpr size_t hip=48;
+        const size_t back=shortTail?56:80;
+        if(std::abs(points[hip].X-246)>4 || std::abs(points[hip].Y-275)>4)return;
+        std::vector<PointF> tail(points.begin()+hip,points.begin()+back+1);
+        // Close the root inside the coat. Moving the entire curve behind the
+        // torso keeps the tip round as it disappears and emerges on the far side.
+        tail.emplace_back(225.f,shortTail?222.f:251.f);
+        tail.emplace_back(225.f,273.f);
+        for(auto& point:tail){
+            const double tip=catmesh::smooth((275.-point.Y)/(shortTail?40.:80.));
+            const double side=std::clamp(motion.tailSide-.018*tip*motion.tailSpeed,-1.,1.);
+            const double retreat=(1-std::abs(side))*(shortTail?26.:61.);
+            // Turn edge-on only when the full curve is behind the torso.
+            const double facing=2*catmesh::smooth(.5+side*4)-1;
+            point.X=float(191.+facing*(point.X-191.-retreat));
+        }
+        auto layer=std::make_unique<GraphicsPath>();
+        layer->AddLines(tail.data(),int(tail.size()));
+        layer->CloseFigure();
+        tailLayers.push_back({part,std::move(layer)});
+        // A continuous back underneath the tail, including the clipping masks.
+        points.erase(points.begin()+hip+1,points.begin()+back);
+        if(shortTail)
+            points.insert(points.begin()+hip+1,{{250,266},{252,256},{253,245},{252,233},{248,221}});
+        else
+            points.insert(points.begin()+hip+1,{{249,269},{251,262}});
+    }
     std::vector<RectF> boxes;
     CatExpression expression;
     float faceCenter;
@@ -259,7 +296,7 @@ class MeshDrawing {
     // `gaze` names shapes that carry the hat's own face, and `gazeShift` slides them before
     // the outline is built, so the eyes move as geometry instead of riding a transform that
     // a clip could take back. Everything else keeps the position the mesh stores.
-    using VertexWarp = std::function<PointF(catmesh::V rest,catmesh::V posed)>;
+    using VertexWarp = std::function<PointF(int part,catmesh::V rest,catmesh::V posed)>;
     MeshDrawing(const catmesh::Model &m, catmesh::V angle, const catmesh::Motion &motion = {},
                 bool hideArms = false, const catmesh::Pose &pose = {},
                 const std::vector<int> &gaze = {}, catmesh::V gazeShift = {}, CatExpression expression = {},
@@ -291,7 +328,7 @@ class MeshDrawing {
                 for (size_t k=0;k<shape.lines[j].size();++k) {
                     const auto v=shape.lines[j][k];
                     const auto rest=p.paths[j].points[k];
-                    const auto vertex=deform?warp(rest,v):PointF(float(v.x),float(v.y));
+                    const auto vertex=deform?warp(i,rest,v):PointF(float(v.x),float(v.y));
                     float x=vertex.X,y=vertex.Y;
                     if (shift) {
                         x += float(gazeShift.x);
@@ -307,6 +344,7 @@ class MeshDrawing {
                     b = std::max(b, by);
                     points.emplace_back(x, y);
                 }
+                if(p.paths[j].skinned)separateTail(i,points,motion);
                 if(deform&&smoothWarped)smoothOutline(path,points,p.paths[j].closed);
                 else path.AddLines(points.data(), int(points.size()));
                 if (p.paths[j].closed)
@@ -339,6 +377,12 @@ class MeshDrawing {
     }
     void draw(Graphics &g, catmesh::Pass pass = catmesh::Pass::front, int begin = 0, int end = INT_MAX,
               const GraphicsPath *headClip = nullptr) const {
+        for(const auto& layer:tailLayers){
+            const int i=layer.part;
+            const auto& p=model.parts[i];
+            if(p.pass==pass && i>=begin && i<end && p.role!=6 && frame.shapes[i].visible)
+                paintMesh(g,*layer.path,p,frame.cell,boxes[i]);
+        }
         for (int i : frame.order) {
             auto &p = model.parts[i];
             if (p.pass != pass || i < begin || i >= end)

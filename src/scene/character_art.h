@@ -442,7 +442,7 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
         // Antennae are standalone shapes, so they do not need the ear's cheek gate. Measure
         // each named part in rest space, split the pair at the face line, and hinge about the
         // base of its own stalk rather than a hard-coded coordinate.
-        struct AntennaHinge {float minX,maxX,centerX,rootY,span;bool left;};
+        struct AntennaHinge {int part;float centerX,rootY,span;bool left;};
         std::vector<AntennaHinge> antennae;
         for(int part:body.antennaSwayParts){
             if(part<0||part>=int(body.mesh->parts.size()))continue;
@@ -453,7 +453,8 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                     l=std::min(l,float(pt.x));r=std::max(r,float(pt.x));
                     t=std::min(t,float(pt.y));b=std::max(b,float(pt.y));
                 }
-            if(l<=r&&t<=b)antennae.push_back({l,r,(l+r)*.5f,b,std::max(12.f,b-t),float((l+r)*.5f)<faceX});
+            const float center=angle.x>1e-6?2*faceX-(l+r)*.5f:(l+r)*.5f;
+            if(l<=r&&t<=b)antennae.push_back({part,center,b,std::max(12.f,b-t),center<faceX});
         }
         if(!earParts.empty()){
             const bool follow=!body.earOutlineParts.empty();
@@ -463,7 +464,9 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
             earHead.cp=std::cos(float(angle.y)*.38f);earHead.sp=std::sin(float(angle.y)*.38f);
             earHead.dx=float(pose.dx+angle.x*5.);
             earHead.dy=float(pose.dy+angle.y*4.8);
-            ears=[&](catmesh::V rest,catmesh::V posed){
+            ears=[&](int part,catmesh::V rest,catmesh::V posed){
+                // Match the sampled outline before choosing the hinge and the ear axis.
+                if(angle.x>1e-6)rest.x=2*faceX-rest.x;
                 // Fade along the ear itself instead of a fixed horizontal band. The seam sits
                 // just below the ear root, where the mesh cheek and the projected cheek already
                 // agree, so the two sources meet without the outline changing direction.
@@ -509,13 +512,11 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                 // Nothing on the cheek is ever named: both weights are exactly zero below the
                 // ear root, so the face is drawn where the mesh put it, with no spring, no
                 // bone and no blend to undo.
-                // Antennae live in their own shapes, so no cheek gate is needed: test their
-                // rest bounds first and hinge about the stalk base. They share the ear's spring
-                // but take a lighter gain, slower drift and shorter turn lag - a tip, not a wag.
+                // Overlapping antenna and ear vertices must keep their own hinges.
                 for(const auto& a:antennae){
-                    if(float(rest.x)<a.minX-2.f||float(rest.x)>a.maxX+2.f)continue;
+                    if(part!=a.part)continue;
                     const float along=(a.rootY-float(rest.y))/a.span;
-                    if(along<=0.f)break;
+                    if(along<=0.f)return PointF(float(posed.x),float(posed.y));
                     float lift=std::clamp(along,0.f,1.f);
                     lift=lift*lift*(3.f-2.f*lift);
                     // The stalks take the same feed kick, live and undamped by the hinge, plus
@@ -540,9 +541,9 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                 // whole head leaning) and the spring brings them back with a couple of shrinking
                 // bounces. The head trail is added on top, same direction for both, small enough
                 // to read as weight rather than as being pulled on a string.
-                constexpr float idle=.020f;
-                const float kick=h.pose.ear.value*(left?1.f:-1.f);
-                const float trail=std::clamp(h.pose.earSway.value,-.03f,.03f);
+                constexpr float idle=.008f;
+                const float kick=h.pose.ear.value*.35f*(left?1.f:-1.f);
+                const float trail=std::clamp(h.pose.earSway.value*.5f,-.015f,.015f);
                 const float breath=std::sin(float(earHead.now)*.73f+(left?.9f:2.6f))*idle*(left?1.f:-1.f);
                 // A bend, not a slide and not one rigid rotation. Every point turns about the ear
                 // root by the hinge weight at that point, so the tip swings the full angle, the
@@ -550,13 +551,10 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                 // a leaf or a ribbon bends. The travel is taken in rest space, from the point's
                 // own offset to the root, and only the resulting delta is added to the drawn
                 // point: projecting a moving pivot was what used to translate the whole ear and
-                // push the tip out of the frame. A bend keeps the ear's length, so a hard kick
-                // costs the tip eleven pixels to the side and one pixel up.
-                // The cap is a safety net for a hand hammering the key, not the working range:
-                // one press peaks at about .20, so the bend never flattens against it.
-                const float angle=std::clamp(kick+trail+breath,-.24f,.24f)*hinge;
+                // push the tip out of the frame. Limit consecutive kicks to a small bend.
+                const float bend=std::clamp(kick+trail+breath,-.084f,.084f)*hinge;
                 const float px=float(rest.x)-rootX,py=float(rest.y)-rootY;
-                const float c=std::cos(angle),s=std::sin(angle);
+                const float c=std::cos(bend),s=std::sin(bend);
                 return PointF(mixed.X+px*c-py*s-px,mixed.Y+px*s+py*c-py);
             };
         }
