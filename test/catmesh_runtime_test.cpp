@@ -172,6 +172,20 @@ int main() {
         for (auto &state : still.states)
             state.angle = 20;
         assert((santa::apply(at, still) - at).norm() > 1);
+        const V tip = santa::joints[0], ball = santa::pompomCenter;
+        assert(std::abs(santa::crownDepth(tip)-santa::foldDepth(tip)) < 1e-9);
+        assert((santa::apply(tip,still)-tip).norm() < 1e-9);
+        assert(std::abs((santa::apply(ball+V{10,0},still,true)-santa::apply(ball,still,true)).norm()-10) < 1e-9);
+        Motion turning;
+        double peak = 0;
+        for (int i=0;i<180;++i) {
+            const double time = i/60.;
+            const double yaw = .5 * std::sin(std::min(time*2.2,1.57079632679));
+            turning.step(chain,{yaw,0},1./60.,time);
+            peak=std::max(peak,(santa::apply(ball,turning,true)-ball).norm());
+        }
+        assert(peak>5 && peak<9);
+        assert((santa::apply(ball,turning,true)-ball).norm()<.05);
     }
     {
         // Ears are not their own shapes: each cat's ears live inside the one head outline that

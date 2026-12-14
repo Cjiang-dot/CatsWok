@@ -1,11 +1,5 @@
 #pragma once
-// The santa hat is six SVG layers, not a mesh, so it brings no bones of its own: the droop
-// and the pompom used to hang off the head absolutely rigid. This is the short chain that
-// gives them the leaf's physics - anchored at the hat's tip, three joints down the droop,
-// the last one the pompom's pivot - plus the skinning that swings the drawn vertices with
-// it, and the depth field that gives the same six layers a solid shape when the head turns.
-// Joints are in the hat's own coordinates (the SVG already lives in scene space, y down),
-// so the numbers move with the art, not with the cat.
+// The SVG droop hangs from a short chain in hat coordinates (y down).
 #include "catmesh_runtime.h"
 #include <algorithm>
 #include <cmath>
@@ -17,11 +11,23 @@ inline constexpr catmesh::V joints[3] = {{44.5, 3}, {60, 30}, {68, 56}};
 // enough that the hat tip belongs to the root alone and the pompom to the last joint alone.
 inline constexpr double centers[3] = {.15, .55, 1.};
 inline constexpr double span = .45;
-// The plane the whole hat is drawn on. The cone, the tail and the pompom share it, so the
-// points they have in common - the tip the tail hangs from, the pompom the tail ends on - sit
-// on the same spot at every turn. Two domes, one per layer, put the tail up to a dozen units
-// off the cone and tore it off the tip in side view.
+// Reference depth at the shared tip of the crown and hanging fold.
 inline constexpr double bodyZ = 2;
+inline constexpr catmesh::V pompomCenter{63, 72};
+
+// The crown widens towards the band. The fold starts on this surface and
+// curves around the side towards the front, taking the pompom with it.
+inline double crownDepth(catmesh::V p) {
+    const double height = std::sqrt(std::clamp((p.y - joints[0].y) / 50., 0., 1.));
+    const double center = joints[0].x + (2. - joints[0].x) * height;
+    const double width = 6. + 41. * height;
+    const double u = (p.x - center) / width;
+    return bodyZ + 27. * height * std::max(0., 1. - u * u);
+}
+inline double foldDepth(catmesh::V p) {
+    const double wrap = catmesh::smooth((p.y - joints[0].y) / (pompomCenter.y - joints[0].y));
+    return crownDepth(p) * (1. - wrap) + (bodyZ + 25.) * wrap;
+}
 // Depth of the white fur band. It is the one part with a surface of its own: a ring around
 // the crown, so its middle is the part nearest the viewer and its two ends curve away, and
 // its lower rim stands in front of its upper one. On a single plane it was a stripe of paper
@@ -38,7 +44,7 @@ inline const std::vector<catmesh::Bone> &chain() {
     // drawn shape. The drive stays soft so a head snap swings the pompom a fraction of
     // the hat's width, like cloth, not a flag.
     static const std::vector<catmesh::Bone> bones = [] {
-        const double physics[3][4] = {{120, 12, 28, .2}, {60, 2.8, 14, .12}, {34, 2.2, 24, .18}};
+        const double physics[3][4] = {{114, 14, 15, .36}, {78, 12, 14, .30}, {60, 10, 13, .23}};
         std::vector<catmesh::Bone> chain(3);
         for (size_t i = 0; i < chain.size(); ++i) {
             const catmesh::V next = i + 1 < chain.size() ? joints[i + 1] : catmesh::V{61.5, 72};
@@ -86,9 +92,9 @@ inline void weights(catmesh::V p, double w[3]) {
 // the frame the one above it left behind: a point riding the pompom inherits the droop's
 // travel instead of pivoting in place. Skinning the chain about three fixed pivots was why
 // the droop could swing eight pixels while the pompom, welded to the last joint, moved two.
-inline catmesh::V apply(catmesh::V p, const catmesh::Motion &motion) {
+inline catmesh::V apply(catmesh::V p, const catmesh::Motion &motion, bool pompom = false) {
     double w[3];
-    weights(p, w);
+    weights(pompom ? pompomCenter : p, w);
     const std::vector<catmesh::Bone> &bones = chain();
     catmesh::Transform world[3];
     for (int i = 0; i < 3; ++i) {
@@ -116,26 +122,5 @@ inline catmesh::V apply(catmesh::V p, const catmesh::Motion &motion) {
         out = out + moved * w[i];
     }
     return out;
-}
-// Where the band passes behind the cone at this turn: the x at which its own depth is level
-// with the sideways travel of the head. Everything beyond it is the far half, which the cone
-// covers. Near the centre of the turn the band never reaches that depth, so the far half is
-// empty and the front view is left exactly as drawn.
-inline double brimSplit(double cy, double sy) {
-    auto level = [&](double x) { return brimDepth(x, 58.) * cy - x * sy; };
-    double lo = -47., hi = 47.;
-    const double flo = level(lo), fhi = level(hi);
-    // No crossing means the whole band is still in front of the cone; park the line past its
-    // end so the near half is the whole band and the drawn front view is left alone.
-    if ((flo > 0) == (fhi > 0))
-        return sy < 0 ? -48. : 48.;
-    for (int i = 0; i < 40; ++i) {
-        const double mid = (lo + hi) * .5;
-        if ((level(mid) > 0) == (flo > 0))
-            lo = mid;
-        else
-            hi = mid;
-    }
-    return (lo + hi) * .5;
 }
 } // namespace santa

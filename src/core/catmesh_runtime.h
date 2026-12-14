@@ -224,9 +224,8 @@ struct Motion {
                     target = drive * b.drive * 3 + std::sin(tail + b.phase) * (.77 + tailSwing * .385) +
                              std::sin(tail * 1.3 + b.phase) * (.245 + tailSwing * .1575);
                 else if (b.hat)
-                    // A hat's droop hangs from its tip and follows the head, with no idle
-                    // flutter of its own. Without a turn it settles back to the drawn pose.
-                    target = drive * b.drive * leafGain;
+                    // Give ordinary turns enough travel and round off the force of a snap.
+                    target = 5. * std::tanh(drive / 2.75) * b.drive * leafGain;
                 if (b.parent >= 0)
                     target -= states[b.parent].speed * .05;
                 s.speed = std::clamp(s.speed + ((target - s.angle) * b.stiffness - s.speed * b.damping) * h, -7200.,
