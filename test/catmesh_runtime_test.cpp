@@ -102,7 +102,7 @@ int main() {
         assert(bodyMoved < 1.5);
     }
     {
-        // Head outlines mirror exactly while the hips and tail keep their coordinates.
+        // Both turning directions start at the same authored face, including its asymmetry.
         int checked = 0;
         double worst = 0;
         for (auto id : {"core", "orange-white-cat", "blue-cream-cat", "alien-cat", "siamese-cat"})
@@ -110,26 +110,29 @@ int main() {
                  plugins::packageFiles(plugins::builtinDirectory() / (std::string(id) + ".catplugins")))
                 if (std::filesystem::path(path).extension() == ".catmesh" &&
                     std::filesystem::path(path).stem() == "character") {
-                    const auto model = parse(text, Split::body);
-                    const auto left = evaluate(model, {-1, 0}), right = evaluate(model, {1, 0});
-                    assert(left.shapes.size() == right.shapes.size());
-                    for (size_t i = 0; i < left.shapes.size(); ++i) {
-                        const auto &a = left.shapes[i].lines, &b = right.shapes[i].lines;
-                        assert(a.size() == b.size());
-                        for (size_t j = 0; j < a.size(); ++j) {
-                            assert(a[j].size() == b[j].size());
-                            for (size_t k = 0; k < a[j].size(); ++k) {
-                                const auto point = b[j][k];
-                                const auto expected = fixedTorso(model.parts[i]) ? point : V{382.-point.x,point.y};
-                                worst = std::max(worst, (a[j][k] - expected).norm());
-                                ++checked;
+                    auto model = parse(text, Split::body);
+                    model.authoredViews = true;
+                    model.editorViewBlend = std::string_view(id) == "core";
+                    for (double pitch : {-.7, 0., .7}) {
+                        const auto left = evaluate(model, {-1e-4, pitch});
+                        const auto right = evaluate(model, {1e-4, pitch});
+                        assert(!left.mirrored && !right.mirrored && left.order == right.order);
+                        for (size_t i = 0; i < left.shapes.size(); ++i) {
+                            assert(left.shapes[i].clip == right.shapes[i].clip);
+                            const auto &a = left.shapes[i].lines, &b = right.shapes[i].lines;
+                            assert(a.size() == b.size());
+                            for (size_t j = 0; j < a.size(); ++j) {
+                                assert(a[j].size() == b[j].size());
+                                for (size_t k = 0; k < a[j].size(); ++k) {
+                                    worst = std::max(worst, (a[j][k] - b[j][k]).norm());
+                                    ++checked;
+                                }
                             }
                         }
                     }
                 }
-        // Every outline point of the cast, and the two turns line up to the last decimal.
         assert(checked > 4000);
-        assert(worst < 1e-9);
+        assert(worst < .1);
         for (int fps : {30,60,120}) {
             Motion motion;
             for(int i=0;i<fps;++i) motion.turnTail(i%2?.08:-.08,1./fps);

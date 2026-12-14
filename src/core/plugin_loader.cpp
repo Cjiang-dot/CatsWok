@@ -407,10 +407,6 @@ struct Assets {
                         "unsupported mesh slot");
         }
         if (e.kind == Kind::character) {
-            // The right turn is the left turn mirrored, and that happens when the frame is
-            // sampled (see catmesh::evaluate). Nothing is rewritten here: mirroring the stored
-            // poses leaves the two outlines a couple of pixels apart wherever the mesh grids
-            // disagree, and it adds angle keys that change how the left turn itself blends.
             if (!e.mesh) {
                 require(mode == "svg-rig", "expected svg-rig");
                 e.rig = get(rigs, path);
@@ -441,10 +437,14 @@ struct Assets {
                 e.antennaSwayParts = namedParts(j.at("antennaSway"));
                 require(!e.antennaSwayParts.empty(), "antennaSway needs antenna parts");
             }
-            if (j.boolean("editorViewBlend")) {
-                require(bool(e.mesh), "editorViewBlend needs a catmesh character");
+            const bool editorBlend = j.boolean("editorViewBlend");
+            require(!editorBlend || bool(e.mesh), "editorViewBlend needs a catmesh character");
+            if (e.mesh) {
                 auto m = std::make_shared<catmesh::Model>(*e.mesh);
-                m->editorViewBlend = true;
+                m->editorViewBlend = editorBlend;
+                m->authoredViews = true;
+                m->bounds = {};
+                catmesh::measure(*m);
                 e.mesh = m;
             }
             if (j.has("earRig")) {

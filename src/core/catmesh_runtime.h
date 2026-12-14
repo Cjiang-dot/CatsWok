@@ -321,6 +321,7 @@ struct Model {
     std::vector<std::string> names;
     character::Bounds bounds;
     bool editorViewBlend = false;
+    bool authoredViews = false;
 };
 struct Shape {
     int part = 0, order = 0, clip = -1, parent = -1, eyeRole = 0;
@@ -478,7 +479,8 @@ inline bool fixedTorso(const Part &part) {
     return torso;
 }
 inline Frame evaluate(const Model &m, V angle, const Motion &motion = {}, bool hideArms = false) {
-    if (angle.x > 1e-6) {
+    // An asymmetric front view must be the common pose for both turning directions.
+    if (angle.x > 1e-6 && !m.authoredViews) {
         Frame f = evaluateSide(m, {-angle.x, angle.y}, motion, hideArms);
         const bool character = std::any_of(m.bones.begin(), m.bones.end(), [](const Bone &b){ return b.tail; });
         for (auto &s : f.shapes) {

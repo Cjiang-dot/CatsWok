@@ -524,8 +524,6 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                     return PointF(float(posed.x)+dx*earHead.cr-dy*earHead.sr,
                                   float(posed.y)+dx*earHead.sr+dy*earHead.cr);
                 }
-                // Match the sampled outline before choosing the hinge and the ear axis.
-                if(angle.x>1e-6)rest.x=2*faceX-rest.x;
                 // Fade along the ear itself instead of a fixed horizontal band. The seam sits
                 // just below the ear root, where the mesh cheek and the projected cheek already
                 // agree, so the two sources meet without the outline changing direction.
