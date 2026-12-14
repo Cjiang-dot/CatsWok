@@ -408,47 +408,8 @@ class MeshDrawing {
         }
         path.SetFillMode(FillModeWinding);
     }
-    // Adds everything under the hat's closed outlines to a region that already holds its
-    // painted silhouette, sweeping each edge straight down by `drop`. A hood wraps the whole
-    // head, so its own silhouette is enough. A hat that sits on top only paints its crown
-    // and brim: the face beneath its hem is still the wearer's, and it has to stay inside
-    // the clip or the brim would cut it off. Sweeping down keeps the added area tight under
-    // the lower edge however it slopes as the head turns.
-    void dropBelow(Region &region, float drop) const {
-        if (drop <= 0.f)
-            return;
-        GraphicsPath downward;
-        for (int i : frame.order) {
-            const auto &p = model.parts[i];
-            if (p.preview || !p.visible || !paths[i])
-                continue;
-            const auto &lines = frame.shapes[i].lines;
-            for (size_t j = 0; j < p.paths.size() && j < lines.size(); ++j) {
-                if (!p.paths[j].closed)
-                    continue;
-                const auto &points = lines[j];
-                if (points.size() < 3)
-                    continue;
-                for (size_t k = 0; k < points.size(); ++k) {
-                    const auto &p0 = points[k], &p1 = points[(k + 1) % points.size()];
-                    const PointF a(float(p0.x), float(p0.y)), b(float(p1.x), float(p1.y));
-                    PointF quad[4] = {a, b, PointF(b.X, b.Y + drop), PointF(a.X, a.Y + drop)};
-                    const float area =
-                        quad[0].X * quad[1].Y - quad[1].X * quad[0].Y +
-                        quad[1].X * quad[2].Y - quad[2].X * quad[1].Y +
-                        quad[2].X * quad[3].Y - quad[3].X * quad[2].Y +
-                        quad[3].X * quad[0].Y - quad[0].X * quad[3].Y;
-                    if (area < 0.f)
-                        std::swap(quad[1], quad[3]);
-                    downward.AddPolygon(quad, 4);
-                }
-            }
-        }
-        downward.SetFillMode(FillModeWinding);
-        region.Union(&downward);
-    }
     void draw(Graphics &g, catmesh::Pass pass = catmesh::Pass::front, int begin = 0, int end = INT_MAX,
-              const Region *headClip = nullptr, const std::vector<int> *aboveHat = nullptr) const {
+              const GraphicsPath *headClip = nullptr, const std::vector<int> *aboveHat = nullptr) const {
         for(const auto& layer:tailLayers){
             const int i=layer.part;
             const auto& p=model.parts[i];

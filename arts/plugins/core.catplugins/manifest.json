@@ -1278,7 +1278,6 @@
       "asset": "assets/hat/straw-hat/hat.catmesh",
       "mode": "catmesh",
       "slot": "hat",
-      "earMask": "shape_94",
       "frontBacking": "shape_1",
       "layerSplit": "auto-preview"
     },
