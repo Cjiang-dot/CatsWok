@@ -1,8 +1,14 @@
 #pragma once
 namespace art {
-inline void gradient(Graphics &g, const RadialGradientBrush &b, bool radial) {
+inline void gradient(Graphics &g, const RadialGradientBrush &b, bool radial, const RectF *domain = nullptr) {
     RectF clip;
     g.GetVisibleClipBounds(&clip);
+    // The stops are a fraction of the gradient's own box, never of whatever happens to be
+    // visible. Reading the visible clip here made a soft coat repaint itself whenever a
+    // nearby outline moved: the ear tip travels eight pixels, the part's bounds grow with
+    // it, and every stop on the shared face slid a shade. The box is the contract; the clip
+    // only says where the paint may land.
+    const RectF span = domain ? *domain : clip;
     std::vector<Color> colors = b.colors;
     std::vector<float> stops = b.stops;
     if (stops.front() > 0) {
@@ -32,12 +38,14 @@ inline void gradient(Graphics &g, const RadialGradientBrush &b, bool radial) {
         if (d < 1e-12f)
             return;
         float lo = 0, hi = 1;
-        for (float x : {clip.X, clip.X + clip.Width})
-            for (float y : {clip.Y, clip.Y + clip.Height}) {
+        for (float x : {span.X, span.X + span.Width})
+            for (float y : {span.Y, span.Y + span.Height}) {
                 float t = ((x - b.from.X) * dx + (y - b.from.Y) * dy) / d;
                 lo = std::min(lo, t);
                 hi = std::max(hi, t);
             }
+        if (hi - lo < 1e-6f)
+            return;
         auto at = [&](float t) { return PointF(b.from.X + t * dx, b.from.Y + t * dy); };
         for (auto &t : stops)
             t = (t - lo) / (hi - lo);

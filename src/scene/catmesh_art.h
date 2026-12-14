@@ -113,7 +113,7 @@ inline void paintMesh(Graphics &g, GraphicsPath &path, const catmesh::Part &p, c
                 brush.from = xy(sample.start);
                 brush.to = xy(sample.end);
             }
-            gradient(g, brush, radial);
+            gradient(g, brush, radial, &box);
         }
     }
     double width = p.width;
