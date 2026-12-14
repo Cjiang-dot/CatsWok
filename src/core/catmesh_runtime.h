@@ -466,19 +466,32 @@ inline bool fixedTorso(const Part &part) {
     }
     return torso;
 }
+// The stored right views carry the artist's own front-facing details. Sampling them while
+// the head is near centre keeps those details on the same side as the mouse crosses it; a
+// hard switch to the mirrored left view here makes an ear fold or an eye marking trade sides
+// in one frame. The exact mirror is still the destination, reached smoothly once the turn is
+// far enough from the front that the two drawings are nearly identical anyway.
+inline double mirrorBlend(double x) { return smooth((x - .04) / .12); }
 inline Frame evaluate(const Model &m, V angle, const Motion &motion = {}, bool hideArms = false) {
-    if (angle.x > 1e-6) {
-        Frame f = evaluateSide(m, {-angle.x, angle.y}, motion, hideArms);
-        const bool character = std::any_of(m.bones.begin(), m.bones.end(), [](const Bone &b){ return b.tail; });
-        for (auto &s : f.shapes) {
-            if (character && fixedTorso(m.parts[s.part])) continue;
-            for (auto &line : s.lines)
-                for (auto &v : line)
-                    v.x = 2 * 191 - v.x;
+    Frame direct = evaluateSide(m, angle, motion, hideArms);
+    if (angle.x <= .04) return direct;
+    const double w = mirrorBlend(angle.x);
+    Frame mirrored = evaluateSide(m, {-angle.x, angle.y}, motion, hideArms);
+    const bool character = std::any_of(m.bones.begin(), m.bones.end(), [](const Bone &b){ return b.tail; });
+    for (size_t i = 0; i < direct.shapes.size(); ++i) {
+        // A planted body never turns. At the far end of the blend it has to land on the same
+        // sample the left turn uses, while near the front it keeps its own right-hand drawing.
+        const bool planted = character && fixedTorso(m.parts[i]);
+        for (size_t j = 0; j < direct.shapes[i].lines.size() && j < mirrored.shapes[i].lines.size(); ++j) {
+            auto &a = direct.shapes[i].lines[j];
+            const auto &b = mirrored.shapes[i].lines[j];
+            for (size_t k = 0; k < a.size() && k < b.size(); ++k) {
+                const V want = planted ? b[k] : V{2 * 191 - b[k].x, b[k].y};
+                a[k] = a[k] + (want - a[k]) * w;
+            }
         }
-        return f;
     }
-    return evaluateSide(m, angle, motion, hideArms);
+    return direct;
 }
 inline Frame evaluateSide(const Model &m, V angle, const Motion &motion, bool hideArms) {
     // The nine stored views cover -1 to 1. A stiffer follow spring overshoots its aim a

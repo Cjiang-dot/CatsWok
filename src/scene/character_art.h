@@ -453,7 +453,8 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                     l=std::min(l,float(pt.x));r=std::max(r,float(pt.x));
                     t=std::min(t,float(pt.y));b=std::max(b,float(pt.y));
                 }
-            const float center=angle.x>1e-6?2*faceX-(l+r)*.5f:(l+r)*.5f;
+            const float blend=float(catmesh::mirrorBlend(angle.x));
+            const float center=(l+r)*.5f*(1.f-blend)+(2*faceX-(l+r)*.5f)*blend;
             if(l<=r&&t<=b)antennae.push_back({part,center,b,std::max(12.f,b-t),center<faceX});
         }
         if(!earParts.empty()){
@@ -466,7 +467,8 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
             earHead.dy=float(pose.dy+angle.y*4.8);
             ears=[&](int part,catmesh::V rest,catmesh::V posed){
                 // Match the sampled outline before choosing the hinge and the ear axis.
-                if(angle.x>1e-6)rest.x=2*faceX-rest.x;
+                const float blend=float(catmesh::mirrorBlend(angle.x));
+                rest.x += (2*faceX-rest.x-rest.x)*blend;
                 // Fade along the ear itself instead of a fixed horizontal band. The seam sits
                 // just below the ear root, where the mesh cheek and the projected cheek already
                 // agree, so the two sources meet without the outline changing direction.

@@ -144,6 +144,40 @@ int main() {
         }
     }
     {
+        // Crossing the face line must not trade a detail for its mirror in one frame. The
+        // stored right views carry the artist's own folds and eye markings; they stay in
+        // place until the head has turned far enough to blend into the exact mirror above.
+        // A hair either side of centre therefore has to land on the same vertex, not just
+        // the same outline as an unordered point cloud.
+        constexpr double eps = 1e-4;
+        assert(mirrorBlend(-eps) == 0 && mirrorBlend(eps) == 0);
+        assert(mirrorBlend(.04) == 0 && mirrorBlend(.16) == 1);
+        int checked = 0;
+        double worst = 0;
+        for (auto id : {"core", "orange-white-cat", "blue-cream-cat", "alien-cat", "siamese-cat"})
+            for (auto &[path, text] :
+                 plugins::packageFiles(plugins::builtinDirectory() / (std::string(id) + ".catplugins")))
+                if (std::filesystem::path(path).extension() == ".catmesh" &&
+                    std::filesystem::path(path).stem() == "character") {
+                    const auto model = parse(text, Split::body);
+                    const auto left = evaluate(model, {-eps, 0}), right = evaluate(model, {eps, 0});
+                    assert(left.shapes.size() == right.shapes.size());
+                    for (size_t i = 0; i < left.shapes.size(); ++i) {
+                        const auto &a = left.shapes[i].lines, &b = right.shapes[i].lines;
+                        assert(a.size() == b.size());
+                        for (size_t j = 0; j < a.size(); ++j) {
+                            assert(a[j].size() == b[j].size());
+                            for (size_t k = 0; k < a[j].size(); ++k) {
+                                worst = std::max(worst, (a[j][k] - b[j][k]).norm());
+                                ++checked;
+                            }
+                        }
+                    }
+                }
+        assert(checked > 4000);
+        assert(worst < .5);
+    }
+    {
         // The santa hat is drawn, not meshed, so its chain and skinning are the whole physics
         // contract: three swinging joints that leave the hat tip alone and carry the pompom
         // on the last one, and a still chain that has to be a no-op.
