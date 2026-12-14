@@ -400,22 +400,75 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
             g.RotateTransform(std::atan2(h.sr,h.cr)*57.29578f);
             image(g,front?hat->art:hat->back,255,200);break;
         }
-        case Style::santa:
-            if(front)svg_asset::renderProjected(g,*asset,[&](std::size_t layer,std::size_t,std::size_t,float x,float y){
-                // A flat card at one depth turns into a pancake when the head yaws. Give the
-                // cone a rounded front and the droop a shallower one, so the side view gains
-                // thickness. At zero pitch z drops out of the projection, leaving the front
-                // view and the existing head offsets unchanged.
-                if(asset->count!=6)return h.project(x,y,22.f);
-                catmesh::V at{x,y};
-                if(layer>=3)at=santa::apply(at,hatMotion);
-                const float u=layer<3?(at.x-2.f)/50.f:(at.x-61.f)/24.f;
-                const float v=layer<3?(at.y-38.f)/48.f:(at.y-55.f)/34.f;
-                const float bulge=layer<3?24.f:10.f;
-                const float z=22.f+bulge*std::sqrt(std::max(0.f,1.f-u*u-v*v));
-                return h.project(float(at.x),float(at.y),z);
-            });
+        case Style::santa: {
+            if (!front)
+                break;
+            if (asset->count != 6) {
+                svg_asset::renderProjected(g, *asset,
+                                           [&](std::size_t, std::size_t, std::size_t, float x, float y) {
+                                               return h.project(x, y, 22.f);
+                                           });
+                break;
+            }
+            // Six layers: cone fill, cone stroke, fur band, pompom, droop fill, droop stroke.
+            // The droop and the pompom turn with the chain; the cone and the band ride the
+            // head. Every vertex takes its depth from one of two fields, so the layers that
+            // share a point stay on the same plane and the tail cannot leave the tip.
+            auto place = [&](std::size_t layer, float x, float y) {
+                catmesh::V at{x, y};
+                if (layer >= 3)
+                    at = santa::apply(at, hatMotion);
+                const double z = layer == 2 ? santa::brimDepth(at.x, at.y) : santa::bodyZ;
+                return h.project(float(at.x), float(at.y), float(z));
+            };
+            auto paint = [&](std::size_t layer, const GraphicsPath *clip) {
+                ScopedGraphicsState state(g);
+                if (clip)
+                    g.SetClip(clip, CombineModeIntersect);
+                const auto &layerArt = asset->layers[layer];
+                GraphicsPath path;
+                svg_asset::appendPath(path, layerArt, [&](float x, float y, std::size_t, std::size_t) {
+                    return place(layer, x, y);
+                });
+                svg_asset::fillPath(g, path, layerArt);
+                svg_asset::strokePath(g, path, layerArt);
+            };
+            // The band is a ring, so half of it wraps behind the cone once the head turns. The
+            // whole band goes down first and the cone paints over the far half; the near half
+            // is laid back on top afterwards, cut on the line where the band's own depth runs
+            // out, which is a no-op while the cat looks straight ahead.
+            GraphicsPath nearHalf;
+            const double split = santa::brimSplit(h.cy, h.sy);
+            const float splitX = float(std::min(std::abs(split), 48.) * (split < 0 ? -1. : 1.));
+            // The cut has to ride the band's own surface: its depth leans with y, so a line
+            // projected at one constant depth drifts off the equal-depth contour by a few
+            // pixels at the band's two rims and leaves a notch where the tail crosses it.
+            const float topY = 30.f, bottomY = 88.f;
+            const auto top = h.project(splitX, topY, float(santa::brimDepth(splitX, topY)));
+            const auto bottom = h.project(splitX, bottomY, float(santa::brimDepth(splitX, bottomY)));
+            const float dx = bottom.X - top.X, dy = bottom.Y - top.Y;
+            const float length = std::hypot(dx, dy);
+            // Which side of that line is the far half; the head's own turn fixes the sign.
+            const float side = h.sy < 0 ? -1.f : 1.f;
+            const float nx = length > 1e-6f ? dy / length * side : side;
+            const float ny = length > 1e-6f ? -dx / length * side : 0.f;
+            const float reach = 600.f;
+            const PointF nearSide[4] = {{top.X, top.Y}, {bottom.X, bottom.Y},
+                                        {bottom.X - nx * reach, bottom.Y - ny * reach},
+                                        {top.X - nx * reach, top.Y - ny * reach}};
+            nearHalf.AddPolygon(nearSide, 4);
+            // The band goes down whole, so no part of it can go missing where the cone ends;
+            // the cone then paints over the half that has wrapped behind it, and the near half
+            // is laid back on top. While the cat looks ahead the near half is the whole band,
+            // and the drawn front view comes through untouched.
+            paint(2, nullptr);
+            paint(0, nullptr);
+            paint(1, nullptr);
+            paint(2, &nearHalf);
+            for (std::size_t layer = 3; layer < asset->count; ++layer)
+                paint(layer, nullptr);
             break;
+        }
         default:if(front)svg_asset::renderProjected(g,*asset,[&](std::size_t layer,std::size_t,std::size_t,float x,float y){
             const float depth=hat->style==Style::chili&&layer==1?25.f:hat->style==Style::crab&&layer+1==asset->count?27.f:22.f;
             return h.project(x,y,depth);
