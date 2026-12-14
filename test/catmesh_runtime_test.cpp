@@ -145,47 +145,38 @@ int main() {
     }
     {
         // The santa hat is drawn, not meshed, so its chain and skinning are the whole physics
-        // contract: three swinging joints that leave the hat tip alone and carry the pompom
+        // contract: six swinging joints that leave the hat tip alone and carry the pompom
         // on the last one, and a still chain that has to be a no-op.
         const auto &chain = santa::chain();
-        assert(chain.size() == 3);
+        assert(chain.size() == 6);
         for (auto &bone : chain)
             assert(bone.active && bone.hat && !bone.tail && bone.stiffness > 0 && bone.limit > 0);
         Motion idleHat;
         idleHat.step(chain, {}, .016, 12.);
         for (auto &state : idleHat.states)
             assert(std::abs(state.angle) < 1e-9);
-        double w[3];
-        santa::weights({44.5, 3}, w);
-        assert(w[0] > .9);
-        santa::weights({61.5, 72}, w);
-        assert(w[2] > .9);
-        santa::weights({52, 20}, w);
-        double sum = 0;
-        for (double v : w)
-            sum += v;
-        assert(std::abs(sum - 1) < 1e-9);
         Motion still;
-        still.states.assign(3, {});
+        still.states.assign(chain.size(), {});
         const V at{60, 40};
-        assert((santa::apply(at, still) - at).norm() < 1e-9);
+        assert((santa::DroopPose(still).apply(at) - at).norm() < 1e-9);
         for (auto &state : still.states)
-            state.angle = 20;
-        assert((santa::apply(at, still) - at).norm() > 1);
+            state.angle = 5;
+        const santa::DroopPose bent(still);
+        assert((bent.apply(at) - at).norm() > 1);
         const V tip = santa::joints[0], ball = santa::pompomCenter;
         assert(std::abs(santa::crownDepth(tip)-santa::foldDepth(tip)) < 1e-9);
-        assert((santa::apply(tip,still)-tip).norm() < 1e-9);
-        assert(std::abs((santa::apply(ball+V{10,0},still,true)-santa::apply(ball,still,true)).norm()-10) < 1e-9);
+        assert((bent.apply(tip)-tip).norm() < 1e-9);
+        assert(std::abs((bent.apply(ball+V{10,0},true)-bent.apply(ball,true)).norm()-10) < 1e-9);
         Motion turning;
         double peak = 0;
         for (int i=0;i<180;++i) {
             const double time = i/60.;
             const double yaw = .5 * std::sin(std::min(time*2.2,1.57079632679));
             turning.step(chain,{yaw,0},1./60.,time);
-            peak=std::max(peak,(santa::apply(ball,turning,true)-ball).norm());
+            peak=std::max(peak,(santa::DroopPose(turning).apply(ball,true)-ball).norm());
         }
         assert(peak>5 && peak<9);
-        assert((santa::apply(ball,turning,true)-ball).norm()<.05);
+        assert((santa::DroopPose(turning).apply(ball,true)-ball).norm()<.05);
     }
     {
         // Ears are not their own shapes: each cat's ears live inside the one head outline that

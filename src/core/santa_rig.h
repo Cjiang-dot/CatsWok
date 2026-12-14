@@ -2,15 +2,14 @@
 // The SVG droop hangs from a short chain in hat coordinates (y down).
 #include "catmesh_runtime.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 namespace santa {
-// Hat tip junction, mid droop, pompom pivot.
-inline constexpr catmesh::V joints[3] = {{44.5, 3}, {60, 30}, {68, 56}};
-// Where along the droop each joint owns the most: root -> tip, 0..1. The tents are narrow
-// enough that the hat tip belongs to the root alone and the pompom to the last joint alone.
-inline constexpr double centers[3] = {.15, .55, 1.};
-inline constexpr double span = .45;
+// Follow the centre of the red cloth from its fixed junction to the pompom.
+inline constexpr std::array<catmesh::V, 6> joints{{
+    {44.5, 3}, {49, 14}, {54, 25}, {59, 36}, {64, 47}, {66, 59}
+}};
 // Reference depth at the shared tip of the crown and hanging fold.
 inline constexpr double bodyZ = 2;
 inline constexpr catmesh::V pompomCenter{63, 72};
@@ -44,16 +43,24 @@ inline const std::vector<catmesh::Bone> &chain() {
     // drawn shape. The drive stays soft so a head snap swings the pompom a fraction of
     // the hat's width, like cloth, not a flag.
     static const std::vector<catmesh::Bone> bones = [] {
-        const double physics[3][4] = {{114, 14, 15, .36}, {78, 12, 14, .30}, {60, 10, 13, .23}};
-        std::vector<catmesh::Bone> chain(3);
+        const double physics[joints.size()][4] = {
+            {132, 16, 8, .21}, {117, 15, 8, .18}, {101, 13, 8, .16},
+            {86, 12, 8, .14}, {71, 11, 8, .12}, {58, 10, 8, .11}
+        };
+        std::vector<catmesh::Bone> chain(joints.size());
         for (size_t i = 0; i < chain.size(); ++i) {
-            const catmesh::V next = i + 1 < chain.size() ? joints[i + 1] : catmesh::V{61.5, 72};
+            const catmesh::V next = i + 1 < chain.size() ? joints[i + 1] : pompomCenter;
             const catmesh::V along = next - joints[i];
             auto &bone = chain[i];
             bone.parent = int(i) - 1;
             bone.rest.origin = joints[i];
             bone.rest.angle = std::atan2(along.y, along.x);
             bone.local = bone.rest;
+            if (i != 0) {
+                const auto &parent = chain[i - 1].rest;
+                bone.local = {catmesh::Transform{{}, -parent.angle}.rotate(joints[i] - parent.origin),
+                              bone.rest.angle - parent.angle};
+            }
             bone.length = along.norm();
             bone.active = true;
             bone.hat = true;
@@ -61,66 +68,38 @@ inline const std::vector<catmesh::Bone> &chain() {
             bone.damping = physics[i][1];
             bone.limit = physics[i][2];
             bone.drive = physics[i][3];
-            // Staggered by chain order, the same way the leaf and the tail are.
-            bone.phase = .6 * double(i);
         }
         return chain;
     }();
     return bones;
 }
-// Share of each joint at a point on the droop: a tent per joint, normalised, so the tail
-// root stays put and the pompom rides the last joint alone.
-inline void weights(catmesh::V p, double w[3]) {
-    const catmesh::V axis = joints[2] - joints[0];
-    const double length = axis.x * axis.x + axis.y * axis.y;
-    const catmesh::V d = p - joints[0];
-    const double u = length > 1e-9 ? std::clamp((d.x * axis.x + d.y * axis.y) / length, 0., 1.) : 0.;
-    double sum = 0;
-    for (int i = 0; i < 3; ++i) {
-        w[i] = std::max(0., 1. - std::abs(u - centers[i]) / span);
-        sum += w[i];
-    }
-    if (sum <= 1e-9) {
-        w[0] = w[1] = 0;
-        w[2] = 1;
-        return;
-    }
-    for (int i = 0; i < 3; ++i)
-        w[i] /= sum;
-}
-// One vertex, swung by all three joints. The joints are a chain, so each one turns inside
-// the frame the one above it left behind: a point riding the pompom inherits the droop's
-// travel instead of pivoting in place. Skinning the chain about three fixed pivots was why
-// the droop could swing eight pixels while the pompom, welded to the last joint, moved two.
-inline catmesh::V apply(catmesh::V p, const catmesh::Motion &motion, bool pompom = false) {
-    double w[3];
-    weights(pompom ? pompomCenter : p, w);
-    const std::vector<catmesh::Bone> &bones = chain();
-    catmesh::Transform world[3];
-    for (int i = 0; i < 3; ++i) {
-        const auto &b = bones[size_t(i)];
-        const double swing = i < int(motion.states.size()) ? motion.states[size_t(i)].angle * catmesh::rad : 0.;
-        if (i == 0) {
-            world[0] = {b.rest.origin, b.rest.angle + swing};
-            continue;
+class DroopPose {
+    std::array<catmesh::Transform, joints.size()> transforms;
+
+  public:
+    explicit DroopPose(const catmesh::Motion &motion) {
+        const auto &bones = chain();
+        catmesh::Transform world;
+        for (size_t i = 0; i < joints.size(); ++i) {
+            auto local = bones[i].local;
+            if (i < motion.states.size())
+                local.angle += motion.states[i].angle * catmesh::rad;
+            world = world.child(local);
+            transforms[i] = {world.origin, world.angle - bones[i].rest.angle};
         }
-        // Where this joint sits in the parent's own frame, so composing the two turns keeps
-        // the rest chain exactly where it was drawn.
-        const auto &parent = bones[size_t(i - 1)];
-        const catmesh::V offset = b.rest.origin - parent.rest.origin;
-        const double c = std::cos(-parent.rest.angle), s = std::sin(-parent.rest.angle);
-        const catmesh::V local{offset.x * c - offset.y * s, offset.x * s + offset.y * c};
-        world[i] = world[i - 1].child({local, b.rest.angle - parent.rest.angle + swing});
     }
-    catmesh::V out{};
-    for (int i = 0; i < 3; ++i) {
-        if (w[i] <= 1e-6)
-            continue;
-        const auto &b = bones[size_t(i)];
-        const catmesh::V moved =
-            world[i].origin + catmesh::Transform{{}, world[i].angle - b.rest.angle}.rotate(p - b.rest.origin);
-        out = out + moved * w[i];
+
+    catmesh::V apply(catmesh::V p, bool pompom = false) const {
+        const auto at = [&](size_t i) { return transforms[i].origin + transforms[i].rotate(p - joints[i]); };
+        if (pompom || p.y >= joints.back().y)
+            return at(joints.size() - 1);
+        for (size_t i = 1; i < joints.size(); ++i) {
+            if (p.y <= joints[i].y) {
+                const double weight = catmesh::smooth((p.y - joints[i-1].y) / (joints[i].y - joints[i-1].y));
+                return at(i-1) * (1. - weight) + at(i) * weight;
+            }
+        }
+        return p;
     }
-    return out;
-}
+};
 } // namespace santa

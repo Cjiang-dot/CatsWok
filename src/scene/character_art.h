@@ -423,19 +423,26 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
             }
             // Project each region from its own surface. The brim is the front of
             // the collar and folds smoothly around the crown as one continuous path.
-            svg_asset::renderProjected(g, *asset, [&](std::size_t layer, std::size_t, std::size_t, float x, float y) {
-                const catmesh::V rest{x,y};
-                catmesh::V point = rest;
-                double depth = santa::crownDepth(rest);
-                if (layer == 2)
-                    depth = santa::brimDepth(x,y);
-                else if (layer >= 3) {
-                    const bool pompom = layer == 3;
-                    point = santa::apply(rest, hatMotion, pompom);
-                    depth = santa::foldDepth(pompom ? santa::pompomCenter : rest);
-                }
-                return cap.project(float(point.x), float(point.y), float(depth));
-            });
+            const santa::DroopPose cloth(hatMotion);
+            for (std::size_t layer = 0; layer < asset->count; ++layer) {
+                GraphicsPath path;
+                const auto &art = asset->layers[layer];
+                svg_asset::appendPath(path, art, [&](float x, float y) {
+                    const catmesh::V rest{x,y};
+                    catmesh::V point = rest;
+                    double depth = santa::crownDepth(rest);
+                    if (layer == 2)
+                        depth = santa::brimDepth(x,y);
+                    else if (layer >= 3) {
+                        const bool pompom = layer == 3;
+                        point = cloth.apply(rest, pompom);
+                        depth = santa::foldDepth(pompom ? santa::pompomCenter : rest);
+                    }
+                    return cap.project(float(point.x), float(point.y), float(depth));
+                }, true, layer >= 4 ? 2 : 0);
+                svg_asset::fillPath(g, path, art);
+                svg_asset::strokePath(g, path, art);
+            }
             break;
         }
         default:if(front)svg_asset::renderProjected(g,*asset,[&](std::size_t layer,std::size_t,std::size_t,float x,float y){
@@ -452,6 +459,7 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
     if (coversEars)
         hood->silhouette(hoodShape);
     const auto* headClip = coversEars ? &hoodShape : nullptr;
+    std::unique_ptr<MeshDrawing> worn;
     if (body.mesh) {
         const float effort=h.heavy && !paused?(h.straining?4.8f:4.f):0.f;
         const CatExpression expression{body.expressionInk,effort,effort==0.f&&pose.eyeClose>.94,&body.whiskerParts};
@@ -634,22 +642,20 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                 return PointF(mixed.X+(localX*ux-localY*uy)*hinge,mixed.Y+(localX*uy+localY*ux)*hinge);
             };
         }
-        auto worn = std::make_unique<MeshDrawing>(*body.mesh, angle, bodyMotion, !body.meshArms, pose,
+        worn = std::make_unique<MeshDrawing>(*body.mesh, angle, bodyMotion, !body.meshArms, pose,
                                                   std::vector<int>{},catmesh::V{},expression,warpParts,ears,
                                                   // No smoothing pass: it rebuilds the whole outline as
                                                   // one spline, so moving the ear would nudge the cheek
                                                   // by a pixel even where the weight is zero. The mesh
                                                   // draws polylines everywhere else anyway.
                                                   false);
-        worn->draw(g, catmesh::Pass::front, 0, INT_MAX, headClip);
+        worn->draw(g, catmesh::Pass::front, 0, INT_MAX, headClip, hat ? &body.overHat : nullptr);
         if(!body.earOutlineParts.empty() && std::abs(earHead.sy)>.001f){
             ScopedGraphicsState inside(g);
             if(headClip)g.SetClip(headClip,CombineModeIntersect);
             if(worn->clipToPart(g,body.earOutlineParts.front()))
                 earHighlight(g,earHead,float(angle.x),false);
         }
-        if (bodyOut)
-            *bodyOut = std::move(worn);
     } else
         cat(g,body.alternate,paused,h,face,headClip,body.expressionInk);
     // A mesh hood's near layer can wait: the scene paints the forelegs whole and then lays
@@ -659,10 +665,12 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
         accessory(true);
         // Where the caller is not going to lay the near layer itself, the shapes the body
         // keeps in front of its hat go back on top here, so a preview matches the scene.
-        if (hood && bodyOut && *bodyOut)
+        if (hat && worn)
             for (int part : body.overHat)
-                (*bodyOut)->drawPart(g, part);
+                worn->drawPart(g, part);
     }
+    if (bodyOut)
+        *bodyOut = std::move(worn);
     return std::move(hood);
 }
 

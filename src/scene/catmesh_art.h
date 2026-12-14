@@ -388,7 +388,7 @@ class MeshDrawing {
         path.SetFillMode(FillModeWinding);
     }
     void draw(Graphics &g, catmesh::Pass pass = catmesh::Pass::front, int begin = 0, int end = INT_MAX,
-              const GraphicsPath *headClip = nullptr) const {
+              const GraphicsPath *headClip = nullptr, const std::vector<int> *aboveHat = nullptr) const {
         for(const auto& layer:tailLayers){
             const int i=layer.part;
             const auto& p=model.parts[i];
@@ -399,6 +399,8 @@ class MeshDrawing {
         for (int i : frame.order) {
             auto &p = model.parts[i];
             if (p.pass != pass || i < begin || i >= end)
+                continue;
+            if (aboveHat && std::find(aboveHat->begin(),aboveHat->end(),i)!=aboveHat->end())
                 continue;
             ScopedGraphicsState state(g);
             if (headClip && !p.arm && !extendsFromTorso(p))

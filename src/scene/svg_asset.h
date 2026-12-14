@@ -9,26 +9,43 @@ namespace svg_asset {
 // Mapping authored points before drawing preserves stroke widths for
 // animated deformation and projection, independently of the scene transform.
 template<class Map>
-inline void appendPath(drawing::GraphicsPath& path,const Layer& layer,Map map,bool newFigure=true){
+inline void appendPath(drawing::GraphicsPath& path,const Layer& layer,Map map,bool newFigure=true,unsigned cubicSplits=0){
     using drawing::PointF;
-    PointF current;
+    PointF current, source;
     for(std::size_t i=0;i<layer.count;++i){
         const auto& command=layer.commands[i];
         const auto& p=command.p;
-        auto at=[&](std::size_t j){
-            if constexpr(std::is_invocable_v<Map,float,float,std::size_t,std::size_t>)return map(p[j],p[j+1],i,j/2);
-            else return map(p[j],p[j+1]);
+        auto mapped=[&](PointF point,std::size_t control){
+            if constexpr(std::is_invocable_v<Map,float,float,std::size_t,std::size_t>)return map(point.X,point.Y,i,control);
+            else return map(point.X,point.Y);
         };
+        auto at=[&](std::size_t j){return mapped({p[j],p[j+1]},j/2);};
         switch(command.op){
-        case Op::move:current=at(0);if(newFigure)path.StartFigure();break;
+        case Op::move:source={p[0],p[1]};current=at(0);if(newFigure)path.StartFigure();break;
         case Op::line:{
             const auto to=at(0);
             path.AddLine(current.X,current.Y,to.X,to.Y);current=to;
+            source={p[0],p[1]};
             break;
         }
         case Op::cubic:{
-            const auto a=at(0),b=at(2),to=at(4);
-            path.AddBezier(current.X,current.Y,a.X,a.Y,b.X,b.Y,to.X,to.Y);current=to;
+            // Split in SVG space before a non-linear warp moves the control points.
+            const auto midpoint=[](PointF a,PointF b){return PointF{(a.X+b.X)*.5f,(a.Y+b.Y)*.5f};};
+            auto add=[&](auto&& self,PointF from,PointF a,PointF b,PointF to,unsigned splits)->void {
+                if(splits==0){
+                    const auto c1=mapped(a,0),c2=mapped(b,1),end=mapped(to,2);
+                    path.AddBezier(current.X,current.Y,c1.X,c1.Y,c2.X,c2.Y,end.X,end.Y);
+                    current=end;
+                    return;
+                }
+                const auto left=midpoint(from,a),middle=midpoint(a,b),right=midpoint(b,to);
+                const auto leftInner=midpoint(left,middle),rightInner=midpoint(middle,right);
+                const auto center=midpoint(leftInner,rightInner);
+                self(self,from,left,leftInner,center,splits-1);
+                self(self,center,rightInner,right,to,splits-1);
+            };
+            add(add,source,{p[0],p[1]},{p[2],p[3]},{p[4],p[5]},cubicSplits);
+            source={p[4],p[5]};
             break;
         }
         case Op::close:path.CloseFigure();break;
