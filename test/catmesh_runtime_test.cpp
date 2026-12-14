@@ -215,7 +215,7 @@ int main() {
                 const auto found = std::find(model.names.begin(), model.names.end(), name);
                 assert(found != model.names.end());
                 const auto role = model.parts[size_t(found - model.names.begin())].role;
-                assert(role == 3 || role == 4);
+                assert(role == 3 || role == 4 || role == 6);
                 ++named;
                 at = end;
             }
@@ -237,6 +237,7 @@ int main() {
             } else if (std::string(id) == "siamese-cat") {
                 assert(hasEarLayer("shape_5") && hasEarLayer("shape_6") &&
                        hasEarLayer("shape_7") && hasEarLayer("shape_8"));
+                assert(hasEarLayer("shape_30") && hasEarLayer("shape_32") && hasEarLayer("shape_34"));
             }
             if (std::string(id) == "alien-cat") {
                 // The antennae are ten standalone shapes, unlike the ears. Check every manifest
