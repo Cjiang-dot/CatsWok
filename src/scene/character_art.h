@@ -514,13 +514,17 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                     const float length = std::max(12.f, (stalk.root-stalk.top)*.8f);
                     const bool ball = antennaBottom[part] < stalk.root-length*.55f;
                     const float height = ball ? 1.f : std::clamp((stalk.root-float(rest.y))/length,0.f,1.f);
-                    const float bend = height*height*(3.f-2.f*height);
-                    const float tipWeight = float(catmesh::smooth((height-.4f)/.6f));
-                    const float lag = h.pose.earTip.value-h.pose.earSway.value;
-                    const float swing = length*(.62f*h.pose.earSway.value + .78f*tipWeight*lag);
-                    const float depth = (24.f+5.f*float(angle.y))*bend;
-                    const float dx = earHead.sy*depth + swing*bend;
-                    const float dy = earHead.cp*1.8f*bend + earHead.cy*earHead.sp*depth;
+                    // The lower joint pivots from the head. The upper joint inherits
+                    // that motion and adds the delayed bend to the part above it.
+                    const float reach = length*height;
+                    const float depth = 24.f+5.f*float(angle.y);
+                    const float base = std::atan2(earHead.sy*depth,length) + .62f*h.pose.earSway.value;
+                    const float tip = base + .9f*(h.pose.earTip.value-h.pose.earSway.value);
+                    const float aboveMidpoint = std::max(0.f,2*height-1);
+                    const float upper = length*.5f*aboveMidpoint*aboveMidpoint;
+                    const float dx = reach*std::sin(base) + upper*(std::sin(tip)-std::sin(base));
+                    const float dy = reach*(1.f-std::cos(base)) + upper*(std::cos(base)-std::cos(tip)) +
+                                     height*(earHead.cp*1.8f + earHead.cy*earHead.sp*depth);
                     return PointF(float(posed.x)+dx*earHead.cr-dy*earHead.sr,
                                   float(posed.y)+dx*earHead.sr+dy*earHead.cr);
                 }
