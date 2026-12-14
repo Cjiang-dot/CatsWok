@@ -439,6 +439,14 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
         std::vector<int> earParts=body.earOutlineParts;
         earParts.insert(earParts.end(),body.earSwayParts.begin(),body.earSwayParts.end());
         std::vector<int> warpParts=earParts;
+        // Parts the manifest names as ear are ear. The sideways gate exists to keep the
+        // forehead and the cheeks out of a head-sized outline, but reading that off position
+        // alone shut the widest row of the siamese inner ear out of its own hinge: its outer
+        // edge sits further from the ear axis than any outline point the gate was tuned on.
+        // A named part keeps the root-to-tip fade and drops the sideways test.
+        std::vector<char> namedEar(body.mesh->parts.size(),0);
+        for(int part:body.earSwayParts)
+            if(part>=0&&part<int(namedEar.size()))namedEar[part]=1;
         // Antennae are standalone shapes, so they do not need the ear's cheek gate. Measure
         // each named part in rest space, split the pair at the face line, and hinge about the
         // base of its own stalk rather than a hard-coded coordinate.
@@ -508,7 +516,7 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                 const float inside=1.f-outside*outside*(3.f-2.f*outside);
                 float lift=std::clamp((along-.07f)/.62f,0.f,1.f);
                 lift=lift*lift*(3.f-2.f*lift);
-                const float hinge=inside*lift;
+                const float hinge=(namedEar[size_t(part)]?1.f:inside)*lift;
                 // Nothing on the cheek is ever named: both weights are exactly zero below the
                 // ear root, so the face is drawn where the mesh put it, with no spring, no
                 // bone and no blend to undo.
