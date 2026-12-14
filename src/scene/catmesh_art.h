@@ -310,7 +310,7 @@ class MeshDrawing {
                 bool hideArms = false, const catmesh::Pose &pose = {},
                 const std::vector<int> &gaze = {}, catmesh::V gazeShift = {}, CatExpression expression = {},
                 const std::vector<int> &warpParts = {}, const VertexWarp &warp = {},
-                bool smoothWarped = true)
+                bool smoothWarped = true, const std::vector<int> &subdivideWarpParts = {})
         : model(m), frame(catmesh::evaluate(m, angle, motion, hideArms)), paths(m.parts.size()),
           boxes(m.parts.size()),expression(expression),faceCenter(float(pose.pivot.x+pose.dx)) {
         catmesh::applyPose(frame, pose);
@@ -330,12 +330,31 @@ class MeshDrawing {
             path.SetFillMode(p.winding ? FillModeWinding : FillModeAlternate);
             float l = INFINITY, t = INFINITY, r = -INFINITY, b = -INFINITY;
             const bool deform = warp && std::find(warpParts.begin(),warpParts.end(),i)!=warpParts.end();
+            const bool subdivide = deform &&
+                std::find(subdivideWarpParts.begin(),subdivideWarpParts.end(),i)!=subdivideWarpParts.end();
             const bool mirrored = catmesh::mirroredPart(m, frame, i);
             for (size_t j = 0; j < shape.lines.size(); ++j) {
                 path.StartFigure();
                 std::vector<PointF> points;
                 const bool shift = gazes(i);
+                const auto appendWarpEdge = [&](size_t from, size_t to) {
+                    const auto &rest = p.paths[j].points;
+                    const auto &posed = shape.lines[j];
+                    const auto span = rest[to]-rest[from];
+                    // Sparse stalk strokes and fills must sample the same curved edge.
+                    const int steps = int(std::ceil(std::min(span.norm()/6.,16.)));
+                    for (int k=1;k<steps;++k) {
+                        const double t = double(k)/steps;
+                        auto pt = warp(i, rest[from]+span*t, posed[from]+(posed[to]-posed[from])*t);
+                        if (shift) {
+                            pt.X += float(gazeShift.x);
+                            pt.Y += float(gazeShift.y);
+                        }
+                        points.push_back(pt);
+                    }
+                };
                 for (size_t k=0;k<shape.lines[j].size();++k) {
+                    if(subdivide && k>0)appendWarpEdge(k-1,k);
                     const auto v=shape.lines[j][k];
                     const auto rest=p.paths[j].points[k];
                     const auto vertex=deform?warp(i,rest,v):PointF(float(v.x),float(v.y));
@@ -356,6 +375,8 @@ class MeshDrawing {
                     b = std::max(b, by);
                     points.emplace_back(x, y);
                 }
+                if(subdivide && p.paths[j].closed && shape.lines[j].size()>1)
+                    appendWarpEdge(shape.lines[j].size()-1,0);
                 if(p.paths[j].skinned)separateTail(i,points,motion);
                 if(deform&&smoothWarped)smoothOutline(path,points,p.paths[j].closed);
                 else path.AddLines(points.data(), int(points.size()));

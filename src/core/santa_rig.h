@@ -38,14 +38,12 @@ inline double brimDepth(double x, double y) {
     return bodyZ + 14. * ring + 4. * lean;
 }
 inline const std::vector<catmesh::Bone> &chain() {
-    // The solver's hat branch shares the leaf's speed gain but drops its 1.4/.9 idle:
-    // a hat droops from its tip and only lags a moving head, then settles back to the
-    // drawn shape. The drive stays soft so a head snap swings the pompom a fraction of
-    // the hat's width, like cloth, not a flag.
+    // Like the apple leaf, the attachment stays fixed and the joints become
+    // softer down the chain. The longer cloth needs more damping at the tip.
     static const std::vector<catmesh::Bone> bones = [] {
         const double physics[joints.size()][4] = {
-            {132, 16, 8, .21}, {117, 15, 8, .18}, {101, 13, 8, .16},
-            {86, 12, 8, .14}, {71, 11, 8, .12}, {58, 10, 8, .11}
+            {132, 16, 8, 0}, {94, 10, 10, .33}, {78, 8, 10, .30},
+            {65, 7, 10, .25}, {54, 6.5, 10, .21}, {44, 6, 10, .18}
         };
         std::vector<catmesh::Bone> chain(joints.size());
         for (size_t i = 0; i < chain.size(); ++i) {
@@ -62,8 +60,9 @@ inline const std::vector<catmesh::Bone> &chain() {
                               bone.rest.angle - parent.angle};
             }
             bone.length = along.norm();
-            bone.active = true;
+            bone.active = i != 0;
             bone.hat = true;
+            bone.phase = .6 * double(i);
             bone.stiffness = physics[i][0];
             bone.damping = physics[i][1];
             bone.limit = physics[i][2];

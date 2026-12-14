@@ -477,11 +477,11 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
         std::vector<char> namedEar(body.mesh->parts.size(),0);
         for(int part:body.earSwayParts)
             if(part>=0&&part<int(namedEar.size()))namedEar[part]=1;
-        // Antennae are standalone shapes, so they do not need the ear's cheek gate. Measure
-        // each named part in rest space, split the pair at the face line, and hinge about the
-        // base of its own stalk rather than a hard-coded coordinate.
-        struct AntennaHinge {int part;float centerX,rootY,span;bool left;};
-        std::vector<AntennaHinge> antennae;
+        // The stalk, two outlines and ball of each antenna share one bend.
+        struct Antenna {float top=INFINITY, root=-INFINITY;};
+        std::array<Antenna,2> antennae;
+        std::vector<int> antennaSide(body.mesh->parts.size(),-1);
+        std::vector<float> antennaBottom(body.mesh->parts.size());
         for(int part:body.antennaSwayParts){
             if(part<0||part>=int(body.mesh->parts.size()))continue;
             warpParts.push_back(part);
@@ -491,10 +491,15 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                     l=std::min(l,float(pt.x));r=std::max(r,float(pt.x));
                     t=std::min(t,float(pt.y));b=std::max(b,float(pt.y));
                 }
-            const float center=angle.x>1e-6?2*faceX-(l+r)*.5f:(l+r)*.5f;
-            if(l<=r&&t<=b)antennae.push_back({part,center,b,std::max(12.f,b-t),center<faceX});
+            if(l<=r && t<=b){
+                const int side = l+r < 2*faceX ? 0 : 1;
+                antennaSide[part]=side;
+                antennaBottom[part]=b;
+                antennae[side].top=std::min(antennae[side].top,t);
+                antennae[side].root=std::max(antennae[side].root,b);
+            }
         }
-        if(!earParts.empty()){
+        if(!warpParts.empty()){
             const bool follow=!body.earOutlineParts.empty();
             // Use the mesh's live view springs so the ear tips follow the same turn as the face.
             earHead.yaw=float(angle.x)*.64f;
@@ -503,6 +508,22 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
             earHead.dx=float(pose.dx+angle.x*5.);
             earHead.dy=float(pose.dy+angle.y*4.8);
             ears=[&](int part,catmesh::V rest,catmesh::V posed){
+                const int antenna = antennaSide[part];
+                if (antenna >= 0) {
+                    const auto &stalk = antennae[antenna];
+                    const float length = std::max(12.f, (stalk.root-stalk.top)*.8f);
+                    const bool ball = antennaBottom[part] < stalk.root-length*.55f;
+                    const float height = ball ? 1.f : std::clamp((stalk.root-float(rest.y))/length,0.f,1.f);
+                    const float bend = height*height*(3.f-2.f*height);
+                    const float tipWeight = float(catmesh::smooth((height-.4f)/.6f));
+                    const float lag = h.pose.earTip.value-h.pose.earSway.value;
+                    const float swing = length*(.62f*h.pose.earSway.value + .78f*tipWeight*lag);
+                    const float depth = (24.f+5.f*float(angle.y))*bend;
+                    const float dx = earHead.sy*depth + swing*bend;
+                    const float dy = earHead.cp*1.8f*bend + earHead.cy*earHead.sp*depth;
+                    return PointF(float(posed.x)+dx*earHead.cr-dy*earHead.sr,
+                                  float(posed.y)+dx*earHead.sr+dy*earHead.cr);
+                }
                 // Match the sampled outline before choosing the hinge and the ear axis.
                 if(angle.x>1e-6)rest.x=2*faceX-rest.x;
                 // Fade along the ear itself instead of a fixed horizontal band. The seam sits
@@ -556,23 +577,6 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                 // Nothing on the cheek is ever named: both weights are exactly zero below the
                 // ear root, so the face is drawn where the mesh put it, with no spring, no
                 // bone and no blend to undo.
-                // Overlapping antenna and ear vertices must keep their own hinges.
-                for(const auto& a:antennae){
-                    if(part!=a.part)continue;
-                    const float along=(a.rootY-float(rest.y))/a.span;
-                    if(along<=0.f)return PointF(float(posed.x),float(posed.y));
-                    float lift=std::clamp(along,0.f,1.f);
-                    lift=lift*lift*(3.f-2.f*lift);
-                    // The stalks take the same feed kick, live and undamped by the hinge, plus
-                    // the head trail; only the slow drift is mirrored.
-                    const float spring=h.pose.ear.value*.9f+h.pose.earSway.value*.55f;
-                    const float drift=std::sin(float(earHead.now)*.61f+(a.left?1.9f:4.1f))*.018f;
-                    const float swing=std::clamp(spring+drift*(a.left?1.f:-1.f),-.14f,.14f)*lift;
-                    const auto pivot=earHead.place(a.centerX-faceX,earHead.restY(a.rootY)-eyeY);
-                    const float ax=float(posed.x)-pivot.X,ay=float(posed.y)-pivot.Y;
-                    const float c=std::cos(swing),s=std::sin(swing);
-                    return PointF(pivot.X+ax*c-ay*s,pivot.Y+ax*s+ay*c);
-                }
                 if(weight==0.f&&hinge==0.f)return PointF(float(posed.x),float(posed.y));
                 PointF mixed{float(posed.x),float(posed.y)};
                 if(follow && weight>0.f){
@@ -648,7 +652,7 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                                                   // one spline, so moving the ear would nudge the cheek
                                                   // by a pixel even where the weight is zero. The mesh
                                                   // draws polylines everywhere else anyway.
-                                                  false);
+                                                  false, body.antennaSwayParts);
         worn->draw(g, catmesh::Pass::front, 0, INT_MAX, headClip, hat ? &body.overHat : nullptr);
         if(!body.earOutlineParts.empty() && std::abs(earHead.sy)>.001f){
             ScopedGraphicsState inside(g);

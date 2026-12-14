@@ -145,16 +145,16 @@ int main() {
     }
     {
         // The santa hat is drawn, not meshed, so its chain and skinning are the whole physics
-        // contract: six swinging joints that leave the hat tip alone and carry the pompom
-        // on the last one, and a still chain that has to be a no-op.
+        // contract: an anchored tip, gentle idle motion, and an end joint carrying the ball.
         const auto &chain = santa::chain();
         assert(chain.size() == 6);
-        for (auto &bone : chain)
-            assert(bone.active && bone.hat && !bone.tail && bone.stiffness > 0 && bone.limit > 0);
+        assert(!chain.front().active);
+        for (size_t i = 0; i < chain.size(); ++i)
+            assert(chain[i].active == (i != 0) && chain[i].hat && !chain[i].tail && chain[i].limit > 0);
         Motion idleHat;
         idleHat.step(chain, {}, .016, 12.);
-        for (auto &state : idleHat.states)
-            assert(std::abs(state.angle) < 1e-9);
+        assert(idleHat.states.front().angle == 0);
+        assert(std::abs(idleHat.states.back().angle) > .01 && std::abs(idleHat.states.back().angle) < 1);
         Motion still;
         still.states.assign(chain.size(), {});
         const V at{60, 40};
@@ -167,16 +167,19 @@ int main() {
         assert(std::abs(santa::crownDepth(tip)-santa::foldDepth(tip)) < 1e-9);
         assert((bent.apply(tip)-tip).norm() < 1e-9);
         assert(std::abs((bent.apply(ball+V{10,0},true)-bent.apply(ball,true)).norm()-10) < 1e-9);
-        Motion turning;
+        Motion turning, baseline;
         double peak = 0;
-        for (int i=0;i<180;++i) {
+        double excess = 0;
+        for (int i=0;i<240;++i) {
             const double time = i/60.;
             const double yaw = .5 * std::sin(std::min(time*2.2,1.57079632679));
             turning.step(chain,{yaw,0},1./60.,time);
-            peak=std::max(peak,(santa::DroopPose(turning).apply(ball,true)-ball).norm());
+            baseline.step(chain,{},1./60.,time);
+            excess=(santa::DroopPose(turning).apply(ball,true)-santa::DroopPose(baseline).apply(ball,true)).norm();
+            peak=std::max(peak,excess);
         }
-        assert(peak>5 && peak<9);
-        assert((santa::DroopPose(turning).apply(ball,true)-ball).norm()<.05);
+        assert(peak>5 && peak<11);
+        assert(excess<.05);
     }
     {
         // Ears are not their own shapes: each cat's ears live inside the one head outline that

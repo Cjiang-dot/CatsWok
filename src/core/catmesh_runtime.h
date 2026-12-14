@@ -156,8 +156,7 @@ struct Bone {
     // Bones named tail* form the cat's tail chain. They follow the pose's own tail phase
     // instead of the fixed idle rate, so banging the wok and hunting speed the sway up.
     bool tail = false;
-    // The santa hat borrows this spring solver but hangs from its tip: it has no idle
-    // flutter, only the lag of a real head turn, so it returns to the drawn droop at rest.
+    // The Santa hat uses the leaf motion with a quieter idle and a softer turn limit.
     bool hat = false;
     double stiffness = 0, damping = 0, limit = 0, drive = 0, phase = 0;
 };
@@ -186,6 +185,7 @@ struct Motion {
     // degree idles made its four segments whip around and wobble out of order. Scaled down
     // here so the leaf drifts; tail bones keep their own branch and are untouched by these.
     static constexpr double leafGain = 6., leafIdleSlow = 1.4, leafIdleFast = .9;
+    static constexpr double hatIdle = .36;
     void step(const std::vector<Bone> &bones, V angle, double dt, double time, V acceleration = {},
               bool jumped = false) {
         if (states.size() != bones.size()) {
@@ -193,8 +193,9 @@ struct Motion {
             // Seed the idle sine so a freshly equipped leaf starts mid-sway instead of
             // creeping up from zero, which reads as the animation replaying from the start.
             for (size_t i = 0; i < bones.size(); ++i)
-                if (bones[i].active && !bones[i].tail && !bones[i].hat)
-                    states[i].angle = std::sin(time * .9 + bones[i].phase * .5) * leafIdleSlow;
+                if (bones[i].active && !bones[i].tail)
+                    states[i].angle = std::sin(time * .9 + bones[i].phase * .5) * leafIdleSlow *
+                                      (bones[i].hat ? hatIdle : 1.);
             started = false;
         }
         V delta = started && !jumped ? angle - last : V{};
@@ -213,8 +214,9 @@ struct Motion {
                     continue;
                 auto &s = states[i];
                 double drive = cross(velocity, b.rest.rotate({1, 0}));
-                double target = drive * b.drive * leafGain + std::sin(time * .9 + b.phase * .5) * leafIdleSlow +
-                                std::sin(time * 2.3 + b.phase) * std::min(1., velocity.norm() / 1.5) * leafIdleFast;
+                const double drift = std::sin(time * .9 + b.phase * .5) * leafIdleSlow +
+                                     std::sin(time * 2.3 + b.phase) * std::min(1., velocity.norm() / 1.5) * leafIdleFast;
+                double target = drive * b.drive * leafGain + drift;
                 if (b.tail)
                     // Same two frequencies the vector cat drew its tail with, at the pose's
                     // phase: 1.85 rad/s at rest, up to ~4.7 while the wok is being banged. The
@@ -224,8 +226,7 @@ struct Motion {
                     target = drive * b.drive * 3 + std::sin(tail + b.phase) * (.77 + tailSwing * .385) +
                              std::sin(tail * 1.3 + b.phase) * (.245 + tailSwing * .1575);
                 else if (b.hat)
-                    // Give ordinary turns enough travel and round off the force of a snap.
-                    target = 5. * std::tanh(drive / 2.75) * b.drive * leafGain;
+                    target = 4. * std::tanh(drive / 4.) * b.drive * leafGain + hatIdle * drift;
                 if (b.parent >= 0)
                     target -= states[b.parent].speed * .05;
                 s.speed = std::clamp(s.speed + ((target - s.angle) * b.stiffness - s.speed * b.damping) * h, -7200.,
