@@ -38,9 +38,9 @@ function mesh(ctx, s, nodes, scale) {
     for (const [a,b,c] of s.part.triangles) {
         ctx.moveTo(...nodes[a]); ctx.lineTo(...nodes[b]); ctx.lineTo(...nodes[c]); ctx.closePath();
     }
-    ctx.strokeStyle = "#087da399";
+    ctx.strokeStyle = "rgba(45,108,162,.52)";
     ctx.stroke();
-    ctx.strokeStyle = "#00678f";
+    ctx.strokeStyle = "#1f5a8c";
     ctx.lineWidth = 1.4/scale;
     for (const [a,b] of s.part.constraints) {
         ctx.beginPath(); ctx.moveTo(...nodes[a]); ctx.lineTo(...nodes[b]); ctx.stroke();
@@ -48,7 +48,7 @@ function mesh(ctx, s, nodes, scale) {
     const weights = s.soft && s.nodes.size ? influence(s.part,nodes,s.nodes,s.radius) : null;
     if (weights) {
         ctx.save();
-        ctx.strokeStyle = "#14779d";
+        ctx.strokeStyle = "rgba(196,91,44,.55)";
         ctx.setLineDash([5/scale,4/scale]);
         for (const i of s.nodes) {
             ctx.beginPath();
@@ -60,31 +60,36 @@ function mesh(ctx, s, nodes, scale) {
     for (const [i,p] of nodes.entries()) {
         const selected = s.nodes.has(i);
         const weight = weights?.[i] ?? 0;
-        const tint = weight ? "hsl(" + (195-155*weight) + " 92% 66%)" : "#ebfcff";
-        const fill = selected ? "#ffc450" : tint;
+        const tint = weight ? "hsl(" + (210-188*weight) + " 78% " + (64-10*weight) + "%)" : "#fffdf8";
+        const fill = selected ? "#d65a28" : tint;
+        const stroke = selected ? "#fffdf8" : "#1f5a8c";
         const r = (selected ? 4.4 : 2.8)/scale;
+        ctx.lineWidth = (selected ? 1.6 : 1.1)/scale;
         if (s.part.nodes[i].corner) {
             ctx.fillStyle = fill;
+            ctx.strokeStyle = stroke;
             ctx.fillRect(p[0]-r,p[1]-r,2*r,2*r);
             ctx.strokeRect(p[0]-r,p[1]-r,2*r,2*r);
-        } else dot(ctx,p,r,fill,"#006289");
+        } else dot(ctx,p,r,fill,stroke);
     }
 }
 function skeleton(ctx, s, view, scale) {
-    ctx.lineWidth = 2/scale;
     for (const bone of s.project.bones) {
         const matrix = view.bones.get(bone.id).world;
         const a = transform(matrix,[0,0]), b = transform(matrix,[bone.length,0]);
         const active = bone.id === s.boneId;
-        const color = active ? "#ffb73b" : "#db4fbb";
-        ctx.strokeStyle = "#422345";
+        const color = active ? "#d65a28" : "#9c4371";
         ctx.beginPath();
-        ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke();
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 3/scale;
+        ctx.moveTo(...a); ctx.lineTo(...b);
+        ctx.strokeStyle = "rgba(255,253,248,.9)";
+        ctx.lineWidth = 4.8/scale;
         ctx.stroke();
-        dot(ctx,a,5/scale,color,"#422345");
-        dot(ctx,b,3/scale,color,"#422345");
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.6/scale;
+        ctx.stroke();
+        ctx.lineWidth = 1.5/scale;
+        dot(ctx,a,4.8/scale,color,"#fffdf8");
+        dot(ctx,b,3/scale,color,"#fffdf8");
     }
 }
 
@@ -219,20 +224,20 @@ export class Stage {
         const {ctx,w,h} = context($("pad"));
         const screen = ([x,y]) => [12+(x+1)*(w-24)/2,12+(y+1)*(h-24)/2];
         ctx.lineWidth = 1;
-        ctx.strokeStyle = "#475260";
+        ctx.strokeStyle = "#d5cdc0";
         ctx.strokeRect(12,12,w-24,h-24);
         ctx.beginPath();
         ctx.moveTo(w/2,12); ctx.lineTo(w/2,h-12);
         ctx.moveTo(12,h/2); ctx.lineTo(w-12,h/2); ctx.stroke();
-        for (const p of s.project.monitors) dot(ctx,screen(p),2.6,"#82929e","#253039");
-        for (const k of s.part.angleKeys) if (k.offsets.length) dot(ctx,screen(k.angle),3,"#da83ce","#462940");
+        for (const p of s.project.monitors) dot(ctx,screen(p),2.5,"#aba092","#faf8f3");
+        for (const k of s.part.angleKeys) if (k.offsets.length) dot(ctx,screen(k.angle),3.2,"#a84b7a","#faf8f3");
         const p = screen(s.angle);
-        ctx.strokeStyle = "#84dfc599";
+        ctx.strokeStyle = "rgba(196,91,44,.45)";
         ctx.setLineDash([3,4]); ctx.beginPath();
         ctx.moveTo(12,p[1]); ctx.lineTo(w-12,p[1]); ctx.moveTo(p[0],12); ctx.lineTo(p[0],h-12);
         ctx.stroke(); ctx.setLineDash([]);
-        dot(ctx,p,8,"#87e1c433","#87e1c455");
-        dot(ctx,p,4.8,"#87e1c4","#0f3027");
+        dot(ctx,p,8.5,"rgba(196,91,44,.16)","rgba(196,91,44,.32)");
+        dot(ctx,p,4.6,"#c45b2c","#fffdf9");
     }
 
     draw() {
@@ -256,9 +261,9 @@ export class Stage {
         if (s.tab === "rig") skeleton(ctx,s,view,this.scale);
         if (this.drag?.type === "box") {
             const {start,point} = this.drag;
-            ctx.fillStyle = "#189eae22";
-            ctx.strokeStyle = "#006893";
-            ctx.lineWidth = 1/this.scale;
+            ctx.fillStyle = "rgba(196,91,44,.10)";
+            ctx.strokeStyle = "#c45b2c";
+            ctx.lineWidth = 1.2/this.scale;
             ctx.fillRect(...start,...sub(point,start));
             ctx.strokeRect(...start,...sub(point,start));
         }

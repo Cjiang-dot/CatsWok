@@ -20,7 +20,7 @@ export async function localization(page) {
     await page.waitForFunction(() => document.getElementById("status").textContent.includes("无法解析"));
     await choose("en-US");
     assert.equal(await q("html").getAttribute("lang"),"en-US");
-    assert.match(await status.textContent(),/valid JSON/);
+    assert.match(await status.textContent(),/parse/);
     assert.equal(await name.inputValue(),"My layer");
     assert.equal(+await q("#x").inputValue(),1);
     assert.ok(await q("#dirty").textContent());

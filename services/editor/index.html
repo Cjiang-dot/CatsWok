@@ -11,12 +11,12 @@
 <body>
   <header>
     <div class="brand">
-      <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true">
-        <path fill="#85e2c4" d="M3 17 5 4q.5-2 2.6-.7l7 5.2q3.4-.7 6.8 0l7-5.2Q30.5 2 31 4l2 13c4 11-3 16-15 16S-1 28 3 17Z"/>
-        <g fill="#17232a"><ellipse cx="11.8" cy="19.1" rx="3.3" ry="4.1"/><ellipse cx="24.2" cy="19.1" rx="3.3" ry="4.1"/></g>
-        <path d="m15.8 24 2.2 1.8 2.2-1.8" fill="none" stroke="#17232a" stroke-width="1.8" stroke-linecap="round"/>
+      <svg viewBox="0 0 36 36" width="30" height="30" aria-hidden="true">
+        <path fill="#d46b3b" d="M3 17 5 4q.5-2 2.6-.7l7 5.2q3.4-.7 6.8 0l7-5.2Q30.5 2 31 4l2 13c4 11-3 16-15 16S-1 28 3 17Z"/>
+        <g fill="#2c231d"><ellipse cx="11.8" cy="19.1" rx="3.1" ry="3.8"/><ellipse cx="24.2" cy="19.1" rx="3.1" ry="3.8"/></g>
+        <path d="m15.8 24 2.2 1.8 2.2-1.8" fill="none" stroke="#2c231d" stroke-width="1.8" stroke-linecap="round"/>
       </svg>
-      <strong>CatsWok</strong><span data-label="studio"></span>
+      <strong>CatsWok</strong><span class="badge" data-label="studio"></span>
     </div>
     <div class="history row">
       <button data-act="undo" data-icon="undo" data-tip="undo"></button>
@@ -30,7 +30,7 @@
       <button data-act="export" data-icon="export" data-label="export"></button>
       <div class="split">
         <button class="primary" data-act="save" data-icon="save" data-label="savePack"></button>
-        <button class="primary" data-act="saveAs" data-icon="copy" data-tip="packSettings"></button>
+        <button class="primary" data-act="saveAs" data-icon="settings" data-tip="packSettings"></button>
       </div>
       <input type="file" accept=".catplugins,.catmesh" hidden id="file">
     </div>
@@ -55,12 +55,18 @@
         <button data-act="duplicate" data-icon="copy" data-tip="duplicate"></button>
         <button data-act="ungroup" data-icon="ungroup" data-tip="ungroup"></button>
         <div class="spacer"></div>
-        <button data-act="delete" data-icon="trash" data-tip="delete"></button>
+        <button class="danger" data-act="delete" data-icon="trash" data-tip="delete"></button>
       </div>
       <section id="appearance">
         <h2 data-icon="sliders" data-label="appearance"></h2>
-        <select id="semantic" data-tip="semanticGroup" hidden></select>
-        <input id="partName" data-tip="name" maxlength="150">
+        <label class="field" id="semanticRow" hidden>
+          <span data-label="semanticGroup"></span>
+          <select id="semantic" data-tip="semanticGroup" hidden></select>
+        </label>
+        <label class="field">
+          <span data-label="name"></span>
+          <input id="partName" data-tip="name" maxlength="150">
+        </label>
         <div class="paint" id="fillRow">
           <label><input type="checkbox" id="hasFill"><span data-label="fill"></span></label>
           <div class="swatch"><input type="color" id="fill" data-tip="fill"><input id="fillHex" maxlength="7" data-tip="color"></div>
@@ -83,10 +89,11 @@
           <button data-mode="animation" data-label="animation"></button>
         </div>
         <div class="spacer"></div>
+        <button data-act="soft" data-icon="soft" data-label="soft" data-tip="soft"></button>
         <button data-act="mesh" data-icon="mesh" data-label="mesh"></button>
         <button data-act="options" data-icon="sliders" data-tip="options"></button>
       </div>
-      <div id="stage">
+      <div id="stage" data-backdrop="checker">
         <canvas id="canvas" tabindex="0" data-tip="canvas"></canvas>
         <div class="tools row">
           <button data-tool="move" data-icon="cursor" data-tip="move"></button>
@@ -105,6 +112,11 @@
           <output id="zoom"></output>
           <button data-act="plus" data-icon="plus" data-tip="zoomIn"></button>
           <i></i><button data-act="fit" data-icon="fit" data-tip="fit"></button>
+        </div>
+        <div class="backdrops row">
+          <button data-backdrop="checker" data-tip="backdropChecker" class="active"></button>
+          <button data-backdrop="paper" data-tip="backdropPaper"></button>
+          <button data-backdrop="dark" data-tip="backdropDark"></button>
         </div>
       </div>
       <section id="timeline" hidden></section>
@@ -129,15 +141,18 @@
           <div class="axes">
             <canvas id="pad" data-tip="angle"></canvas>
             <div class="stack">
-              <label>X<input type="number" id="x" min="-1" max="1" step=".01"></label>
-              <label>Y<input type="number" id="y" min="-1" max="1" step=".01"></label>
+              <label><span data-label="yaw"></span><input type="number" id="x" min="-1" max="1" step=".01"></label>
+              <label><span data-label="pitch"></span><input type="number" id="y" min="-1" max="1" step=".01"></label>
               <button data-act="resetPose" data-label="resetPose"></button>
             </div>
           </div>
         </section>
         <section class="preview-options stack">
           <label class="check"><input type="checkbox" id="showCat" checked><span data-label="showCat"></span></label>
-          <select id="skin" data-tip="skin" hidden></select>
+          <label class="field" id="skinRow" hidden>
+            <span data-label="skin"></span>
+            <select id="skin" data-tip="skin" hidden></select>
+          </label>
           <label class="check"><input type="checkbox" id="sway"><span data-label="sway"></span></label>
           <button data-act="demo" data-icon="wave" data-label="demo"></button>
         </section>

@@ -83,7 +83,9 @@ export function showLayers(s) {
     const p = s.part, style = p.style;
     $("partName").value = display(p);
     const semantic = $("semantic");
-    semantic.hidden = p.role!==GROUP;
+    const hideSemantic = p.role!==GROUP;
+    semantic.hidden = hideSemantic;
+    if ($("semanticRow")) $("semanticRow").hidden = hideSemantic;
     if (!semantic.hidden) {
         semantic.replaceChildren(new Option(t.customGroup,""));
         for (const [id,key] of Object.entries(groups)) semantic.add(new Option(t[key],id));
