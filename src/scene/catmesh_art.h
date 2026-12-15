@@ -254,9 +254,17 @@ class MeshDrawing {
     }
     std::vector<RectF> boxes;
     CatExpression expression;
+    // The eye line of the finished mesh frame, as a unit direction. Head roll alone
+    // is not enough: a diagonal pose bends the line away from it (the nine-view blend
+    // adds its own tilt, up to ~10 degrees and even reversing the sign), so the two
+    // posed eye boxes are the only reliable source for the marks' orientation.
+    double lineCos=1,lineSin=0;
     void paintExpressionEye(Graphics& g,int i) const {
         const auto& box=boxes[i];
         const float x=box.X+box.Width*.5f,y=box.Y+box.Height*.5f;
+        const auto at=[&](float u,float v){
+            return PointF(float(x+u*lineCos-v*lineSin),float(y+u*lineSin+v*lineCos));
+        };
         const float width=std::min(expression.closed?2.2f:expression.effortWidth,
                                    .35f*std::min(box.Width,box.Height));
         if(width<=0.f)return;
@@ -268,7 +276,7 @@ class MeshDrawing {
         const float dx=std::min(box.Width*.36f,expression.closed?17.f:14.f);
         const float dy=std::min(box.Height*.25f,expression.closed?5.f:9.f);
         if(expression.closed){
-            mark.AddBezier(x-dx,y,x-dx*.47f,y+dy,x+dx*.47f,y+dy,x+dx,y);
+            mark.AddBezier(at(-dx,0.f),at(-dx*.47f,dy),at(dx*.47f,dy),at(dx,0.f));
         }else{
             const auto &part = model.parts[i];
             const auto &group = model.names[part.parent];
@@ -286,7 +294,7 @@ class MeshDrawing {
                 direction=(left+right)*.5<catmesh::mirrorAxis?1.f:-1.f;
             }
             const float inward=dx*direction*(catmesh::mirroredPart(model,frame,i)?-1.f:1.f);
-            const PointF points[]={{x-inward,y-dy},{x+inward,y},{x-inward,y+dy}};
+            const PointF points[]={at(-inward,-dy),at(inward,0.f),at(-inward,dy)};
             mark.AddLines(points,3);
         }
         g.DrawPath(&pen,&mark);
@@ -326,7 +334,7 @@ class MeshDrawing {
                 const std::vector<int> &warpParts = {}, const VertexWarp &warp = {},
                 bool smoothWarped = true, const std::vector<int> &subdivideWarpParts = {})
         : model(m), frame(catmesh::evaluate(m, angle, motion, hideArms)), paths(m.parts.size()),
-          boxes(m.parts.size()),expression(expression) {
+          boxes(m.parts.size()),expression(expression),lineCos(pose.cosRoll),lineSin(pose.sinRoll) {
         catmesh::applyPose(frame, pose);
         auto gazes = [&](int part) {
             for (int p : gaze)
@@ -398,6 +406,22 @@ class MeshDrawing {
                     path.CloseFigure();
             }
             boxes[i] = {l, t, r - l, b - t};
+        }
+        // Take the eye line from the two finished eye boxes. Every spring, the
+        // nine-view blend and the pose have already been baked into these centres,
+        // so a diagonal turn tilts the marks by exactly the amount the face does.
+        int marks[2] = {-1,-1};
+        int count = 0;
+        for (size_t i = 0; i < model.parts.size() && count < 2; ++i)
+            if (model.parts[i].effortMark && paths[i])
+                marks[count++] = int(i);
+        if (count == 2) {
+            const auto &a = boxes[marks[0]], &b = boxes[marks[1]];
+            double ux = (b.X+b.Width*.5) - (a.X+a.Width*.5);
+            double uy = (b.Y+b.Height*.5) - (a.Y+a.Height*.5);
+            if (ux < 0) { ux = -ux; uy = -uy; } // keep +x as the marks' u axis
+            const double len = std::hypot(ux,uy);
+            if (ux > .3*len) { lineCos = ux/len; lineSin = uy/len; }
         }
     }
     bool hasPart(int part) const {
