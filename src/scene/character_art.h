@@ -722,6 +722,16 @@ inline void paw(Graphics& g, PointF grip, PointF shoulder, int side, const plugi
         const PointF surface{center.X-tangent.Y*y,center.Y+tangent.X*y};
         return surface+PointF(tangent.X*beyond,tangent.Y*beyond);
     };
+    if (body.ballPaws) {
+        // Round hand on the grip, no arm: the same grip point the built-in arm reaches.
+        const PointF at = pose(character::armSpan, 0.f);
+        constexpr float radius = 27.9f;
+        SolidBrush cream(rgb(body.palette[0]));
+        Pen edge(rgb(body.palette[1]), 2.1f);
+        g.FillEllipse(&cream, at.X - radius, at.Y - radius, radius * 2, radius * 2);
+        g.DrawEllipse(&edge, at.X - radius, at.Y - radius, radius * 2, radius * 2);
+        return;
+    }
     GraphicsPath coat;
     svg_asset::appendPath(coat,material,pose);
 

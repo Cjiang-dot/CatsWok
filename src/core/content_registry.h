@@ -47,7 +47,7 @@ struct Entry {
     Kind kind = Kind::prop;
     std::wstring name, description;
     int price = 0, tier = 0, giftRegion = -1;
-    bool free = true, alternate = false, meshArms = false;
+    bool free = true, alternate = false, meshArms = false, ballPaws = false;
     unsigned expressionInk = 0x2A2320;
     std::vector<int> whiskerParts;
     // The head fill and outline that follow the original rig around the ears.

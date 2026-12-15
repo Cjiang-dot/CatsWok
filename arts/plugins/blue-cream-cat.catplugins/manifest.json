@@ -16,7 +16,7 @@
       "name": "character.blue-cream-cat",
       "asset": "assets/character/blue-cream-cat/character.catmesh",
       "mode": "catmesh",
-      "armMode": "builtin-ik",
+      "armMode": "ball-paws",
       "expressionInk": "#2A2320",
       "earSway": ["shape_4", "shape_5"],
       "armPalette": {

@@ -461,8 +461,12 @@ struct Assets {
                     m->parts[i].pass = catmesh::Pass::hidden;
                 e.mesh = m;
             }
-            e.meshArms =
-                choice<bool>(j.text("armMode", "builtin-ik"), {{"builtin-ik", false}, {"mesh-arms", true}});
+            const auto armMode = choice<std::string>(j.text("armMode", "builtin-ik"),
+                                                     {{"builtin-ik", "builtin-ik"},
+                                                      {"mesh-arms", "mesh-arms"},
+                                                      {"ball-paws", "ball-paws"}});
+            e.meshArms = armMode == "mesh-arms";
+            e.ballPaws = armMode == "ball-paws";
             if (j.has("armPalette")) {
                 auto &v = j.at("armPalette");
                 int i = 0;
