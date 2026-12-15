@@ -254,7 +254,6 @@ class MeshDrawing {
     }
     std::vector<RectF> boxes;
     CatExpression expression;
-    float faceCenter;
     void paintExpressionEye(Graphics& g,int i) const {
         const auto& box=boxes[i];
         const float x=box.X+box.Width*.5f,y=box.Y+box.Height*.5f;
@@ -271,7 +270,22 @@ class MeshDrawing {
         if(expression.closed){
             mark.AddBezier(x-dx,y,x-dx*.47f,y+dy,x+dx*.47f,y+dy,x+dx,y);
         }else{
-            const float inward=x<faceCenter?dx:-dx;
+            const auto &part = model.parts[i];
+            const auto &group = model.names[part.parent];
+            const auto side = std::string_view(group).substr(group.find_last_of('_')+1);
+            // Bind the point to the authored eye. A turned face can put both
+            // eyes on the same side of the head pivot.
+            float direction = side=="left" ? 1.f : -1.f;
+            if (side!="left" && side!="right") {
+                double left=INFINITY,right=-INFINITY;
+                for (const auto &path:part.paths)
+                    for (auto point:path.points) {
+                        left=std::min(left,point.x);
+                        right=std::max(right,point.x);
+                    }
+                direction=(left+right)*.5<catmesh::mirrorAxis?1.f:-1.f;
+            }
+            const float inward=dx*direction*(catmesh::mirroredPart(model,frame,i)?-1.f:1.f);
             const PointF points[]={{x-inward,y-dy},{x+inward,y},{x-inward,y+dy}};
             mark.AddLines(points,3);
         }
@@ -312,7 +326,7 @@ class MeshDrawing {
                 const std::vector<int> &warpParts = {}, const VertexWarp &warp = {},
                 bool smoothWarped = true, const std::vector<int> &subdivideWarpParts = {})
         : model(m), frame(catmesh::evaluate(m, angle, motion, hideArms)), paths(m.parts.size()),
-          boxes(m.parts.size()),expression(expression),faceCenter(float(pose.pivot.x+pose.dx)) {
+          boxes(m.parts.size()),expression(expression) {
         catmesh::applyPose(frame, pose);
         auto gazes = [&](int part) {
             for (int p : gaze)
