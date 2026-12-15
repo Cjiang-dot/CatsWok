@@ -66,6 +66,7 @@ struct AnimationClock {
 };
 struct PageCache {
     Raster page;
+    Raster frame;   // offscreen composite target so overlay primitives never show half-drawn
     std::uint64_t key=0;
     bool ready=false;
     int footerSource=0;
@@ -138,26 +139,39 @@ struct PageCache {
         const int footer=std::clamp(int(std::lround((logicalHeight-48)*scale)),top,height);
         const int body=footer-top;
         const int offset=std::clamp(int(std::lround(scroll*scale)),0,std::max(0,footerSource-top-body));
-        bool ok=BitBlt(target,0,0,width,top,page.dc,0,0,SRCCOPY)!=FALSE;
-        if(body)ok=(BitBlt(target,0,top,width,body,page.dc,0,top+offset,SRCCOPY)!=FALSE) && ok;
-        if(height>footer)ok=(BitBlt(target,0,footer,width,height-footer,page.dc,0,footerSource,SRCCOPY)!=FALSE) && ok;
-        if(ok && ui.trayEditor(game) && (ui.dragTray>=0 || !ui.traySettles.empty())){
-            Gdiplus::Graphics graph(target);
+        // Draw the live tray layer and focus border into an offscreen frame, then present the
+        // finished frame in one blit. Painting these directly on the window HDC exposes each
+        // GDI+ primitive as it is drawn, so a dragged tray briefly shows its top face without
+        // its side walls - the flat-box flicker seen while dragging. The extra frame is only
+        // allocated while there is something live to composite.
+        const bool live=ui.trayEditor(game) && (ui.dragTray>=0 || !ui.traySettles.empty());
+        bool focus=false;Gdiplus::RectF focusRect{};
+        if(ui.focus>=0 && ui.focus<int(ui.entries(game).size())){
+            auto rect=ui.card(game,ui.focus,logicalWidth);rect.Y+=float(ui.scroll-scroll);
+            if(rect.Y+rect.Height>=ui.top(game) && rect.Y<logicalHeight-48){focusRect=rect;focus=true;}
+        }
+        const bool composite=live||focus;
+        HDC dest=target;
+        if(composite){if(!frame.resize(width,height))return false;dest=frame.dc;}
+        bool ok=BitBlt(dest,0,0,width,top,page.dc,0,0,SRCCOPY)!=FALSE;
+        if(body)ok=(BitBlt(dest,0,top,width,body,page.dc,0,top+offset,SRCCOPY)!=FALSE) && ok;
+        if(height>footer)ok=(BitBlt(dest,0,footer,width,height-footer,page.dc,0,footerSource,SRCCOPY)!=FALSE) && ok;
+        if(ok && composite){
+            Gdiplus::Bitmap image(width,height,width*4,PixelFormat32bppPARGB,static_cast<BYTE*>(frame.pixels));
+            Gdiplus::Graphics graph(&image);
             graph.SetPageUnit(Gdiplus::UnitPixel);
             graph.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
             graph.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
             graph.ScaleTransform(scale,scale);
-            ui.paintTrayOverlay(graph,game,logicalWidth,logicalHeight);
-        }
-        if(ui.focus>=0 && ui.focus<int(ui.entries(game).size())){
-            auto rect=ui.card(game,ui.focus,logicalWidth);rect.Y+=float(ui.scroll-scroll);
-            if(rect.Y+rect.Height>=ui.top(game) && rect.Y<logicalHeight-48){
-                Gdiplus::Graphics graph(target);graph.SetPageUnit(Gdiplus::UnitPixel);
-                graph.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);graph.ScaleTransform(scale,scale);
+            if(live)ui.paintTrayOverlay(graph,game,logicalWidth,logicalHeight);
+            if(focus){
                 graph.SetClip(Gdiplus::RectF(16,ui.top(game)-1,logicalWidth-32.f,logicalHeight-48-ui.top(game)+1));
                 Gdiplus::Pen border(art::rgb(0xC9BB9B),1);
-                graph.DrawRectangle(&border,rect.X+1,rect.Y+1,rect.Width-2,rect.Height-2);
+                graph.DrawRectangle(&border,focusRect.X+1,focusRect.Y+1,focusRect.Width-2,focusRect.Height-2);
             }
+            graph.Flush(Gdiplus::FlushIntentionSync);
+            if(graph.GetLastStatus()!=Gdiplus::Ok)ok=false;
+            if(ok)ok=BitBlt(target,0,0,width,height,frame.dc,0,0,SRCCOPY)!=FALSE;
         }
         return ok;
     }
