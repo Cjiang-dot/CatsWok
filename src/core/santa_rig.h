@@ -21,7 +21,7 @@ inline double crownDepth(catmesh::V p) {
     const double center = joints[0].x + (2. - joints[0].x) * height;
     const double width = 6. + 41. * height;
     const double u = (p.x - center) / width;
-    return bodyZ + 27. * height * std::max(0., 1. - u * u);
+    return bodyZ + 36. * height * std::max(0., 1. - u * u);
 }
 inline double foldDepth(catmesh::V p) {
     const double wrap = catmesh::smooth((p.y - joints[0].y) / (pompomCenter.y - joints[0].y));
@@ -35,15 +35,15 @@ inline double brimDepth(double x, double y) {
     const double u = (x - 1.) / 47.;
     const double ring = std::sqrt(std::max(0., 1. - u * u));
     const double lean = std::clamp((y - 58.) / 25., -1., 1.);
-    return bodyZ + 14. * ring + 4. * lean;
+    return bodyZ + 20. * ring + 6. * lean;
 }
 inline const std::vector<catmesh::Bone> &chain() {
     // Like the apple leaf, the attachment stays fixed and the joints become
     // softer down the chain. The longer cloth needs more damping at the tip.
     static const std::vector<catmesh::Bone> bones = [] {
         const double physics[joints.size()][4] = {
-            {132, 16, 8, 0}, {94, 10, 10, .33}, {78, 8, 10, .30},
-            {65, 7, 10, .25}, {54, 6.5, 10, .21}, {44, 6, 10, .18}
+            {132, 16, 8, 0}, {106, 11, 8, .23}, {86, 9, 9, .32},
+            {72, 8, 10, .35}, {59, 7, 11, .37}, {47, 6, 12, .38}
         };
         std::vector<catmesh::Bone> chain(joints.size());
         for (size_t i = 0; i < chain.size(); ++i) {

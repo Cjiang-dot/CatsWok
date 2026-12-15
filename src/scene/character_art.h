@@ -438,7 +438,10 @@ inline std::unique_ptr<MeshDrawing> dressedCat(Graphics& g,const plugins::Entry&
                         point = cloth.apply(rest, pompom);
                         depth = santa::foldDepth(pompom ? santa::pompomCenter : rest);
                     }
-                    return cap.project(float(point.x), float(point.y), float(depth));
+                    // The near end of the band sits lower as it curves around the crown.
+                    const float wrap = 3.5f * cap.sy * std::clamp(float(rest.x)/47.f,-1.f,1.f) *
+                                       float(catmesh::smooth((rest.y-3.)/43.));
+                    return cap.project(float(point.x), float(point.y)+wrap, float(depth));
                 }, true, layer >= 4 ? 2 : 0);
                 svg_asset::fillPath(g, path, art);
                 svg_asset::strokePath(g, path, art);

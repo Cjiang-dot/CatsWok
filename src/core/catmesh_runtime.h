@@ -162,6 +162,7 @@ struct Bone {
 };
 struct Spring {
     double angle = 0, speed = 0;
+    double turn = 0;
 };
 struct Motion {
     std::vector<Spring> states;
@@ -225,9 +226,17 @@ struct Motion {
                     // travels under three units and reads as a breath rather than a wag.
                     target = drive * b.drive * 3 + std::sin(tail + b.phase) * (.77 + tailSwing * .385) +
                              std::sin(tail * 1.3 + b.phase) * (.245 + tailSwing * .1575);
-                else if (b.hat)
-                    target = 4. * std::tanh(drive / 4.) * b.drive * leafGain + hatIdle * drift;
-                if (b.parent >= 0)
+                else if (b.hat) {
+                    const double headTurn = 4. * std::tanh(drive / 4.);
+                    const bool followsCloth = b.parent >= 0 && bones[b.parent].active;
+                    // Each joint follows the turn already received by the section above it.
+                    // A reversal can reach the fold while the tip is still moving the old way.
+                    const double input = followsCloth ? states[b.parent].turn : headTurn;
+                    const double rate = followsCloth ? 17. : 32.;
+                    s.turn += (input - s.turn) * (1. - std::exp(-rate * h));
+                    target = s.turn * b.drive * leafGain + hatIdle * drift;
+                }
+                if (b.parent >= 0 && !b.hat)
                     target -= states[b.parent].speed * .05;
                 s.speed = std::clamp(s.speed + ((target - s.angle) * b.stiffness - s.speed * b.damping) * h, -7200.,
                                      7200.);

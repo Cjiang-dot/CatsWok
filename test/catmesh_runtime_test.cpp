@@ -183,6 +183,16 @@ int main() {
         }
         assert(peak>5 && peak<11);
         assert(excess<.05);
+
+        Motion reversing;
+        for (int i=0;i<=30;++i)
+            reversing.step(chain,{i/36.,0},1./60.,i/60.);
+        bool tipStillMoving = false;
+        for (int i=1;i<=14;++i) {
+            reversing.step(chain,{(30-i)/36.,0},1./60.,(30+i)/60.);
+            tipStillMoving |= reversing.states[1].angle < 0 && reversing.states.back().angle > 0;
+        }
+        assert(tipStillMoving);
     }
     {
         // Ears are not their own shapes: each cat's ears live inside the one head outline that
