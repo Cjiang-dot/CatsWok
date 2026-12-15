@@ -85,9 +85,13 @@ struct PageCache {
         mix(game.stallPage);mix(game.focusedStall+1);mix(game.claimedStallRewards);
         mix(game.soupChance);mix(game.alternateSoup);mix(game.ownsSaucepan());mix(int(std::lround(game.soupRemaining*10)));
         mix(game.preferredSlot+1);mix(game.biasChance);mix(ui.settingsPage);
-        mix(ui.trayBatch);mix(ui.selectedTrays.size());mix(ui.dragMoves.size());mix(ui.dragValid);mix(ui.traySettleFrame);
+        mix(ui.trayBatch);mix(ui.selectedTrays.size());mix(ui.dragTray+1);
+        // Only the set of live trays belongs to the cached page. Their animation frame and
+        // sub-cell drag offset are painted on the overlay, so they must not rebuild the page.
+        for(const auto& entry:ui.traySettles)
+            if(!ui.trayIsDragged(entry.first))mix(entry.first+1);
+        mix(0);
         for(int id:ui.selectedTrays)mix(id);
-        for(const auto& [id,p]:ui.dragMoves){mix(id);mix(p.gx);mix(p.gy);mix(p.layer);mix(p.flipped);}
         for(const auto& id:ui.traySelection){mix(id.size());for(unsigned char c:id)mix(c);}
         for(const auto& [id,p]:game.inventory.trayPositions){
             mix(id.size());for(unsigned char c:id)mix(c);
@@ -114,7 +118,7 @@ struct PageCache {
             auto view=ui;view.scroll=0;view.focus=-1;
             int fullHeight=logicalHeight;
             if(album)fullHeight=std::max(logicalHeight,int(UI::stallContentHeight(game.stallPage))+48);
-            else{
+            else if(game.kitchenTab!=5){
                 const int rows=(int(view.entries(game).size())+1)/2;
                 fullHeight=std::max(logicalHeight,int(view.top(game)+rows*view.rowHeight(game)+48));
             }
@@ -123,7 +127,7 @@ struct PageCache {
             {
                 Gdiplus::Bitmap image(width,pixelsHeight,width*4,PixelFormat32bppPARGB,static_cast<BYTE*>(page.pixels));
                 Gdiplus::Graphics graph(&image);graph.ScaleTransform(scale,scale);
-                view.paint(graph,game,logicalWidth,fullHeight);
+                view.paint(graph,game,logicalWidth,fullHeight,true);
                 graph.Flush(Gdiplus::FlushIntentionSync);
                 if(graph.GetLastStatus()!=Gdiplus::Ok){ready=false;return false;}
             }
@@ -137,6 +141,14 @@ struct PageCache {
         bool ok=BitBlt(target,0,0,width,top,page.dc,0,0,SRCCOPY)!=FALSE;
         if(body)ok=(BitBlt(target,0,top,width,body,page.dc,0,top+offset,SRCCOPY)!=FALSE) && ok;
         if(height>footer)ok=(BitBlt(target,0,footer,width,height-footer,page.dc,0,footerSource,SRCCOPY)!=FALSE) && ok;
+        if(ok && ui.trayEditor(game) && (ui.dragTray>=0 || !ui.traySettles.empty())){
+            Gdiplus::Graphics graph(target);
+            graph.SetPageUnit(Gdiplus::UnitPixel);
+            graph.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+            graph.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+            graph.ScaleTransform(scale,scale);
+            ui.paintTrayOverlay(graph,game,logicalWidth,logicalHeight);
+        }
         if(ui.focus>=0 && ui.focus<int(ui.entries(game).size())){
             auto rect=ui.card(game,ui.focus,logicalWidth);rect.Y+=float(ui.scroll-scroll);
             if(rect.Y+rect.Height>=ui.top(game) && rect.Y<logicalHeight-48){

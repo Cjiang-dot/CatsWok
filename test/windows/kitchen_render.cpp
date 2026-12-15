@@ -81,6 +81,74 @@ int main(){
             }
         }
 
+        game.kitchenTab=5;ui.settingsPage=3;ui.selectedTrays.clear();ui.dragMoves.clear();
+        ui.traySettles.clear();ui.note.clear();
+        {
+            const auto base=PageCache::fingerprint(ui,game,803,650,2.5f);
+            ui.dragResidual={7.f,-3.f};
+            require(base==PageCache::fingerprint(ui,game,803,650,2.5f),
+                    "A sub-cell tray offset rebuilt the cached page");
+            ui.dragResidual={};ui.traySettleFrame+=9;
+            require(base==PageCache::fingerprint(ui,game,803,650,2.5f),
+                    "A settle animation frame rebuilt the cached page");
+            ui.traySettles[0]={1.0,false};
+            require(base!=PageCache::fingerprint(ui,game,803,650,2.5f),
+                    "A new settling tray left the cached page stale");
+            ui.traySettles.clear();
+            require(base==PageCache::fingerprint(ui,game,803,650,2.5f),
+                    "Removing a settling tray left the cached page stale");
+
+            constexpr float scale=2.f;
+            Raster first,moving;
+            require(first.resize(1606,1040) && moving.resize(1606,1040),"Tray render allocation failed");
+            const art::TrayLayout layout(game);
+            require(!layout.order.empty(),"Tray fixture has no visible tray");
+            const int tray=layout.order.front();
+            ui.dragTray=tray;
+            ui.selectedTrays.insert(tray);
+            ui.dragValid=true;
+            PageCache cache;
+            auto draw=[&](Raster& image){
+                require(cache.draw(image.dc,ui,game,image.width,image.height,scale,0),
+                        "The live tray overlay could not render");
+            };
+            draw(first);
+            ui.dragResidual={7.f,-3.f};
+            draw(moving);
+            GdiFlush();
+            const auto area=ui.trayOverlayBounds(game,803,520);
+            const auto* a=static_cast<const unsigned*>(first.pixels);
+            const auto* b=static_cast<const unsigned*>(moving.pixels);
+            unsigned changed=0;
+            for(int y=0;y<first.height;++y)for(int x=0;x<first.width;++x){
+                const auto i=y*first.width+x;
+                if((a[i]&0xffffffu)==(b[i]&0xffffffu))continue;
+                ++changed;
+                require(x>=int(area.X*scale)-1 && x<=int((area.X+area.Width)*scale)+1 &&
+                        y>=int(area.Y*scale)-1 && y<=int((area.Y+area.Height)*scale)+1,
+                        "A tray repaint escaped the board");
+            }
+            require(changed>100,"A sub-cell drag failed to move rendered tray pixels before the first grid step");
+            const auto start=std::chrono::steady_clock::now();
+            for(int frame=0;frame<600;++frame){
+                auto target=layout.positions[tray];
+                target.gx+=(frame/30)%2;
+                ui.dragMoves[tray]=target;
+                ui.dragValid=frame%40<20;
+                ui.dragResidual={float(frame%17-8),float(frame%7-3)};
+                ui.traySettles[tray]={0.,false};
+                ui.traySettleTime=.01*(frame%30);
+                draw(moving);
+            }
+            require(cache.builds==1,"Moving or settling a live tray rebuilt the cached page");
+            const auto elapsed=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start);
+            std::printf("600 live tray paints at 200%% DPI, %u cached page build, %.2f ms/paint.\n",
+                        cache.builds,elapsed.count()/600);
+            ui.cancelPointer();
+            ui.selectedTrays.clear();
+            ui.traySettles.clear();
+        }
+
         game.kitchenTab=4;ui.scroll=54;ui.focus=-1;
         constexpr int width=2007,height=1625;constexpr float scale=2.5f;
         Raster destination;require(destination.resize(width,height),"Benchmark allocation failed");PageCache cache;

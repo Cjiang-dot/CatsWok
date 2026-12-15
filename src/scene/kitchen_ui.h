@@ -283,32 +283,44 @@ struct UI {
         SolidBrush brush(Color(32,0x3A,0x34,0x2C));
         g.FillEllipse(&brush,art::saucepanSpot.x-w/2,art::saucepanSpot.y-h/2,w,h);
     }
-    void paintTrayEditor(Graphics& g,const Game& game,int width){
+    enum class TrayLayer { all, still, live };
+    bool trayIsDragged(int id) const {return dragTray>=0 && selectedTrays.count(id)!=0;}
+    // The cached page owns the still trays. A tray that is being dragged or settling is painted
+    // on the overlay instead, so pointer motion and settle frames never rebuild the whole page.
+    void paintTrayBoard(Graphics& g,const Game& game,int width,TrayLayer layer) const{
+        const bool overlayOnly=layer==TrayLayer::live;
+        art::TrayLayout layout(game);
+        const auto board=trayBoard(layout,width,game);
+        art::ScopedGraphicsState canvas(g);
+        g.SetClip(board.rect,CombineModeIntersect);
+        if(!overlayOnly)ghostInk(g,game,board);
+        g.TranslateTransform(board.x,board.y);g.ScaleTransform(board.scale,board.scale);
+        if(!overlayOnly && game.ownsSaucepan())ghostSaucepan(g);
+        // Draw the drag at its target even when the drop is blocked. Snapping a rejected
+        // tray back to its old cell made the box jump under the cursor mid-drag; the red
+        // outline now carries the warning while the box keeps following the pointer.
+        if(layer!=TrayLayer::still && !dragMoves.empty()){
+            for(const auto& [id,p]:dragMoves)layout.positions[id]=p;
+            layout.sort();
+        }
+        for(int id:layout.order){
+            const auto settle=traySettles.find(id);
+            const bool dragging=trayIsDragged(id);
+            const bool live=dragging || settle!=traySettles.end();
+            if(layer!=TrayLayer::all && live!=overlayOnly)continue;
+            art::brickTray(g,layout.positions[id],id,false,game.biasChance,true,0,
+                           selectedTrays.count(id)!=0,dragging && !dragValid &&
+                               (!dragMoves.empty() || dragResidual.x!=0 || dragResidual.y!=0),0,
+                           settle!=traySettles.end()?&settle->second:nullptr,traySettleTime,
+                           dragging?dragResidual:kitchen::Vec{});
+        }
+    }
+    void paintTrayEditor(Graphics& g,const Game& game,int width,bool omitLiveTrays){
         art::TrayLayout layout(game);
         const auto board=trayBoard(layout,width,game);
         text(g,msg::trayLayoutHelp.wide(),32,178,width-64.f,12,0x67563F,false,24);
         art::roundBox(g,0xEDE4CF,board.rect.X,board.rect.Y,board.rect.Width,board.rect.Height,12);
-        {
-            art::ScopedGraphicsState canvas(g);g.SetClip(board.rect,CombineModeIntersect);
-            ghostInk(g,game,board);
-            g.TranslateTransform(board.x,board.y);g.ScaleTransform(board.scale,board.scale);
-            if(game.ownsSaucepan())ghostSaucepan(g);
-            // Draw the drag at its target even when the drop is blocked. Snapping a rejected
-            // tray back to its old cell made the box jump under the cursor mid-drag; the red
-            // outline now carries the warning while the box keeps following the pointer.
-            if(!dragMoves.empty()){
-                for(const auto& [id,p]:dragMoves)layout.positions[id]=p;
-                layout.sort();
-            }
-            for(int id:layout.order){
-                const auto settle=traySettles.find(id);
-                const bool dragging=dragMoves.count(id)!=0;
-                art::brickTray(g,layout.positions[id],id,false,game.biasChance,true,0,
-                               selectedTrays.count(id)!=0 || dragging,dragging && !dragValid,0,
-                               settle!=traySettles.end()?&settle->second:nullptr,traySettleTime,
-                               dragging?dragResidual:kitchen::Vec{});
-            }
-        }
+        paintTrayBoard(g,game,width,omitLiveTrays?TrayLayer::still:TrayLayer::all);
         const bool selected=!selectedTrays.empty();
         std::wstring info=note;
         if(info.empty() && selected)
@@ -323,6 +335,21 @@ struct UI {
         button(g,trayTools(2,width),msg::flipTray.wide(),false,selected);
         button(g,trayTools(3,width),msg::restoreTrayLayout.wide(),false,!game.inventory.trayPositions.empty());
         if(layout.pages>1)button(g,trayTools(4,width),msg::trayPage.format(layout.page+1,layout.pages));
+    }
+    // Device-independent bounds of the live tray layer, after the same fit transform that
+    // paintSettings applies. The window uses this to repaint only the moving boxes.
+    RectF trayOverlayBounds(const Game& game,int width,int height) const{
+        const auto board=trayBoard(art::TrayLayout(game),width,game);
+        const float fit=regionFit(height);
+        return {board.rect.X*fit+width*(1-fit)/2,board.rect.Y*fit+122*(1-fit),
+                board.rect.Width*fit,board.rect.Height*fit};
+    }
+    void paintTrayOverlay(Graphics& g,const Game& game,int width,int height) const{
+        if(!trayEditor(game) || (dragTray<0 && traySettles.empty()))return;
+        const float fit=regionFit(height);
+        art::ScopedGraphicsState state(g);
+        if(fit<1){g.TranslateTransform(width*(1-fit)/2,122*(1-fit));g.ScaleTransform(fit,fit);}
+        paintTrayBoard(g,game,width,TrayLayer::live);
     }
     bool clickTrayEditor(Game& game,float x,float y,int width){
         const art::TrayLayout layout(game);
@@ -585,14 +612,14 @@ static std::vector<std::wstring> details(const plugins::PackInfo& p,int width){
         pending=std::move(prefs);reloadRequested=true;return true;
     }
 
-    void paintSettings(Graphics& g,const Game& game,int width,int height){
+    void paintSettings(Graphics& g,const Game& game,int width,int height,bool omitLiveTrays){
         const float fit=regionFit(height);const art::ScopedGraphicsState state(g);
         if(fit<1){g.TranslateTransform(width*(1-fit)/2,122*(1-fit));g.ScaleTransform(fit,fit);}
         const auto& input=game.controls;
         button(g,{25,130,135,30},msg::controls.wide(),settingsPage==0);
         button(g,{172,130,135,30},msg::favoriteOdds.wide(),settingsPage==1);
         button(g,trayEditorTab(),msg::trayLayoutTitle.wide(),settingsPage==3);
-        if(settingsPage==3){paintTrayEditor(g,game,width);return;}
+        if(settingsPage==3){paintTrayEditor(g,game,width,omitLiveTrays);return;}
         if(settingsPage==2){paintPlugins(g,game,width);return;}
         if(settingsPage==1){paintBiasSettings(g,game,width);return;}
         art::roundBox(g,0xFFFCF2,22,170,width-44.f,143,11);
@@ -728,7 +755,7 @@ static std::vector<std::wstring> details(const plugins::PackInfo& p,int width){
             }
         }
     }
-    void paint(Graphics& g, const Game& game, int width, int height) {
+    void paint(Graphics& g, const Game& game, int width, int height, bool omitLiveTrays=false) {
         constrain(game, height);
         paintHeader(g, game, width);
         if (game.kitchenTab == 4) {
@@ -736,7 +763,7 @@ static std::vector<std::wstring> details(const plugins::PackInfo& p,int width){
             return;
         }
         if (game.kitchenTab == 5) {
-            paintSettings(g, game, width, height);
+            paintSettings(g, game, width, height, omitLiveTrays);
             return;
         }
         paintFilters(g, game, width);

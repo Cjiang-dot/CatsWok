@@ -182,6 +182,14 @@ int main(){
             require(ui.pointerMove(shop,halfX,y,820,650,2.05) && ui.dragMoves.empty() &&
                     ui.dragResidual.x>art::trayStepX*.2f && !ui.pointerMove(shop,halfX,y,820,650,2.06),
                     "A sub-cell drag neither follows the pointer nor requests a repaint");
+            {
+                Gdiplus::Bitmap image(820,650,PixelFormat32bppPARGB);
+                Gdiplus::Graphics graph(&image);
+                graph.ScaleTransform(1.4f,1.4f);
+                ui.paintTrayOverlay(graph,shop,820,650);
+                graph.Flush(Gdiplus::FlushIntentionSync);
+                require(graph.GetLastStatus()==Gdiplus::Ok,"The live tray overlay cannot render");
+            }
             bool moved=false;
             for(int dx:{-4,4,-2,2}){
                 auto target=original.positions[id];target.gx+=dx;target.gy-=dx;

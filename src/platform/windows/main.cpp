@@ -317,6 +317,18 @@ struct App {
         {Gdiplus::Graphics graph(&image);graph.ScaleTransform(kitchenScale,kitchenScale);controls.kitchen.paint(graph,session.game,client.cx,client.cy);}
         Gdiplus::Graphics graph(dc);graph.SetPageUnit(Gdiplus::UnitPixel);graph.DrawImage(&image,0,0,r.right,r.bottom);
     }
+    void invalidateTrayOverlay(){
+        if(!shop)return;
+        const auto client=kitchenClient();
+        const auto area=controls.kitchen.trayOverlayBounds(session.game,client.cx,client.cy);
+        constexpr int pad=6;
+        RECT invalid{
+            LONG(std::lround(area.X*kitchenScale))-pad,
+            LONG(std::lround(area.Y*kitchenScale))-pad,
+            LONG(std::lround((area.X+area.Width)*kitchenScale))+pad,
+            LONG(std::lround((area.Y+area.Height)*kitchenScale))+pad};
+        InvalidateRect(shop,&invalid,FALSE);
+    }
     void stopKitchenScroll(){
         if(shop)KillTimer(shop,kitchenScrollTimer);
         kitchenClock.end();kitchenScrolling=false;
@@ -367,7 +379,13 @@ struct App {
         if(session.preferIngredient(id)){updateShop();render();}
     }
     void tick(double now) {
-        if(shop && controls.kitchen.tickTrayEffects(session.game,now))updateShop();
+        const bool batchBefore=controls.kitchen.trayBatch;
+        const auto settlesBefore=controls.kitchen.traySettles.size();
+        const bool effects=shop && controls.kitchen.tickTrayEffects(session.game,now);
+        if(effects){
+            if(batchBefore!=controls.kitchen.trayBatch || settlesBefore!=controls.kitchen.traySettles.size())updateShop();
+            else invalidateTrayOverlay();
+        }
         if (dragging) {
             if (GetAsyncKeyState(VK_LBUTTON) & 0x8000) moveDrag();
             else finishDrag();
@@ -785,8 +803,13 @@ LRESULT CALLBACK shopProc(HWND window,UINT msg,WPARAM param,LPARAM data){
     }
     case WM_MOUSEMOVE:{
         const auto client=app->kitchenClient();
-        if(app->controls.kitchen.pointerMove(app->session.game,short(LOWORD(data))/app->kitchenScale,
-                                             short(HIWORD(data))/app->kitchenScale,client.cx,client.cy,seconds()))app->updateShop();
+        auto& ui=app->controls.kitchen;
+        const int dragged=ui.dragTray;
+        if(ui.pointerMove(app->session.game,short(LOWORD(data))/app->kitchenScale,
+                           short(HIWORD(data))/app->kitchenScale,client.cx,client.cy,seconds())){
+            if(dragged>=0 && ui.dragTray==dragged)app->invalidateTrayOverlay();
+            else app->updateShop();
+        }
         return 0;
     }
     case WM_CAPTURECHANGED:app->controls.kitchen.cancelPointer();app->updateShop();return 0;
